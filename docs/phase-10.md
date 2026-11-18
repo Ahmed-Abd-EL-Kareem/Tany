@@ -1,0 +1,50 @@
+# Phase 10 - Production deployment
+
+**Status:** [ ] not started | **Depends on:** Phase 9 | **Modules:** none new (config, infrastructure, CI/CD)
+
+**Goal:** live on free infrastructure, with the same code and only `DATABASE_URL` and `REDIS_URL` switched from Docker to Neon and Upstash.
+
+> Per step: plan (`elephant-goldfish`) -> WAIT for approval -> implement (`typescript-lsp` + `code-simplifier`) -> unit tests -> lint/typecheck/test -> `code-review` -> OpenAPI -> commit -> step report. See `PROJECT_RULES.md`.
+
+## Steps
+
+### 10.1 Production config switch
+- Create Neon project/database and Upstash Redis; set `DATABASE_URL` (SSL) and `REDIS_URL` (`rediss://`); run migrations against Neon; production env validation.
+- Unit tests: env schema accepts Neon/Upstash URL shapes, rejects `sslmode` missing in production.
+
+### 10.2 Upstash and queue verification
+- Measure command usage with real traffic patterns; confirm BullMQ works on Upstash; otherwise switch jobs to `node-cron` + Postgres-backed job table.
+- Unit tests: job runner abstraction works with either backend.
+
+### 10.3 Hosting and Docker deploy
+- Choose host (Render free for staging; Oracle Cloud Always Free VM or similar for production); deploy the Docker image; health check; graceful shutdown; keep-alive for sleeping hosts.
+- Unit tests: graceful shutdown handler closes DB/Redis once.
+
+### 10.4 CI/CD and secrets
+- Pipeline: test, build image, deploy on tag/main; secrets in the host/GitHub only; migration step with rollback plan.
+- Unit tests: none; pipeline verified by a dry-run deploy.
+
+### 10.5 Monitoring
+- Uptime monitor, Sentry free tier, log retention, alert on health failures and error spikes.
+- Unit tests: Sentry init only when DSN set; PII scrubbing config.
+
+### 10.6 Smoke tests and pilot checklist
+- Smoke script against staging and production: register, brand, program, join, stamp, wallet link, analytics. Pilot onboarding checklist for the first shops.
+- Unit tests: smoke script helpers.
+
+## Routes added
+None (smoke tests exercise existing routes).
+
+## Integration / smoke suite (phase gate)
+- Fresh staging deploy from CI passes the full smoke flow.
+- Neon cold start and Upstash latency measured and acceptable for the stamp path.
+- Restart/redeploy leaves data intact and sessions behave as designed.
+- Health endpoint reflects real DB and Redis status.
+- Rollback rehearsal succeeds.
+- Regression: all earlier suites green in CI.
+
+## Docs to update
+OpenAPI protection in production (`/docs` gated or disabled), README (deploy and rollback runbook), `docs/decisions/`.
+
+## Exit criteria
+All 10.x steps closed, smoke suite green on staging and production, phase report sent, owner approval to onboard pilot shops.
