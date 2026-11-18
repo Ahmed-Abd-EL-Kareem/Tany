@@ -1,0 +1,58 @@
+import { app } from '@/app.js';
+import { config } from '@/config/env.js';
+import { logger } from '@/config/logger.js';
+import { type Server } from 'node:http';
+
+let server: Server | null = null;
+
+export function startServer(): Server {
+  server = app.listen(config.PORT, () => {
+    logger.info(
+      {
+        port: config.PORT,
+        env: config.NODE_ENV,
+        apiUrl: config.API_BASE_URL,
+      },
+      `Server running at http://localhost:${config.PORT}`,
+    );
+  });
+
+  return server;
+}
+
+export function stopServer(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (!server) {
+      resolve();
+      return;
+    }
+    server.close((err) => {
+      if (err) {
+        logger.error({ err }, 'Error during HTTP server shutdown');
+        reject(err);
+        return;
+      }
+      logger.info('HTTP server closed gracefully');
+      resolve();
+    });
+  });
+}
+
+function handleShutdown(signal: string): void {
+  logger.info({ signal }, `Received ${signal}, initiating graceful shutdown`);
+  stopServer()
+    .then(() => {
+      process.exit(0);
+    })
+    .catch((err) => {
+      logger.error({ err }, 'Forced shutdown due to error');
+      process.exit(1);
+    });
+}
+
+// Only start listening when executed directly
+if (process.env.NODE_ENV !== 'test') {
+  startServer();
+  process.on('SIGTERM', () => handleShutdown('SIGTERM'));
+  process.on('SIGINT', () => handleShutdown('SIGINT'));
+}

@@ -1,0 +1,47 @@
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import { config } from '@/config/env.js';
+import { requestIdMiddleware } from '@/middleware/request-id.js';
+import { notFoundHandler } from '@/middleware/not-found.js';
+import { errorHandler } from '@/middleware/error-handler.js';
+
+export function createApp(): Express {
+  const app = express();
+
+  // 1. Basic security headers
+  app.use(helmet());
+
+  // 2. CORS configuration
+  const allowedOrigins = config.CORS_ORIGINS.split(',').map((origin) => origin.trim());
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        // Allow requests with no origin (e.g. mobile apps, curl, server-to-server)
+        if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+          callback(null, true);
+        } else {
+          callback(new Error(`Origin ${origin} not allowed by CORS`));
+        }
+      },
+      credentials: true,
+    }),
+  );
+
+  // 3. Request correlation ID
+  app.use(requestIdMiddleware);
+
+  // 4. Body parsing (Note: Better Auth will be mounted prior to this in Phase 1)
+  app.use(express.json({ limit: '100kb' }));
+  app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+
+  // 5. 404 handler for unmatched routes
+  app.use(notFoundHandler);
+
+  // 6. Centralized standard error handler
+  app.use(errorHandler);
+
+  return app;
+}
+
+export const app = createApp();
