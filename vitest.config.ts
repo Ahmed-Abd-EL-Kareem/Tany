@@ -5,6 +5,13 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    env: {
+      NODE_ENV: 'test',
+      DATABASE_URL: 'postgres://app_test:app_test@localhost:5433/tany_test',
+      REDIS_URL: 'redis://localhost:6380',
+      BETTER_AUTH_SECRET: 'test_better_auth_secret_at_least_16_chars_long',
+      CARD_TOKEN_SECRET: 'test_card_token_secret_at_least_16_chars_long',
+    },
     include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
     coverage: {
       provider: 'v8',

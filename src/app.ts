@@ -1,16 +1,23 @@
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import swaggerUi from 'swagger-ui-express';
 import { config } from '@/config/env.js';
 import { requestIdMiddleware } from '@/middleware/request-id.js';
 import { notFoundHandler } from '@/middleware/not-found.js';
 import { errorHandler } from '@/middleware/error-handler.js';
+import { buildOpenApiDocument } from '@/platform/openapi.js';
+import { apiRouter } from '@/routes/index.js';
 
 export function createApp(): Express {
   const app = express();
 
-  // 1. Basic security headers
-  app.use(helmet());
+  // 1. Basic security headers (configured to allow Swagger UI in development)
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+    }),
+  );
 
   // 2. CORS configuration
   const allowedOrigins = config.CORS_ORIGINS.split(',').map((origin) => origin.trim());
@@ -31,14 +38,24 @@ export function createApp(): Express {
   // 3. Request correlation ID
   app.use(requestIdMiddleware);
 
-  // 4. Body parsing (Note: Better Auth will be mounted prior to this in Phase 1)
+  // 4. OpenAPI / Swagger Documentation
+  const openApiDoc = buildOpenApiDocument();
+  app.get('/openapi.json', (_req, res) => {
+    res.json(openApiDoc);
+  });
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDoc));
+
+  // 5. Body parsing (Note: Better Auth will be mounted prior to this in Phase 1)
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
-  // 5. 404 handler for unmatched routes
+  // 6. API routes
+  app.use('/api/v1', apiRouter);
+
+  // 7. 404 handler for unmatched routes
   app.use(notFoundHandler);
 
-  // 6. Centralized standard error handler
+  // 8. Centralized standard error handler
   app.use(errorHandler);
 
   return app;
