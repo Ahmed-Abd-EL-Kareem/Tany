@@ -1,7 +1,7 @@
 import { type Request, type Response, type NextFunction } from 'express';
 import { fromNodeHeaders } from 'better-auth/node';
 import { eq, and } from 'drizzle-orm';
-import { auth as defaultAuth, type Auth } from '@/modules/auth/index.js';
+import { auth as defaultAuth, type Auth } from '@/modules/auth/auth.js';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import { UnauthorizedError, ForbiddenError } from '@/platform/errors.js';
@@ -34,10 +34,9 @@ export interface AuthMiddlewareOptions {
  * Attaches req.user and req.session, or throws UnauthorizedError.
  */
 export function requireAuth(options: AuthMiddlewareOptions = {}) {
-  const authEngine = options.auth ?? defaultAuth;
-
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     try {
+      const authEngine = options.auth ?? defaultAuth;
       const sessionResult = await authEngine.api.getSession({
         headers: fromNodeHeaders(req.headers),
       });
@@ -68,11 +67,11 @@ export function requireAuth(options: AuthMiddlewareOptions = {}) {
  * and sets the AsyncLocalStorage tenant context for all downstream execution.
  */
 export function resolveTenantContext(options: AuthMiddlewareOptions = {}) {
-  const db = options.db ?? defaultDb;
-  const authEngine = options.auth ?? defaultAuth;
-
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     try {
+      const db = options.db ?? defaultDb;
+      const authEngine = options.auth ?? defaultAuth;
+
       // 1. Ensure user is authenticated
       if (!req.user || !req.session) {
         const sessionResult = await authEngine.api.getSession({

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { validateBody } from '@/middleware/validate.js';
+import { requireAuth, resolveTenantContext } from '@/middleware/auth.js';
 import { registerBusinessSchema } from './schemas.js';
-import { registerBusinessHandler } from './controller.js';
+import { registerBusinessHandler, getMeHandler } from './controller.js';
 
 export const authRouter = Router();
 
@@ -10,3 +11,11 @@ authRouter.post(
   validateBody(registerBusinessSchema),
   registerBusinessHandler,
 );
+
+authRouter.get(
+  '/me',
+  requireAuth(),
+  resolveTenantContext(),
+  getMeHandler,
+);
+

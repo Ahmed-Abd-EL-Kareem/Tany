@@ -107,3 +107,71 @@ registerRoute({
     },
   },
 });
+
+export const getMeResponseSchema = z.object({
+  data: z.object({
+    user: z.object({
+      id: z.string().openapi({ example: 'usr_abc123' }),
+      name: z.string().openapi({ example: 'Ahmed Hassan' }),
+      email: z.string().openapi({ example: 'ahmed@alaseel.eg' }),
+      role: z.string().openapi({ example: 'user' }),
+      emailVerified: z.boolean().openapi({ example: true }),
+      image: z.string().nullable().optional().openapi({ example: null }),
+    }),
+    role: z.string().openapi({ example: 'owner' }),
+    business: z
+      .object({
+        id: z.string().openapi({ example: 'biz_abc123' }),
+        name: z.string().openapi({ example: 'Al-Aseel Cafe' }),
+        slug: z.string().openapi({ example: 'al-aseel-cafe' }),
+        status: z.string().openapi({ example: 'active' }),
+      })
+      .nullable()
+      .openapi({ description: 'Active business details, or null for platform superadmin' }),
+    branches: z.array(
+      z.object({
+        id: z.string().openapi({ example: 'brn_abc123' }),
+        name: z.string().openapi({ example: 'الفرع الرئيسي' }),
+        slug: z.string().openapi({ example: 'main' }),
+      }),
+    ),
+  }),
+});
+
+export type GetMeResponse = z.infer<typeof getMeResponseSchema>;
+
+registerRoute({
+  method: 'get',
+  path: '/api/v1/me',
+  summary: 'Get Current User Profile & Active Business',
+  description:
+    'Returns authenticated user information, active shop role, business details, and active branches.',
+  tags: ['Auth'],
+  responses: {
+    200: {
+      description: 'Current user profile, active business, and accessible branches',
+      content: {
+        'application/json': {
+          schema: getMeResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required or session expired',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    403: {
+      description: 'User account is banned or forbidden from accessing the business',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+  },
+});
+

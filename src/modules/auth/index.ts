@@ -33,9 +33,18 @@ export {
 export {
   registerBusinessSchema,
   registerBusinessResponseSchema,
+  getMeResponseSchema,
   type RegisterBusinessInput,
   type RegisterBusinessResponse,
+  type GetMeResponse,
 } from './schemas.js';
+export {
+  registerBusinessHandler,
+  getMeHandler,
+  createGetMeHandler,
+  type GetMeHandlerDependencies,
+} from './controller.js';
 export { authRouter } from './routes.js';
 import './openapi.js';
+
 
