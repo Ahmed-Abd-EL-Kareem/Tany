@@ -28,6 +28,7 @@ export const envSchema = z.object({
 
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+  RATE_LIMIT_AUTH_MAX: z.coerce.number().int().positive().default(10),
   STAMP_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(60),
 
   MESSAGING_PROVIDER: z.enum(['console', 'baileys', 'cloudapi', 'manual']).default('console'),
