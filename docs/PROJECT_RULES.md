@@ -9,6 +9,7 @@ Development environment: **Google Antigravity** with **Gemini 3.8 Flash** (`gemi
 | Skill | Source | When it is used |
 |---|---|---|
 | `elephant-goldfish` | Google | **Planning every step**, before any code (section 2, gate 1) |
+| `context7-mcp` | Context7 | **When querying library/framework docs & APIs**: fetch current documentation and official examples |
 | `typescript-lsp` | Claude (Anthropic) | **While implementing every step**: TypeScript diagnostics, symbol navigation, safe rename/refactor |
 | `code-simplifier` | Claude (Anthropic) | **While implementing every step**: simplify and clean the new code without changing behavior |
 | `code-review` | Claude (Anthropic) | **After every step is implemented**: review the full diff before the step can be closed |
