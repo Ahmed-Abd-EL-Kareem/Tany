@@ -1,0 +1,14 @@
+node_modules
+dist
+build
+.git
+.agents
+docs
+tests
+coverage
+*.log
+.env
+.env.*
+!.env.example
+.vscode
+.idea
