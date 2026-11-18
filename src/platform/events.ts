@@ -1,0 +1,85 @@
+import { logger } from '@/config/logger.js';
+
+export interface BusinessRegisteredPayload {
+  businessId: string;
+  ownerId: string;
+  name: string;
+  slug: string;
+}
+
+export interface DomainEventMap {
+  'business.registered': BusinessRegisteredPayload;
+  [key: string]: unknown;
+}
+
+export type EventHandler<T> = (payload: T) => void | Promise<void>;
+
+export class TypedEventBus<Events extends Record<string, unknown> = DomainEventMap> {
+  private handlers = new Map<keyof Events, Set<EventHandler<unknown>>>();
+
+  /**
+   * Subscribe to a domain event.
+   * Returns an unsubscribe function for convenience.
+   */
+  on<K extends keyof Events>(event: K, handler: EventHandler<Events[K]>): () => void {
+    let set = this.handlers.get(event);
+    if (!set) {
+      set = new Set();
+      this.handlers.set(event, set);
+    }
+    set.add(handler as EventHandler<unknown>);
+
+    return () => this.off(event, handler);
+  }
+
+  /**
+   * Unsubscribe a handler from a domain event.
+   */
+  off<K extends keyof Events>(event: K, handler: EventHandler<Events[K]>): void {
+    const set = this.handlers.get(event);
+    if (set) {
+      set.delete(handler as EventHandler<unknown>);
+      if (set.size === 0) {
+        this.handlers.delete(event);
+      }
+    }
+  }
+
+  /**
+   * Emit a domain event.
+   * Execution is safe: if any subscriber throws, the error is logged and
+   * does not propagate to the caller or break other subscribers.
+   */
+  async emit<K extends keyof Events>(event: K, payload: Events[K]): Promise<void> {
+    const set = this.handlers.get(event);
+    if (!set || set.size === 0) {
+      return;
+    }
+
+    const promises = Array.from(set).map(async (handler) => {
+      try {
+        await handler(payload);
+      } catch (error) {
+        logger.error(
+          {
+            err: error,
+            event: String(event),
+            payload,
+          },
+          `Error occurred in event handler for "${String(event)}"`,
+        );
+      }
+    });
+
+    await Promise.all(promises);
+  }
+
+  /**
+   * Remove all registered event listeners. Useful in tests.
+   */
+  clear(): void {
+    this.handlers.clear();
+  }
+}
+
+export const eventBus = new TypedEventBus<DomainEventMap>();

@@ -21,4 +21,21 @@ export {
   type SeedSuperadminOptions,
   type SeedSuperadminResult,
 } from './superadmin.js';
+export {
+  registerBusiness,
+  type RegisterBusinessDependencies,
+} from './register-business.js';
+export {
+  generateSlug,
+  normalizeSlug,
+  type SlugExistsCheck,
+} from './slug.js';
+export {
+  registerBusinessSchema,
+  registerBusinessResponseSchema,
+  type RegisterBusinessInput,
+  type RegisterBusinessResponse,
+} from './schemas.js';
+export { authRouter } from './routes.js';
 import './openapi.js';
+

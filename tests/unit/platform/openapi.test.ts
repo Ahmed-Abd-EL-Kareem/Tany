@@ -34,4 +34,17 @@ describe('Platform / OpenAPI Registry', () => {
     expect(doc.paths['/api/v1/test-sample']).toBeDefined();
     expect(doc.paths['/api/v1/test-sample']?.get?.summary).toBe('Sample test route');
   });
+
+  it('includes /api/v1/auth/register-business in generated OpenAPI document', async () => {
+    // Ensure auth module schemas are loaded
+    await import('@/modules/auth/schemas.js');
+
+    const doc = buildOpenApiDocument();
+    expect(doc.paths['/api/v1/auth/register-business']).toBeDefined();
+    expect(doc.paths['/api/v1/auth/register-business']?.post).toBeDefined();
+    expect(doc.paths['/api/v1/auth/register-business']?.post?.summary).toBe(
+      'Register Business & Owner',
+    );
+  });
 });
+

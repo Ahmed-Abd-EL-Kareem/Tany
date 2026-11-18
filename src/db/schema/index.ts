@@ -1,6 +1,8 @@
 import { pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 export * from './auth.js';
+export * from './business.js';
+export * from './branches.js';
 
 // Baseline platform system table
 export const systemSettings = pgTable('system_settings', {
