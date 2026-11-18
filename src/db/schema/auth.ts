@@ -6,6 +6,10 @@ export const user = pgTable('user', {
   email: text('email').notNull().unique(),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
+  role: text('role').default('user').notNull(),
+  banned: boolean('banned').default(false).notNull(),
+  banReason: text('ban_reason'),
+  banExpires: timestamp('ban_expires', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
@@ -34,6 +38,7 @@ export const session = pgTable('session', {
     () => organization.id,
     { onDelete: 'set null' },
   ),
+  impersonatedBy: text('impersonated_by'),
 });
 
 export const account = pgTable('account', {

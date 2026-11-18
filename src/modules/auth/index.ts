@@ -15,4 +15,10 @@ export {
   hasPermission,
   getRolePermissions,
 } from './roles.js';
+export {
+  seedSuperadmin,
+  validateSuperadminPassword,
+  type SeedSuperadminOptions,
+  type SeedSuperadminResult,
+} from './superadmin.js';
 import './openapi.js';
