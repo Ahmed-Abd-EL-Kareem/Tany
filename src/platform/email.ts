@@ -122,6 +122,11 @@ export function createEmailSender(
   const resendApiKey = options.resendApiKey ?? config.RESEND_API_KEY;
   const from = options.from ?? config.EMAIL_FROM;
 
+  // In test environment, default to MemoryEmailSender to avoid sending live emails
+  if (env === 'test' && !options.resendApiKey) {
+    return new MemoryEmailSender();
+  }
+
   // Use Resend if API key is provided
   if (resendApiKey && resendApiKey.trim().length > 0) {
     return new ResendEmailSender({ apiKey: resendApiKey, from });

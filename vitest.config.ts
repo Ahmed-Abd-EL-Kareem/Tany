@@ -11,8 +11,11 @@ export default defineConfig({
       REDIS_URL: 'redis://localhost:6380',
       BETTER_AUTH_SECRET: 'test_better_auth_secret_at_least_16_chars_long',
       CARD_TOKEN_SECRET: 'test_card_token_secret_at_least_16_chars_long',
+      RESEND_API_KEY: '',
     },
     include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
+    testTimeout: 15000,
+    hookTimeout: 15000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

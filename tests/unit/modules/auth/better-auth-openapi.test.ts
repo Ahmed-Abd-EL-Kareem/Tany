@@ -30,8 +30,8 @@ describe('Auth Module / Better Auth OpenAPI Documentation', () => {
     expect(paths['/api/auth/get-session']?.get).toBeDefined();
 
     // 5. Password reset request
-    expect(paths['/api/auth/forget-password']).toBeDefined();
-    expect(paths['/api/auth/forget-password']?.post).toBeDefined();
+    expect(paths['/api/auth/request-password-reset']).toBeDefined();
+    expect(paths['/api/auth/request-password-reset']?.post).toBeDefined();
 
     // 6. Reset password execution
     expect(paths['/api/auth/reset-password']).toBeDefined();

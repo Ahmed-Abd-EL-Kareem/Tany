@@ -43,22 +43,24 @@ export function buildBetterAuthConfig(
     }),
     emailAndPassword: {
       enabled: true,
-      sendResetPassword: async ({ user, url }) => {
+      sendResetPassword: async ({ user, url, token }) => {
+        const resetUrl = url || `${env.BETTER_AUTH_URL}/reset-password?token=${token}`;
         void mailer.send({
           to: user.email,
           subject: 'تاني - إعادة تعيين كلمة المرور | Reset your password',
-          text: `Please click the link below to reset your password:\n${url}`,
-          html: `<p>Please click the link below to reset your password:</p><p><a href="${url}">${url}</a></p>`,
+          text: `Please click the link below to reset your password:\n${resetUrl}\nToken: ${token}`,
+          html: `<p>Please click the link below to reset your password:</p><p><a href="${resetUrl}">${resetUrl}</a></p><p>Token: ${token}</p>`,
         });
       },
     },
     emailVerification: {
-      sendVerificationEmail: async ({ user, url }) => {
+      sendVerificationEmail: async ({ user, url, token }) => {
+        const verifyUrl = url || `${env.BETTER_AUTH_URL}/verify-email?token=${token}`;
         void mailer.send({
           to: user.email,
           subject: 'تاني - تأكيد البريد الإلكتروني | Verify your email',
-          text: `Please click the link below to verify your email address:\n${url}`,
-          html: `<p>Please click the link below to verify your email address:</p><p><a href="${url}">${url}</a></p>`,
+          text: `Please click the link below to verify your email address:\n${verifyUrl}\nToken: ${token}`,
+          html: `<p>Please click the link below to verify your email address:</p><p><a href="${verifyUrl}">${verifyUrl}</a></p><p>Token: ${token}</p>`,
         });
       },
     },

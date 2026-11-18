@@ -177,7 +177,7 @@ registerRoute({
 // 5. Request password reset
 registerRoute({
   method: 'post',
-  path: '/api/auth/forget-password',
+  path: '/api/auth/request-password-reset',
   summary: 'Request Password Reset',
   description: 'Dispatches password reset email with action token.',
   tags: ['Better Auth'],
