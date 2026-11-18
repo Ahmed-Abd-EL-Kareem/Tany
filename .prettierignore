@@ -6,3 +6,4 @@ package-lock.json
 *.log
 docs/
 .agents/
+src/db/migrations/

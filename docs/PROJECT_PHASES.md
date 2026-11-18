@@ -6,7 +6,7 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 
 | # | Phase | File | Status |
 |---|---|---|---|
-| 0 | Foundation and tooling | [phases/phase-0.md](phases/phase-0.md) | [ ] |
+| 0 | Foundation and tooling | [phases/phase-0.md](phases/phase-0.md) | [x] |
 | 1 | Authentication and tenancy | [phases/phase-1.md](phases/phase-1.md) | [ ] |
 | 2 | Business, branches, staff, branding | [phases/phase-2.md](phases/phase-2.md) | [ ] |
 | 3 | Programs, customers, cards, public join | [phases/phase-3.md](phases/phase-3.md) | [ ] |

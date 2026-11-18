@@ -1,6 +1,6 @@
 # Phase 0 - Foundation and tooling
 
-**Status:** [ ] not started | **Depends on:** nothing | **Modules touched:** platform, config, db, middleware
+**Status:** [x] done | **Depends on:** nothing | **Modules touched:** platform, config, db, middleware
 
 **Goal:** a running, tested, documented empty API with the Docker dev environment, ready for every later phase.
 
