@@ -1,0 +1,78 @@
+import dotenv from 'dotenv';
+import { z } from 'zod';
+
+// Load .env file for local development
+dotenv.config();
+
+export const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(4000),
+  API_BASE_URL: z.string().url().default('http://localhost:4000'),
+  APP_BASE_URL: z.string().url().default('http://localhost:3000'),
+  CORS_ORIGINS: z.string().default('http://localhost:3000'),
+
+  DATABASE_URL: z.string({ error: 'DATABASE_URL is required' }).min(1, 'DATABASE_URL is required'),
+  REDIS_URL: z.string({ error: 'REDIS_URL is required' }).min(1, 'REDIS_URL is required'),
+
+  BETTER_AUTH_SECRET: z
+    .string({ error: 'BETTER_AUTH_SECRET is required' })
+    .min(16, 'BETTER_AUTH_SECRET must be at least 16 characters'),
+  BETTER_AUTH_URL: z.string().url().default('http://localhost:4000'),
+  CARD_TOKEN_SECRET: z
+    .string({ error: 'CARD_TOKEN_SECRET is required' })
+    .min(16, 'CARD_TOKEN_SECRET must be at least 16 characters'),
+
+  SUPERADMIN_EMAIL: z.string().email().default('admin@tany.local'),
+  SUPERADMIN_PASSWORD: z.string().min(8).default('change_me_superadmin_password_123!'),
+
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+  STAMP_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(60),
+
+  MESSAGING_PROVIDER: z.enum(['console', 'baileys', 'cloudapi', 'manual']).default('console'),
+
+  GOOGLE_WALLET_ISSUER_ID: z.string().optional(),
+  GOOGLE_WALLET_SA_EMAIL: z.string().optional(),
+  GOOGLE_WALLET_PRIVATE_KEY: z.string().optional(),
+  GOOGLE_WALLET_CLASS_PREFIX: z.string().default('tany'),
+
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+
+  BREVO_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().default('noreply@tany.local'),
+
+  SENTRY_DSN: z.string().optional(),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export function parseEnv(rawEnv: Record<string, unknown> = process.env): Env {
+  const result = envSchema.safeParse(rawEnv);
+
+  if (!result.success) {
+    const errorMessages = result.error.issues
+      .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
+      .join('\n');
+    throw new Error(`Environment variable validation failed:\n${errorMessages}`);
+  }
+
+  return result.data;
+}
+
+// Global cached config instance (evaluated lazily when imported)
+let cachedConfig: Env | null = null;
+
+export function getConfig(): Env {
+  if (!cachedConfig) {
+    cachedConfig = parseEnv(process.env);
+  }
+  return cachedConfig;
+}
+
+export const config = new Proxy({} as Env, {
+  get(_target, prop: string) {
+    return getConfig()[prop as keyof Env];
+  },
+});

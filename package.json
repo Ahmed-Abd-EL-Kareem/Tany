@@ -29,9 +29,15 @@
     "@typescript-eslint/parser": "^8.73.0",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
+    "pino-pretty": "^13.2.0",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
   }
 }
