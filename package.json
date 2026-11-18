@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -49,6 +51,7 @@
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
     "@better-auth/drizzle-adapter": "1.7.25",
+    "@better-auth/infra": "0.4.31",
     "better-auth": "1.7.25",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

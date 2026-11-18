@@ -18,6 +18,7 @@ export const envSchema = z.object({
     .string({ error: 'BETTER_AUTH_SECRET is required' })
     .min(16, 'BETTER_AUTH_SECRET must be at least 16 characters'),
   BETTER_AUTH_URL: z.string().url().default('http://localhost:4000'),
+  BETTER_AUTH_API_KEY: z.string().optional(),
   CARD_TOKEN_SECRET: z
     .string({ error: 'CARD_TOKEN_SECRET is required' })
     .min(16, 'CARD_TOKEN_SECRET must be at least 16 characters'),

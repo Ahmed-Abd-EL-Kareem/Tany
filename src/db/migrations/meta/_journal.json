@@ -15,6 +15,13 @@
       "when": 1795017117246,
       "tag": "0001_thankful_magus",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795023586113,
+      "tag": "0002_organization_tables",
+      "breakpoints": true
     }
   ]
 }
