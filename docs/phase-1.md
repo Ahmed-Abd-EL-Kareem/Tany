@@ -1,6 +1,6 @@
 # Phase 1 - Authentication and tenancy
 
-**Status:** [ ] not started | **Depends on:** Phase 0 | **Modules:** auth, business (creation only), audit (minimal), platform/tenant-context, middleware
+**Status:** [x] completed | **Depends on:** Phase 0 | **Modules:** auth, business (creation only), audit (minimal), platform/tenant-context, middleware
 
 **Goal:** users, shops, roles, and secure sessions with Better Auth; the tenant context every later module relies on.
 
@@ -52,14 +52,14 @@
 | * | /api/auth/* | Better Auth | Sign in/out, session, password reset, verification, org switching |
 
 ## Integration test suite (phase gate)
-- Register -> login -> `/me` returns the right user, role, and business.
-- Wrong password rejected; repeated failures hit the rate limit.
-- Employee role blocked from an owner-only test route; owner allowed.
-- A user cannot activate a business they are not a member of (tenant 403).
-- Two shops registered: each `/me` shows only its own business.
-- Superadmin seed idempotent; superadmin guard works.
-- Password reset full flow with console email capture.
-- Regression: all Phase 0 tests still pass.
+- [x] Register -> login -> `/me` returns the right user, role, and business.
+- [x] Wrong password rejected; repeated failures hit the rate limit.
+- [x] Employee role blocked from an owner-only test route; owner allowed.
+- [x] A user cannot activate a business they are not a member of (tenant 403).
+- [x] Two shops registered: each `/me` shows only its own business.
+- [x] Superadmin seed idempotent; superadmin guard works.
+- [x] Password reset full flow with console email capture.
+- [x] Regression: all Phase 0 tests still pass.
 
 ## Docs to update
 OpenAPI (auth routes), README (auth env vars), `.env.example`.
