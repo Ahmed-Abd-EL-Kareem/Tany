@@ -7,9 +7,11 @@ import { dash } from '@better-auth/infra';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '@/db/schema/index.js';
 import type { Env } from '@/config/env.js';
+import { emailSender as defaultEmailSender, type EmailSender } from '@/platform/email.js';
 
 export interface AuthConfigDependencies {
   db: PostgresJsDatabase<typeof schema>;
+  emailSender?: EmailSender;
 }
 
 const accessControl = createAccessControl(defaultStatements);
@@ -22,6 +24,7 @@ export function buildBetterAuthConfig(
   deps: AuthConfigDependencies,
 ): BetterAuthOptions {
   const isProduction = env.NODE_ENV === 'production';
+  const mailer = deps.emailSender ?? defaultEmailSender;
 
   return {
     baseURL: env.BETTER_AUTH_URL,
@@ -40,6 +43,24 @@ export function buildBetterAuthConfig(
     }),
     emailAndPassword: {
       enabled: true,
+      sendResetPassword: async ({ user, url }) => {
+        void mailer.send({
+          to: user.email,
+          subject: 'تاني - إعادة تعيين كلمة المرور | Reset your password',
+          text: `Please click the link below to reset your password:\n${url}`,
+          html: `<p>Please click the link below to reset your password:</p><p><a href="${url}">${url}</a></p>`,
+        });
+      },
+    },
+    emailVerification: {
+      sendVerificationEmail: async ({ user, url }) => {
+        void mailer.send({
+          to: user.email,
+          subject: 'تاني - تأكيد البريد الإلكتروني | Verify your email',
+          text: `Please click the link below to verify your email address:\n${url}`,
+          html: `<p>Please click the link below to verify your email address:</p><p><a href="${url}">${url}</a></p>`,
+        });
+      },
     },
     plugins: [
       organization({

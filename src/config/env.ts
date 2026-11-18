@@ -43,7 +43,8 @@ export const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().optional(),
 
   BREVO_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().default('noreply@tany.local'),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().default('Tany <noreply@itqan.isroot.in>'),
 
   SENTRY_DSN: z.string().optional(),
 });
