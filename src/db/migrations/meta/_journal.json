@@ -43,6 +43,13 @@
       "when": 1795063800845,
       "tag": "0005_silly_union_jack",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795064527346,
+      "tag": "0006_secret_molly_hayes",
+      "breakpoints": true
     }
   ]
 }
