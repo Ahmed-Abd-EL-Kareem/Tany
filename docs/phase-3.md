@@ -1,6 +1,6 @@
 # Phase 3 - Programs, customers, cards, public join
 
-**Status:** [~] in progress | **Depends on:** Phase 2 | **Modules:** programs, customers, cards, public
+**Status:** [x] completed | **Depends on:** Phase 2 | **Modules:** programs, customers, cards, public
 
 **Goal:** loyalty programs and customer enrollment without an app.
 
@@ -50,13 +50,13 @@
 | GET | /api/v1/customers/export | owner | CSV |
 
 ## Integration test suite (phase gate)
-- Join creates exactly one customer and one card; joining again with the same phone returns the same card.
-- Invalid or non-Egyptian-format phone handled per spec; honeypot blocks bots.
-- Unpublished or archived program cannot be joined.
-- QR endpoint returns a valid image whose URL matches the program slug.
-- Cross-tenant: shop A cannot list, read, or export shop B customers or programs.
-- Join rate limit triggers after the configured threshold.
-- Regression: Phases 0 to 2 green.
+- [x] Join creates exactly one customer and one card; joining again with the same phone returns the same card.
+- [x] Invalid or non-Egyptian-format phone handled per spec; honeypot blocks bots.
+- [x] Unpublished or archived program cannot be joined.
+- [x] QR endpoint returns a valid image whose URL matches the program slug.
+- [x] Cross-tenant: shop A cannot list, read, or export shop B customers or programs.
+- [x] Join rate limit triggers after the configured threshold.
+- [x] Regression: Phases 0 to 2 green.
 
 ## Docs to update
 OpenAPI, README (public flow description).
