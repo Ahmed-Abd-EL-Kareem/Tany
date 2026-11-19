@@ -27,7 +27,10 @@ describe('BrandService', () => {
     logoUrl: null,
     logoDarkUrl: null,
     faviconUrl: null,
-    themeTokens: {},
+    themeTokens: {
+      primary: '#18181B',
+      primaryForeground: '#FFFFFF',
+    },
     version: 1,
     createdAt: new Date('2026-11-19T00:00:00.000Z'),
     updatedAt: new Date('2026-11-19T00:00:00.000Z'),
@@ -50,7 +53,7 @@ describe('BrandService', () => {
       expect(result).toEqual(mockBrand);
     });
 
-    it('returns default brand template when no custom brand is saved yet', async () => {
+    it('returns default brand template with derived theme tokens when no brand exists yet', async () => {
       const mockRepo = {
         findByBusinessId: vi.fn().mockResolvedValue(null),
       } as unknown as BrandRepository;
@@ -68,11 +71,14 @@ describe('BrandService', () => {
       expect(result.textColor).toBe('#09090B');
       expect(result.fontKey).toBe('cairo');
       expect(result.version).toBe(1);
+      expect(result.themeTokens.primary).toBe('#18181B');
+      expect(result.themeTokens.primaryForeground).toBe('#FFFFFF');
+      expect(result.themeTokens.radiusValue).toBe('8px');
     });
   });
 
   describe('updateBrand', () => {
-    it('validates contrast, increments version, and emits brand.updated event', async () => {
+    it('derives tokens, increments version, and emits brand.updated on property change', async () => {
       const mockRepo = {
         findByBusinessId: vi.fn().mockResolvedValue(mockBrand),
         upsert: vi.fn().mockImplementation((val) => Promise.resolve(val)),
@@ -89,20 +95,86 @@ describe('BrandService', () => {
       });
 
       const result = await service.updateBrand({
-        primaryColor: '#0F172A', // slate-900
+        primaryColor: '#0F172A', // slate-900 (changed)
         secondaryColor: '#64748B',
         accentColor: '#3B82F6',
         backgroundColor: '#FFFFFF',
-        textColor: '#020617', // slate-950
+        textColor: '#020617', // slate-950 (changed)
         radius: 'lg',
         fontKey: 'tajawal',
       });
 
       expect(result.primaryColor).toBe('#0F172A');
       expect(result.version).toBe(2); // incremented from 1
+      expect(result.themeTokens.primary).toBe('#0F172A');
+      expect(result.themeTokens.primaryForeground).toBe('#FFFFFF');
+      expect(result.themeTokens.radiusValue).toBe('12px');
+      expect(result.themeTokens.fontFamily).toContain('Tajawal');
       expect(mockEventBus.emit).toHaveBeenCalledWith('brand.updated', {
         businessId: 'biz_cafe_1',
         version: 2,
+      });
+    });
+
+    it('preserves version and does NOT emit brand.updated when properties are unchanged', async () => {
+      const mockRepo = {
+        findByBusinessId: vi.fn().mockResolvedValue(mockBrand),
+        upsert: vi.fn().mockImplementation((val) => Promise.resolve(val)),
+      } as unknown as BrandRepository;
+
+      const mockEventBus = {
+        emit: vi.fn().mockResolvedValue(undefined),
+      } as unknown as TypedEventBus;
+
+      const service = new BrandService({
+        repository: mockRepo,
+        getTenantContext: () => mockTenantContext,
+        eventBus: mockEventBus,
+      });
+
+      // Pass exact same properties as mockBrand
+      const result = await service.updateBrand({
+        primaryColor: '#18181B',
+        secondaryColor: '#71717A',
+        accentColor: '#0284C7',
+        backgroundColor: '#FFFFFF',
+        textColor: '#09090B',
+        radius: 'md',
+        fontKey: 'cairo',
+      });
+
+      expect(result.version).toBe(1); // Unchanged!
+      expect(mockEventBus.emit).not.toHaveBeenCalled();
+    });
+
+    it('sets initial version to 1 when creating a brand for the first time', async () => {
+      const mockRepo = {
+        findByBusinessId: vi.fn().mockResolvedValue(null),
+        upsert: vi.fn().mockImplementation((val) => Promise.resolve(val)),
+      } as unknown as BrandRepository;
+
+      const mockEventBus = {
+        emit: vi.fn().mockResolvedValue(undefined),
+      } as unknown as TypedEventBus;
+
+      const service = new BrandService({
+        repository: mockRepo,
+        getTenantContext: () => mockTenantContext,
+        eventBus: mockEventBus,
+      });
+
+      const result = await service.updateBrand({
+        primaryColor: '#18181B',
+        backgroundColor: '#FFFFFF',
+        textColor: '#09090B',
+        radius: 'md',
+        fontKey: 'cairo',
+      });
+
+      expect(result.version).toBe(1);
+      expect(mockEventBus.emit).toHaveBeenCalledWith('brand.updated', {
+        businessId: 'biz_cafe_1',
+        version: 1,
       });
     });
 

@@ -3,6 +3,7 @@ import { generateUuid } from '@/platform/ids.js';
 import { eventBus as defaultEventBus, type TypedEventBus } from '@/platform/events.js';
 import { brandRepository, type BrandRepository } from './repository.js';
 import { normalizeHex, assertContrast } from './wcag.js';
+import { deriveThemeTokens } from './tokens.js';
 import type { BusinessBrand } from '@/db/schema/brand.js';
 import type { UpdateBrandInput } from './schemas.js';
 
@@ -36,6 +37,16 @@ export class BrandService {
 
     // Default brand template for shops that have not configured custom branding yet
     const now = new Date();
+    const defaultTokens = deriveThemeTokens({
+      primaryColor: '#18181B',
+      secondaryColor: '#71717A',
+      accentColor: '#0284C7',
+      backgroundColor: '#FFFFFF',
+      textColor: '#09090B',
+      radius: 'md',
+      fontKey: 'cairo',
+    });
+
     return {
       id: `default_${businessId}`,
       businessId,
@@ -49,7 +60,7 @@ export class BrandService {
       logoUrl: null,
       logoDarkUrl: null,
       faviconUrl: null,
-      themeTokens: {},
+      themeTokens: defaultTokens,
       version: 1,
       createdAt: now,
       updatedAt: now,
@@ -72,11 +83,35 @@ export class BrandService {
     // Primary on background (buttons/borders/accents): minimum 3.0:1
     assertContrast(primary, background, 3.0, 'primary color on page background');
 
-    // 3. Resolve version increment
+    // 3. Look up existing brand
     const existing = await this.repository.findByBusinessId(businessId);
-    const newVersion = existing ? existing.version + 1 : 1;
 
-    // 4. Upsert brand record
+    // 4. Check if brand properties actually changed
+    const isChanged =
+      !existing ||
+      existing.primaryColor !== primary ||
+      existing.secondaryColor !== secondary ||
+      existing.accentColor !== accent ||
+      existing.backgroundColor !== background ||
+      existing.textColor !== text ||
+      existing.radius !== input.radius ||
+      existing.fontKey !== input.fontKey;
+
+    // Version increments only on actual changes
+    const newVersion = existing ? (isChanged ? existing.version + 1 : existing.version) : 1;
+
+    // 5. Derive deterministic theme tokens
+    const themeTokens = deriveThemeTokens({
+      primaryColor: primary,
+      secondaryColor: secondary,
+      accentColor: accent,
+      backgroundColor: background,
+      textColor: text,
+      radius: input.radius,
+      fontKey: input.fontKey,
+    });
+
+    // 6. Upsert brand record
     const saved = await this.repository.upsert({
       id: existing ? existing.id : this.idGenerator(),
       businessId,
@@ -87,15 +122,17 @@ export class BrandService {
       textColor: text,
       radius: input.radius,
       fontKey: input.fontKey,
-      themeTokens: existing ? existing.themeTokens : {},
+      themeTokens,
       version: newVersion,
     });
 
-    // 5. Emit brand.updated domain event
-    await this.eventBus.emit('brand.updated', {
-      businessId,
-      version: newVersion,
-    });
+    // 7. Emit brand.updated domain event on change
+    if (isChanged) {
+      await this.eventBus.emit('brand.updated', {
+        businessId,
+        version: newVersion,
+      });
+    }
 
     return saved;
   }
