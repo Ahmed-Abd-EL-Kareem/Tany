@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { healthRouter } from '@/routes/health.js';
 import { authRouter } from '@/modules/auth/index.js';
+import { businessRouter } from '@/modules/business/index.js';
 
 export const apiRouter = Router();
 
 apiRouter.use(healthRouter);
 apiRouter.use(authRouter);
-
+apiRouter.use(businessRouter);

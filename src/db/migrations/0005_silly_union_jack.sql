@@ -1,0 +1,1 @@
+ALTER TABLE "businesses" ADD COLUMN "locale" text DEFAULT 'ar' NOT NULL;

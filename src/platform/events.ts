@@ -7,8 +7,14 @@ export interface BusinessRegisteredPayload {
   slug: string;
 }
 
+export interface BusinessUpdatedPayload {
+  businessId: string;
+  updatedFields: string[];
+}
+
 export interface DomainEventMap {
   'business.registered': BusinessRegisteredPayload;
+  'business.updated': BusinessUpdatedPayload;
   [key: string]: unknown;
 }
 
