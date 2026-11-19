@@ -10,7 +10,7 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 | 1 | Authentication and tenancy | [phases/phase-1.md](phases/phase-1.md) | [x] |
 | 2 | Business, branches, staff, branding | [phases/phase-2.md](phases/phase-2.md) | [x] |
 | 3 | Programs, customers, cards, public join | [phases/phase-3.md](phases/phase-3.md) | [x] |
-| 4 | Stamps, redemptions, transactions | [phases/phase-4.md](phases/phase-4.md) | [~] |
+| 4 | Stamps, redemptions, transactions | [phases/phase-4.md](phases/phase-4.md) | [x] |
 | 5 | Google Wallet integration | [phases/phase-5.md](phases/phase-5.md) | [ ] |
 | 6 | Analytics | [phases/phase-6.md](phases/phase-6.md) | [ ] |
 | 7 | Super admin and subscriptions | [phases/phase-7.md](phases/phase-7.md) | [ ] |
