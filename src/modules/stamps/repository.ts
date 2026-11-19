@@ -4,6 +4,7 @@ import * as schema from '@/db/schema/index.js';
 import type { Transaction } from '@/db/schema/transactions.js';
 import type { Card } from '@/db/schema/cards.js';
 import { NotFoundError } from '@/platform/errors.js';
+import { calculateRewardThreshold } from './threshold.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
 export interface StampsRepositoryDependencies {
@@ -74,6 +75,8 @@ export class StampsRepository {
     cardId: string;
     staffId: string;
     qty: number;
+    stampsRequired: number;
+    carryOver?: boolean;
     idempotencyKey: string;
     now: Date;
   }): Promise<{ transaction: Transaction; card: Card }> {
@@ -92,7 +95,16 @@ export class StampsRepository {
         throw new NotFoundError('Card not found');
       }
 
-      // 2. Insert transaction record
+      // 2. Calculate new stamps and rewards via threshold logic
+      const { newStamps, newRewards, rewardsEarned } = calculateRewardThreshold({
+        currentStamps: card.stamps,
+        currentRewards: card.rewardsAvailable,
+        stampsRequired: params.stampsRequired,
+        qtyToAdd: params.qty,
+        carryOver: params.carryOver,
+      });
+
+      // 3. Insert transaction record
       const [transaction] = await tx
         .insert(schema.transactions)
         .values({
@@ -108,16 +120,20 @@ export class StampsRepository {
             previousStamps: card.stamps,
             previousRewardsAvailable: card.rewardsAvailable,
             stampsAdded: params.qty,
+            rewardsEarned,
+            newStampsTotal: newStamps,
+            newRewardsAvailable: newRewards,
           },
           createdAt: params.now,
         })
         .returning();
 
-      // 3. Atomically update the card record
+      // 4. Atomically update the card record
       const [updatedCard] = await tx
         .update(schema.cards)
         .set({
-          stamps: card.stamps + params.qty,
+          stamps: newStamps,
+          rewardsAvailable: newRewards,
           lastVisitAt: params.now,
           updatedAt: params.now,
         })

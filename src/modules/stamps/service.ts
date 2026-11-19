@@ -166,6 +166,8 @@ export class StampsService {
       cardId: card.id,
       staffId: context.userId,
       qty,
+      stampsRequired: program.stampsRequired,
+      carryOver: program.design?.carryOver,
       idempotencyKey: input.idempotencyKey,
       now,
     });

@@ -26,6 +26,13 @@ export const programDesignSchema = z
       .max(500)
       .optional()
       .openapi({ example: 'Buy 9 coffees and get the 10th free' }),
+    carryOver: z
+      .boolean()
+      .optional()
+      .openapi({
+        example: true,
+        description: 'Whether excess stamps carry over when a reward threshold is reached',
+      }),
   })
   .strict();
 

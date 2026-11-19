@@ -14,6 +14,11 @@ export {
   stampsHandler,
 } from './controller.js';
 export {
+  calculateRewardThreshold,
+  type CalculateThresholdInput,
+  type ThresholdResult,
+} from './threshold.js';
+export {
   createStampBodySchema,
   transactionSchema,
   stampCardSummarySchema,

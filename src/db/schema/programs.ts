@@ -7,6 +7,7 @@ export interface ProgramDesign {
   accentColor?: string;
   icon?: string;
   description?: string;
+  carryOver?: boolean;
 }
 
 export const programs = pgTable(

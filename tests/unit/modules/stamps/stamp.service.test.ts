@@ -337,4 +337,34 @@ describe('StampsService (Step 4.2)', () => {
 
     expect(emitSpy).not.toHaveBeenCalled();
   });
+
+  it('passes stampsRequired and carryOver to executeStampTransaction and updates rewards', async () => {
+    mockProgramsService.getProgramById.mockResolvedValue({
+      ...mockProgram,
+      stampsRequired: 5,
+      design: { carryOver: false },
+    });
+
+    mockRepo.executeStampTransaction.mockResolvedValue({
+      transaction: mockTransaction,
+      card: { ...mockCard, stamps: 0, rewardsAvailable: 1 },
+    });
+
+    const result = await service.issueStamps(defaultTenant, {
+      cardId,
+      branchId,
+      qty: 2,
+      idempotencyKey: 'idem_threshold_123',
+    });
+
+    expect(mockRepo.executeStampTransaction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stampsRequired: 5,
+        carryOver: false,
+        qty: 2,
+      }),
+    );
+    expect(result.card.stamps).toBe(0);
+    expect(result.card.rewardsAvailable).toBe(1);
+  });
 });

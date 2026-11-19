@@ -16,7 +16,7 @@
 - Atomic DB update + transaction insert in one DB transaction; required idempotency key; per-card cooldown (Redis); per-staff daily limit; branch authorization; emits `card.stamped`.
 - Unit tests: idempotent replay returns the original result; cooldown rejection; daily limit; branch scope; event emitted after commit only.
 
-### 4.3 Reward threshold logic
+### [x] 4.3 Reward threshold logic
 - Reward becomes available at threshold; supports multiple rewards if qty crosses thresholds; configurable carry-over.
 - Unit tests: table-driven thresholds (exact, over, qty > 1), counters correct.
 
