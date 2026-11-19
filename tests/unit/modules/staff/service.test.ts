@@ -10,6 +10,7 @@ import type { StaffRepository } from '@/modules/staff/repository.js';
 import type { StaffPlanLimitChecker } from '@/modules/staff/limits.js';
 import type { TenantContext } from '@/platform/tenant-context.js';
 import type { StaffProfileDto } from '@/modules/staff/schemas.js';
+import type { AuditService } from '@/modules/audit/index.js';
 
 describe('StaffService', () => {
   const mockOwnerContext: TenantContext = {
@@ -53,6 +54,10 @@ describe('StaffService', () => {
     createdAt: new Date('2026-11-19T00:00:00.000Z'),
     updatedAt: new Date('2026-11-19T00:00:00.000Z'),
   };
+
+  const mockAuditService = {
+    record: vi.fn().mockResolvedValue({ id: 'aud_staff_1' }),
+  } as unknown as AuditService;
 
   describe('listStaff', () => {
     it('returns paginated staff for owner', async () => {
@@ -171,6 +176,7 @@ describe('StaffService', () => {
         getTenantContext: () => mockOwnerContext,
         idGenerator: () => 'gen_id',
         passwordHasher: vi.fn().mockResolvedValue('hashed_secret'),
+        auditService: mockAuditService,
       });
 
       const result = await service.createStaff({
@@ -183,6 +189,12 @@ describe('StaffService', () => {
       });
 
       expect(mockLimitChecker.checkStaffLimit).toHaveBeenCalledWith('biz_cafe_1');
+      expect(mockAuditService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'staff.created',
+          target: mockEmployeeStaff.id,
+        }),
+      );
       expect(mockRepo.createStaffTransaction).toHaveBeenCalledWith(
         expect.objectContaining({
           name: 'Kareem Barista',
@@ -271,6 +283,7 @@ describe('StaffService', () => {
       const service = new StaffService({
         repository: mockRepo,
         getTenantContext: () => mockOwnerContext,
+        auditService: mockAuditService,
       });
 
       const result = await service.deactivateStaff('stf_emp_1');
@@ -279,6 +292,12 @@ describe('StaffService', () => {
         isActive: false,
       });
       expect(mockRepo.revokeSessions).toHaveBeenCalledWith('usr_emp_1');
+      expect(mockAuditService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'staff.deactivated',
+          target: 'stf_emp_1',
+        }),
+      );
       expect(result.isActive).toBe(false);
     });
 
@@ -328,6 +347,7 @@ describe('StaffService', () => {
         repository: mockRepo,
         getTenantContext: () => mockOwnerContext,
         passwordHasher: vi.fn().mockResolvedValue('new_hash_123'),
+        auditService: mockAuditService,
       });
 
       const result = await service.resetPassword('stf_emp_1', {
@@ -336,6 +356,12 @@ describe('StaffService', () => {
 
       expect(mockRepo.updatePassword).toHaveBeenCalledWith('usr_emp_1', 'new_hash_123');
       expect(mockRepo.revokeSessions).toHaveBeenCalledWith('usr_emp_1');
+      expect(mockAuditService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'staff.password_reset',
+          target: 'stf_emp_1',
+        }),
+      );
       expect(result.success).toBe(true);
     });
 

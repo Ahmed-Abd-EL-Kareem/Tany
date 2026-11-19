@@ -8,6 +8,7 @@ import {
 } from '@/platform/errors.js';
 import { generateUuid } from '@/platform/ids.js';
 import { buildPaginationMeta, type PaginationMeta } from '@/platform/pagination.js';
+import { auditService as defaultAuditService, type AuditService } from '@/modules/audit/index.js';
 import { staffRepository, type StaffRepository } from './repository.js';
 import { staffPlanLimitChecker, type StaffPlanLimitChecker } from './limits.js';
 import type {
@@ -24,6 +25,7 @@ export interface StaffServiceDependencies {
   getTenantContext?: () => TenantContext;
   idGenerator?: () => string;
   passwordHasher?: (password: string) => Promise<string>;
+  auditService?: AuditService;
 }
 
 export class StaffService {
@@ -32,6 +34,7 @@ export class StaffService {
   private getTenantContext: () => TenantContext;
   private idGenerator: () => string;
   private passwordHasher: (password: string) => Promise<string>;
+  private auditService: AuditService;
 
   constructor(deps: StaffServiceDependencies = {}) {
     this.repository = deps.repository ?? staffRepository;
@@ -39,6 +42,7 @@ export class StaffService {
     this.getTenantContext = deps.getTenantContext ?? requireTenantContext;
     this.idGenerator = deps.idGenerator ?? generateUuid;
     this.passwordHasher = deps.passwordHasher ?? hashPassword;
+    this.auditService = deps.auditService ?? defaultAuditService;
   }
 
   private assertManagerScope(
@@ -142,7 +146,7 @@ export class StaffService {
     const accountId = existingUser ? undefined : this.idGenerator();
     const hashedPassword = existingUser ? undefined : await this.passwordHasher(input.password);
 
-    return this.repository.createStaffTransaction({
+    const created = await this.repository.createStaffTransaction({
       userId,
       staffId,
       memberId,
@@ -156,6 +160,19 @@ export class StaffService {
       dailyStampLimit: input.dailyStampLimit,
       existingUser: Boolean(existingUser),
     });
+
+    await this.auditService.record({
+      action: 'staff.created',
+      target: created.id,
+      metadata: {
+        userId: created.userId,
+        role: created.role,
+        branchIds: created.branchIds,
+        dailyStampLimit: created.dailyStampLimit,
+      },
+    });
+
+    return created;
   }
 
   async updateStaff(staffId: string, input: UpdateStaffInput): Promise<StaffProfileDto> {
@@ -200,6 +217,22 @@ export class StaffService {
 
     if (input.isActive === false) {
       await this.repository.revokeSessions(current.userId);
+      await this.auditService.record({
+        action: 'staff.deactivated',
+        target: staffId,
+        metadata: { userId: current.userId },
+      });
+    } else {
+      await this.auditService.record({
+        action: 'staff.updated',
+        target: staffId,
+        metadata: {
+          role: input.role,
+          branchIds: input.branchIds,
+          dailyStampLimit: input.dailyStampLimit,
+          name: input.name,
+        },
+      });
     }
 
     return updated;
@@ -225,6 +258,12 @@ export class StaffService {
     const hashedPassword = await this.passwordHasher(input.newPassword);
     await this.repository.updatePassword(current.userId, hashedPassword);
     await this.repository.revokeSessions(current.userId);
+
+    await this.auditService.record({
+      action: 'staff.password_reset',
+      target: staffId,
+      metadata: { userId: current.userId },
+    });
 
     return {
       success: true,
