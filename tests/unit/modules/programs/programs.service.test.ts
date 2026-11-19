@@ -467,4 +467,80 @@ describe('ProgramsService', () => {
       expect(result).toBeNull();
     });
   });
+
+  describe('generateJoinQr', () => {
+    it('generates QR code for an active program', async () => {
+      const mockRepo = {
+        findById: vi.fn().mockResolvedValue(mockProgram1),
+      } as unknown as ProgramsRepository;
+
+      const service = new ProgramsService({
+        repository: mockRepo,
+        getTenantContext: () => mockOwnerContext,
+      });
+
+      const { qr, filename, joinUrl } = await service.generateJoinQr('prg_1', {
+        format: 'png',
+        size: 256,
+        margin: 2,
+      });
+
+      expect(mockRepo.findById).toHaveBeenCalledWith('biz_cafe_1', 'prg_1');
+      expect(qr.format).toBe('png');
+      expect(qr.mimeType).toBe('image/png');
+      expect(Buffer.isBuffer(qr.data)).toBe(true);
+      expect(filename).toBe('qr-morning-coffee.png');
+      expect(joinUrl).toContain('/join/morning-coffee');
+    });
+
+    it('generates SVG QR code when format is svg', async () => {
+      const mockRepo = {
+        findById: vi.fn().mockResolvedValue(mockProgram1),
+      } as unknown as ProgramsRepository;
+
+      const service = new ProgramsService({
+        repository: mockRepo,
+        getTenantContext: () => mockOwnerContext,
+      });
+
+      const { qr, filename } = await service.generateJoinQr('prg_1', {
+        format: 'svg',
+      });
+
+      expect(qr.format).toBe('svg');
+      expect(qr.mimeType).toBe('image/svg+xml');
+      expect(typeof qr.data).toBe('string');
+      expect(filename).toBe('qr-morning-coffee.svg');
+    });
+
+    it('throws NotFoundError if program does not exist', async () => {
+      const mockRepo = {
+        findById: vi.fn().mockResolvedValue(null),
+      } as unknown as ProgramsRepository;
+
+      const service = new ProgramsService({
+        repository: mockRepo,
+        getTenantContext: () => mockOwnerContext,
+      });
+
+      await expect(
+        service.generateJoinQr('missing_id', { format: 'png', size: 512, margin: 4 }),
+      ).rejects.toThrow(NotFoundError);
+    });
+
+    it('throws BadRequestError if program is archived', async () => {
+      const mockRepo = {
+        findById: vi.fn().mockResolvedValue(mockArchivedProgram),
+      } as unknown as ProgramsRepository;
+
+      const service = new ProgramsService({
+        repository: mockRepo,
+        getTenantContext: () => mockOwnerContext,
+      });
+
+      await expect(
+        service.generateJoinQr('prg_arc_1', { format: 'png', size: 512, margin: 4 }),
+      ).rejects.toThrow(BadRequestError);
+    });
+  });
 });

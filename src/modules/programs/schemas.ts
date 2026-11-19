@@ -136,6 +136,19 @@ export const listProgramsQuerySchema = z
   })
   .strict();
 
+export const programQrQuerySchema = z
+  .object({
+    format: z.enum(['png', 'svg']).default('png').openapi({ example: 'png' }),
+    size: z.coerce.number().int().min(64).max(2048).default(512).openapi({ example: 512 }),
+    margin: z.coerce.number().int().min(0).max(20).default(4).openapi({ example: 4 }),
+    download: z
+      .enum(['true', 'false'])
+      .transform((val) => val === 'true')
+      .optional()
+      .openapi({ example: 'false' }),
+  })
+  .strict();
+
 export const programResponseSchema = z.object({
   data: programSchema,
 });
@@ -149,3 +162,4 @@ export type ProgramDto = z.infer<typeof programSchema>;
 export type CreateProgramInput = z.input<typeof createProgramSchema>;
 export type UpdateProgramInput = z.input<typeof updateProgramSchema>;
 export type ListProgramsQuery = z.infer<typeof listProgramsQuerySchema>;
+export type ProgramQrQuery = z.infer<typeof programQrQuerySchema>;

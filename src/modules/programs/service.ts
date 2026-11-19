@@ -6,8 +6,14 @@ import { buildPaginationMeta, type PaginationMeta } from '@/platform/pagination.
 import { eventBus as defaultEventBus, type TypedEventBus } from '@/platform/events.js';
 import { programsRepository, type ProgramsRepository } from './repository.js';
 import { programPlanLimitChecker, type ProgramPlanLimitChecker } from './limits.js';
+import { buildProgramJoinUrl, generateQrCode, type GeneratedQr } from './qr.js';
 import type { Program } from '@/db/schema/programs.js';
-import type { CreateProgramInput, UpdateProgramInput, ListProgramsQuery } from './schemas.js';
+import type {
+  CreateProgramInput,
+  UpdateProgramInput,
+  ListProgramsQuery,
+  ProgramQrQuery,
+} from './schemas.js';
 
 export interface ProgramsServiceDependencies {
   repository?: ProgramsRepository;
@@ -219,6 +225,33 @@ export class ProgramsService {
       return null;
     }
     return program;
+  }
+
+  async generateJoinQr(
+    id: string,
+    query: Partial<ProgramQrQuery> = {},
+  ): Promise<{ program: Program; qr: GeneratedQr; joinUrl: string; filename: string }> {
+    const context = this.getTenantContext();
+    const program = await this.repository.findById(context.businessId, id);
+
+    if (!program) {
+      throw new NotFoundError('Program not found');
+    }
+
+    if (program.status === 'archived') {
+      throw new BadRequestError('Cannot generate QR code for an archived program');
+    }
+
+    const format = query.format ?? 'png';
+    const joinUrl = buildProgramJoinUrl(program.slug);
+    const qr = await generateQrCode(joinUrl, {
+      format,
+      size: query.size,
+      margin: query.margin,
+    });
+
+    const filename = `qr-${program.slug}.${format}`;
+    return { program, qr, joinUrl, filename };
   }
 }
 

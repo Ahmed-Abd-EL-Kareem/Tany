@@ -18,12 +18,14 @@ export {
   createUpdateProgramHandler,
   createPublishProgramHandler,
   createArchiveProgramHandler,
+  createGetProgramQrHandler,
   listProgramsHandler,
   getProgramHandler,
   createProgramHandler,
   updateProgramHandler,
   publishProgramHandler,
   archiveProgramHandler,
+  getProgramQrHandler,
 } from './controller.js';
 export {
   programSchema,
@@ -32,17 +34,25 @@ export {
   updateProgramSchema,
   programIdParamSchema,
   listProgramsQuerySchema,
+  programQrQuerySchema,
   programResponseSchema,
   listProgramsResponseSchema,
   type ProgramDto,
   type CreateProgramInput,
   type UpdateProgramInput,
   type ListProgramsQuery,
+  type ProgramQrQuery,
 } from './schemas.js';
 export {
   type ProgramCreatedPayload,
   type ProgramPublishedPayload,
   type ProgramArchivedPayload,
 } from './events.js';
+export {
+  buildProgramJoinUrl,
+  generateQrCode,
+  type GenerateQrOptions,
+  type GeneratedQr,
+} from './qr.js';
 
 import './openapi.js';

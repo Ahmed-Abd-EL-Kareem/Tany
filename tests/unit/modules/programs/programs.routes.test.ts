@@ -11,6 +11,7 @@ import {
   createUpdateProgramHandler,
   createPublishProgramHandler,
   createArchiveProgramHandler,
+  createGetProgramQrHandler,
 } from '@/modules/programs/controller.js';
 import { createProgramSchema, updateProgramSchema } from '@/modules/programs/schemas.js';
 import { ProgramsService } from '@/modules/programs/service.js';
@@ -121,6 +122,14 @@ describe('Programs Controller & Routes', () => {
       resolveTenantContext({ auth: authMock, db: dbMock }),
       requireRole('owner', 'manager'),
       createGetProgramHandler(programsService),
+    );
+
+    app.get(
+      '/api/v1/programs/:id/qr',
+      requireAuth({ auth: authMock }),
+      resolveTenantContext({ auth: authMock, db: dbMock }),
+      requireRole('owner', 'manager'),
+      createGetProgramQrHandler(programsService),
     );
 
     app.patch(
@@ -353,6 +362,89 @@ describe('Programs Controller & Routes', () => {
     });
   });
 
+  describe('GET /api/v1/programs/:id/qr', () => {
+    it('returns 200 with image/png by default', async () => {
+      const authMock = createMockAuth({ user: mockUser, session: mockSession });
+      const dbMock = createMockDb('owner');
+      const pngBuffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]);
+      const mockService = {
+        generateJoinQr: vi.fn().mockResolvedValue({
+          program: mockProgram,
+          qr: { format: 'png', mimeType: 'image/png', data: pngBuffer },
+          joinUrl: 'http://localhost:3000/join/loyalty-program',
+          filename: 'qr-loyalty-program.png',
+        }),
+      } as unknown as ProgramsService;
+
+      const app = createTestApp(authMock, dbMock, mockService);
+      const res = await request(app).get('/api/v1/programs/prg_1/qr');
+
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toBe('image/png');
+      expect(res.headers['content-disposition']).toContain(
+        'inline; filename="qr-loyalty-program.png"',
+      );
+      expect(res.body).toEqual(pngBuffer);
+    });
+
+    it('returns 200 with image/svg+xml and attachment disposition when requested', async () => {
+      const authMock = createMockAuth({ user: mockUser, session: mockSession });
+      const dbMock = createMockDb('manager');
+      const svgString = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+      const mockService = {
+        generateJoinQr: vi.fn().mockResolvedValue({
+          program: mockProgram,
+          qr: { format: 'svg', mimeType: 'image/svg+xml', data: svgString },
+          joinUrl: 'http://localhost:3000/join/loyalty-program',
+          filename: 'qr-loyalty-program.svg',
+        }),
+      } as unknown as ProgramsService;
+
+      const app = createTestApp(authMock, dbMock, mockService);
+      const res = await request(app).get('/api/v1/programs/prg_1/qr?format=svg&download=true');
+
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toContain('image/svg+xml');
+      expect(res.headers['content-disposition']).toContain(
+        'attachment; filename="qr-loyalty-program.svg"',
+      );
+      const responseBody = res.text || res.body.toString('utf-8');
+      expect(responseBody).toBe(svgString);
+    });
+
+    it('returns 400 when program is archived', async () => {
+      const authMock = createMockAuth({ user: mockUser, session: mockSession });
+      const dbMock = createMockDb('owner');
+      const mockService = {
+        generateJoinQr: vi
+          .fn()
+          .mockRejectedValue(
+            new BadRequestError('Cannot generate QR code for an archived program'),
+          ),
+      } as unknown as ProgramsService;
+
+      const app = createTestApp(authMock, dbMock, mockService);
+      const res = await request(app).get('/api/v1/programs/prg_1/qr');
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('BAD_REQUEST');
+    });
+
+    it('returns 404 when program is not found or foreign tenant', async () => {
+      const authMock = createMockAuth({ user: mockUser, session: mockSession });
+      const dbMock = createMockDb('owner');
+      const mockService = {
+        generateJoinQr: vi.fn().mockRejectedValue(new NotFoundError('Program not found')),
+      } as unknown as ProgramsService;
+
+      const app = createTestApp(authMock, dbMock, mockService);
+      const res = await request(app).get('/api/v1/programs/prg_foreign/qr');
+
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+    });
+  });
+
   describe('OpenAPI Spec Coverage', () => {
     it('registers all programs routes in the OpenAPI document', async () => {
       await import('@/modules/programs/openapi.js');
@@ -364,6 +456,8 @@ describe('Programs Controller & Routes', () => {
       expect(doc.paths['/api/v1/programs/{id}']).toBeDefined();
       expect(doc.paths['/api/v1/programs/{id}']?.get).toBeDefined();
       expect(doc.paths['/api/v1/programs/{id}']?.patch).toBeDefined();
+      expect(doc.paths['/api/v1/programs/{id}/qr']).toBeDefined();
+      expect(doc.paths['/api/v1/programs/{id}/qr']?.get).toBeDefined();
       expect(doc.paths['/api/v1/programs/{id}/publish']?.post).toBeDefined();
       expect(doc.paths['/api/v1/programs/{id}/archive']?.post).toBeDefined();
     });

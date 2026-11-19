@@ -1,6 +1,6 @@
 import { type Request, type Response, type NextFunction } from 'express';
 import { programsService as defaultService, type ProgramsService } from './service.js';
-import { listProgramsQuerySchema } from './schemas.js';
+import { listProgramsQuerySchema, programQrQuerySchema } from './schemas.js';
 
 export function createListProgramsHandler(service: ProgramsService = defaultService) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -69,9 +69,26 @@ export function createArchiveProgramHandler(service: ProgramsService = defaultSe
   };
 }
 
+export function createGetProgramQrHandler(service: ProgramsService = defaultService) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const query = programQrQuerySchema.parse(req.query);
+      const { qr, filename } = await service.generateJoinQr(req.params.id as string, query);
+
+      const disposition = query.download ? 'attachment' : 'inline';
+      res.setHeader('Content-Type', qr.mimeType);
+      res.setHeader('Content-Disposition', `${disposition}; filename="${filename}"`);
+      res.status(200).send(qr.data);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
 export const listProgramsHandler = createListProgramsHandler();
 export const getProgramHandler = createGetProgramHandler();
 export const createProgramHandler = createCreateProgramHandler();
 export const updateProgramHandler = createUpdateProgramHandler();
 export const publishProgramHandler = createPublishProgramHandler();
 export const archiveProgramHandler = createArchiveProgramHandler();
+export const getProgramQrHandler = createGetProgramQrHandler();

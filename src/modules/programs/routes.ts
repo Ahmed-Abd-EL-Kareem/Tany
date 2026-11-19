@@ -9,6 +9,7 @@ import {
   updateProgramHandler,
   publishProgramHandler,
   archiveProgramHandler,
+  getProgramQrHandler,
 } from './controller.js';
 
 export const programsRouter = Router();
@@ -36,6 +37,14 @@ programsRouter.get(
   resolveTenantContext(),
   requireRole('owner', 'manager'),
   getProgramHandler,
+);
+
+programsRouter.get(
+  '/programs/:id/qr',
+  requireAuth(),
+  resolveTenantContext(),
+  requireRole('owner', 'manager'),
+  getProgramQrHandler,
 );
 
 programsRouter.patch(

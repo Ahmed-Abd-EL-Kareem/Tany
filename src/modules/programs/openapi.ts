@@ -7,6 +7,7 @@ import {
   updateProgramSchema,
   programIdParamSchema,
   listProgramsQuerySchema,
+  programQrQuerySchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -240,6 +241,48 @@ registerRoute({
     },
     403: {
       description: 'Forbidden',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'Program not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+registerRoute({
+  method: 'get',
+  path: '/api/v1/programs/{id}/qr',
+  summary: 'Generate Program Join QR Code',
+  description:
+    'Generates a high-resolution QR code in PNG or SVG format pointing to the public enrollment URL for the program.',
+  tags: ['Programs'],
+  request: {
+    params: programIdParamSchema,
+    query: programQrQuerySchema,
+  },
+  responses: {
+    200: {
+      description: 'QR Code Image (PNG buffer or SVG markup)',
+      content: {
+        'image/png': {
+          schema: z.string().openapi({ format: 'binary' }),
+        },
+        'image/svg+xml': {
+          schema: z.string().openapi({ example: '<svg>...</svg>' }),
+        },
+      },
+    },
+    400: {
+      description: 'Bad Request: invalid query parameters or program is archived',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    401: {
+      description: 'Authentication required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    403: {
+      description: 'Forbidden: only owners and managers can generate QR codes',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     404: {
