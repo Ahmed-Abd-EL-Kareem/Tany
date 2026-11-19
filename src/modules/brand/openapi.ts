@@ -64,3 +64,49 @@ registerRoute({
     },
   },
 });
+
+registerRoute({
+  method: 'post',
+  path: '/api/v1/brand/logo',
+  summary: 'Upload Brand Logo or Favicon',
+  description:
+    'Uploads a brand image asset (logo, dark mode logo, or favicon) to cloud storage and updates brand URLs. Enforces 2MB size limit, rejects SVGs, and allows PNG, JPG, and WebP. Restricted to shop owners.',
+  tags: ['Brand'],
+  request: {
+    body: {
+      content: {
+        'multipart/form-data': {
+          schema: z.object({
+            file: z.string().openapi({
+              type: 'string',
+              format: 'binary',
+              description: 'Image file (PNG, JPG, or WebP, max 2MB)',
+            }),
+            assetType: z.enum(['logo', 'logo_dark', 'favicon']).optional().openapi({
+              description: 'Target asset type to replace (defaults to logo)',
+              example: 'logo',
+            }),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Asset uploaded successfully and brand profile updated',
+      content: { 'application/json': { schema: brandResponseSchema } },
+    },
+    400: {
+      description: 'Validation failed (missing file, invalid type/SVG, or file exceeds 2MB)',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    401: {
+      description: 'Authentication required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    403: {
+      description: 'Forbidden: only shop owner can upload brand assets',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});

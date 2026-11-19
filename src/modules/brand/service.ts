@@ -1,9 +1,16 @@
 import { requireTenantContext, type TenantContext } from '@/platform/tenant-context.js';
 import { generateUuid } from '@/platform/ids.js';
 import { eventBus as defaultEventBus, type TypedEventBus } from '@/platform/events.js';
+import { defaultStorageService, type StorageService } from '@/platform/storage.js';
 import { brandRepository, type BrandRepository } from './repository.js';
 import { normalizeHex, assertContrast } from './wcag.js';
 import { deriveThemeTokens } from './tokens.js';
+import {
+  validateBrandImageFile,
+  normalizeAssetType,
+  type BrandAssetType,
+  type FileToValidate,
+} from './upload.js';
 import type { BusinessBrand } from '@/db/schema/brand.js';
 import type { UpdateBrandInput } from './schemas.js';
 
@@ -12,6 +19,7 @@ export interface BrandServiceDependencies {
   getTenantContext?: () => TenantContext;
   idGenerator?: () => string;
   eventBus?: TypedEventBus;
+  storageService?: StorageService;
 }
 
 export class BrandService {
@@ -19,12 +27,14 @@ export class BrandService {
   private getTenantContext: () => TenantContext;
   private idGenerator: () => string;
   private eventBus: TypedEventBus;
+  private storageService: StorageService;
 
   constructor(deps: BrandServiceDependencies = {}) {
     this.repository = deps.repository ?? brandRepository;
     this.getTenantContext = deps.getTenantContext ?? requireTenantContext;
     this.idGenerator = deps.idGenerator ?? generateUuid;
     this.eventBus = deps.eventBus ?? defaultEventBus;
+    this.storageService = deps.storageService ?? defaultStorageService;
   }
 
   async getBrand(): Promise<BusinessBrand> {
@@ -122,6 +132,9 @@ export class BrandService {
       textColor: text,
       radius: input.radius,
       fontKey: input.fontKey,
+      logoUrl: existing ? existing.logoUrl : null,
+      logoDarkUrl: existing ? existing.logoDarkUrl : null,
+      faviconUrl: existing ? existing.faviconUrl : null,
       themeTokens,
       version: newVersion,
     });
@@ -133,6 +146,67 @@ export class BrandService {
         version: newVersion,
       });
     }
+
+    return saved;
+  }
+
+  async uploadAsset(params: {
+    file: FileToValidate;
+    assetType?: BrandAssetType | string;
+  }): Promise<BusinessBrand> {
+    const { businessId } = this.getTenantContext();
+
+    // 1. Validate file buffer, size, MIME type, and magic bytes
+    validateBrandImageFile(params.file);
+    const targetType = normalizeAssetType(params.assetType);
+
+    // 2. Upload to Cloudinary / StorageService
+    const uploadResult = await this.storageService.upload({
+      buffer: params.file.buffer,
+      mimetype: params.file.mimetype,
+      originalFilename: params.file.originalname,
+      folder: `tany/brands/${businessId}`,
+      publicId: targetType,
+    });
+
+    // 3. Resolve existing or default brand
+    const existing = await this.repository.findByBusinessId(businessId);
+    const newVersion = existing ? existing.version + 1 : 1;
+
+    const defaultTokens = deriveThemeTokens({
+      primaryColor: '#18181B',
+      secondaryColor: '#71717A',
+      accentColor: '#0284C7',
+      backgroundColor: '#FFFFFF',
+      textColor: '#09090B',
+      radius: 'md',
+      fontKey: 'cairo',
+    });
+
+    const saved = await this.repository.upsert({
+      id: existing ? existing.id : this.idGenerator(),
+      businessId,
+      primaryColor: existing ? existing.primaryColor : '#18181B',
+      secondaryColor: existing ? existing.secondaryColor : '#71717A',
+      accentColor: existing ? existing.accentColor : '#0284C7',
+      backgroundColor: existing ? existing.backgroundColor : '#FFFFFF',
+      textColor: existing ? existing.textColor : '#09090B',
+      radius: existing ? existing.radius : 'md',
+      fontKey: existing ? existing.fontKey : 'cairo',
+      logoUrl: targetType === 'logo' ? uploadResult.url : existing ? existing.logoUrl : null,
+      logoDarkUrl:
+        targetType === 'logo_dark' ? uploadResult.url : existing ? existing.logoDarkUrl : null,
+      faviconUrl:
+        targetType === 'favicon' ? uploadResult.url : existing ? existing.faviconUrl : null,
+      themeTokens: existing ? existing.themeTokens : defaultTokens,
+      version: newVersion,
+    });
+
+    // 4. Emit brand.updated event
+    await this.eventBus.emit('brand.updated', {
+      businessId,
+      version: newVersion,
+    });
 
     return saved;
   }

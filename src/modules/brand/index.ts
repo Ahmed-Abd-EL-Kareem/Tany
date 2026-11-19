@@ -25,15 +25,27 @@ export {
   type ThemeTokens,
 } from './tokens.js';
 export {
+  validateBrandImageFile,
+  normalizeAssetType,
+  MAX_UPLOAD_BYTES,
+  ALLOWED_MIME_TYPES,
+  type BrandAssetType,
+  type FileToValidate,
+} from './upload.js';
+export {
   createGetBrandHandler,
   createUpdateBrandHandler,
+  createUploadBrandAssetHandler,
   getBrandHandler,
   updateBrandHandler,
+  uploadBrandAssetHandler,
+  handleSingleUpload,
 } from './controller.js';
 export {
   fontKeySchema,
   radiusSchema,
   hexColorSchema,
+  assetTypeSchema,
   themeTokensSchema,
   brandProfileSchema,
   updateBrandSchema,

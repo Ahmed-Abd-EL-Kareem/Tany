@@ -5,6 +5,7 @@ import type { BrandRepository } from '@/modules/brand/repository.js';
 import type { BusinessBrand } from '@/db/schema/brand.js';
 import type { TenantContext } from '@/platform/tenant-context.js';
 import type { TypedEventBus } from '@/platform/events.js';
+import type { StorageService } from '@/platform/storage.js';
 
 describe('BrandService', () => {
   const mockTenantContext: TenantContext = {
@@ -216,6 +217,130 @@ describe('BrandService', () => {
           fontKey: 'cairo',
         }),
       ).rejects.toThrow(BadRequestError);
+    });
+  });
+
+  describe('uploadAsset', () => {
+    const validPngBuffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+    it('uploads logo, updates logoUrl, increments version, and emits event', async () => {
+      const mockRepo = {
+        findByBusinessId: vi.fn().mockResolvedValue(mockBrand),
+        upsert: vi.fn().mockImplementation((val) => Promise.resolve(val)),
+      } as unknown as BrandRepository;
+
+      const mockEventBus = {
+        emit: vi.fn().mockResolvedValue(undefined),
+      } as unknown as TypedEventBus;
+
+      const mockStorage = {
+        upload: vi.fn().mockResolvedValue({
+          url: 'https://res.cloudinary.com/tany/logo_updated.png',
+          publicId: 'tany/brands/biz_cafe_1/logo',
+          format: 'png',
+          bytes: 100,
+        }),
+      };
+
+      const service = new BrandService({
+        repository: mockRepo,
+        getTenantContext: () => mockTenantContext,
+        eventBus: mockEventBus,
+        storageService: mockStorage as unknown as StorageService,
+      });
+
+      const result = await service.uploadAsset({
+        file: {
+          buffer: validPngBuffer,
+          mimetype: 'image/png',
+          originalname: 'my-logo.png',
+          size: validPngBuffer.length,
+        },
+        assetType: 'logo',
+      });
+
+      expect(mockStorage.upload).toHaveBeenCalledWith({
+        buffer: validPngBuffer,
+        mimetype: 'image/png',
+        originalFilename: 'my-logo.png',
+        folder: 'tany/brands/biz_cafe_1',
+        publicId: 'logo',
+      });
+
+      expect(result.logoUrl).toBe('https://res.cloudinary.com/tany/logo_updated.png');
+      expect(result.version).toBe(2); // incremented from 1
+      expect(mockEventBus.emit).toHaveBeenCalledWith('brand.updated', {
+        businessId: 'biz_cafe_1',
+        version: 2,
+      });
+    });
+
+    it('uploads favicon and updates faviconUrl', async () => {
+      const mockRepo = {
+        findByBusinessId: vi.fn().mockResolvedValue(mockBrand),
+        upsert: vi.fn().mockImplementation((val) => Promise.resolve(val)),
+      } as unknown as BrandRepository;
+
+      const mockStorage = {
+        upload: vi.fn().mockResolvedValue({
+          url: 'https://res.cloudinary.com/tany/fav.png',
+          publicId: 'tany/brands/biz_cafe_1/favicon',
+          format: 'png',
+          bytes: 50,
+        }),
+      };
+
+      const service = new BrandService({
+        repository: mockRepo,
+        getTenantContext: () => mockTenantContext,
+        storageService: mockStorage as unknown as StorageService,
+      });
+
+      const result = await service.uploadAsset({
+        file: {
+          buffer: validPngBuffer,
+          mimetype: 'image/png',
+          originalname: 'favicon.png',
+          size: validPngBuffer.length,
+        },
+        assetType: 'favicon',
+      });
+
+      expect(result.faviconUrl).toBe('https://res.cloudinary.com/tany/fav.png');
+      expect(result.version).toBe(2);
+    });
+
+    it('creates brand with version 1 if no brand existed prior to asset upload', async () => {
+      const mockRepo = {
+        findByBusinessId: vi.fn().mockResolvedValue(null),
+        upsert: vi.fn().mockImplementation((val) => Promise.resolve(val)),
+      } as unknown as BrandRepository;
+
+      const mockStorage = {
+        upload: vi.fn().mockResolvedValue({
+          url: 'https://res.cloudinary.com/tany/new_logo.png',
+          publicId: 'tany/brands/biz_cafe_1/logo',
+          format: 'png',
+          bytes: 80,
+        }),
+      };
+
+      const service = new BrandService({
+        repository: mockRepo,
+        getTenantContext: () => mockTenantContext,
+        storageService: mockStorage as unknown as StorageService,
+      });
+
+      const result = await service.uploadAsset({
+        file: {
+          buffer: validPngBuffer,
+          mimetype: 'image/png',
+          size: validPngBuffer.length,
+        },
+      });
+
+      expect(result.logoUrl).toBe('https://res.cloudinary.com/tany/new_logo.png');
+      expect(result.version).toBe(1);
     });
   });
 });

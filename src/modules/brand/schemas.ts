@@ -90,12 +90,18 @@ export const updateBrandSchema = z
   })
   .strict();
 
+export const assetTypeSchema = z.enum(['logo', 'logo_dark', 'favicon']).default('logo').openapi({
+  description: 'Target brand asset type to upload or replace',
+  example: 'logo',
+});
+
 export const brandResponseSchema = z.object({
   data: brandProfileSchema,
 });
 
 export type BrandFontKey = z.infer<typeof fontKeySchema>;
 export type BrandRadius = z.infer<typeof radiusSchema>;
+export type BrandAssetType = z.infer<typeof assetTypeSchema>;
 export type BrandProfileDto = z.infer<typeof brandProfileSchema>;
 export type UpdateBrandInput = z.infer<typeof updateBrandSchema>;
 export type ThemeTokensDto = z.infer<typeof themeTokensSchema>;

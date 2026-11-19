@@ -4,7 +4,12 @@ import request from 'supertest';
 import { requireAuth, resolveTenantContext, requireRole } from '@/middleware/auth.js';
 import { validateBody } from '@/middleware/validate.js';
 import { errorHandler } from '@/middleware/error-handler.js';
-import { createGetBrandHandler, createUpdateBrandHandler } from '@/modules/brand/controller.js';
+import {
+  createGetBrandHandler,
+  createUpdateBrandHandler,
+  createUploadBrandAssetHandler,
+  handleSingleUpload,
+} from '@/modules/brand/controller.js';
 import { updateBrandSchema } from '@/modules/brand/schemas.js';
 import { BrandService } from '@/modules/brand/service.js';
 import { buildOpenApiDocument } from '@/platform/openapi.js';
@@ -113,6 +118,15 @@ describe('Brand Controller & Routes', () => {
       requireRole('owner'),
       validateBody(updateBrandSchema),
       createUpdateBrandHandler(brandService),
+    );
+
+    app.post(
+      '/api/v1/brand/logo',
+      requireAuth({ auth: authMock }),
+      resolveTenantContext({ auth: authMock, db: dbMock }),
+      requireRole('owner'),
+      handleSingleUpload('file'),
+      createUploadBrandAssetHandler(brandService),
     );
 
     app.use(errorHandler);
@@ -260,14 +274,101 @@ describe('Brand Controller & Routes', () => {
     });
   });
 
+  describe('POST /api/v1/brand/logo', () => {
+    const validPngBuffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+    it('returns 200 OK and updated brand when owner uploads valid PNG', async () => {
+      const authMock = createMockAuth({ user: mockUser, session: mockSession });
+      const dbMock = createMockDb('owner');
+      const updatedBrand = {
+        ...mockBrand,
+        logoUrl: 'https://res.cloudinary.com/tany/logo_new.png',
+        version: 2,
+      };
+      const serviceMock = {
+        uploadAsset: vi.fn().mockResolvedValue(updatedBrand),
+      } as unknown as BrandService;
+
+      const app = createTestApp(authMock, dbMock, serviceMock);
+      const res = await request(app)
+        .post('/api/v1/brand/logo')
+        .attach('file', validPngBuffer, 'logo.png')
+        .field('assetType', 'logo');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.logoUrl).toBe('https://res.cloudinary.com/tany/logo_new.png');
+      expect(res.body.data.version).toBe(2);
+      expect(serviceMock.uploadAsset).toHaveBeenCalled();
+    });
+
+    it('returns 400 BAD_REQUEST when no file is uploaded', async () => {
+      const authMock = createMockAuth({ user: mockUser, session: mockSession });
+      const dbMock = createMockDb('owner');
+      const serviceMock = {} as BrandService;
+
+      const app = createTestApp(authMock, dbMock, serviceMock);
+      const res = await request(app).post('/api/v1/brand/logo');
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toContain('Upload file is required');
+    });
+
+    it('returns 400 BAD_REQUEST when SVG file is uploaded', async () => {
+      const authMock = createMockAuth({ user: mockUser, session: mockSession });
+      const dbMock = createMockDb('owner');
+      const serviceMock = {
+        uploadAsset: vi
+          .fn()
+          .mockRejectedValue(
+            new BadRequestError('SVG images are not allowed for security reasons'),
+          ),
+      } as unknown as BrandService;
+
+      const app = createTestApp(authMock, dbMock, serviceMock);
+      const res = await request(app)
+        .post('/api/v1/brand/logo')
+        .attach('file', Buffer.from('<svg></svg>'), 'logo.svg');
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toContain('SVG images are not allowed');
+    });
+
+    it('returns 403 FORBIDDEN when manager tries to upload brand assets', async () => {
+      const authMock = createMockAuth({ user: mockUser, session: mockSession });
+      const dbMock = createMockDb('manager');
+      const serviceMock = {} as BrandService;
+
+      const app = createTestApp(authMock, dbMock, serviceMock);
+      const res = await request(app)
+        .post('/api/v1/brand/logo')
+        .attach('file', validPngBuffer, 'logo.png');
+
+      expect(res.status).toBe(403);
+    });
+
+    it('returns 401 UNAUTHORIZED when unauthenticated', async () => {
+      const authMock = createMockAuth(null);
+      const dbMock = createMockDb(null);
+      const serviceMock = {} as BrandService;
+
+      const app = createTestApp(authMock, dbMock, serviceMock);
+      const res = await request(app)
+        .post('/api/v1/brand/logo')
+        .attach('file', validPngBuffer, 'logo.png');
+
+      expect(res.status).toBe(401);
+    });
+  });
+
   describe('OpenAPI Integration', () => {
-    it('registers GET and PUT /api/v1/brand in OpenAPI specification', async () => {
+    it('registers GET, PUT /api/v1/brand and POST /api/v1/brand/logo in OpenAPI specification', async () => {
       await import('@/modules/brand/openapi.js');
       const doc = buildOpenApiDocument();
 
       expect(doc.paths['/api/v1/brand']).toBeDefined();
       expect(doc.paths['/api/v1/brand']?.get?.summary).toBe('Get Brand Settings');
       expect(doc.paths['/api/v1/brand']?.put?.summary).toBe('Update Brand Settings');
+      expect(doc.paths['/api/v1/brand/logo']?.post?.summary).toBe('Upload Brand Logo or Favicon');
     });
   });
 });
