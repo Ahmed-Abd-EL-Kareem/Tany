@@ -28,4 +28,15 @@ export {
   type PublicCardResponseDto,
 } from './schemas.js';
 
+export {
+  createJoinIpRateLimiter,
+  createJoinPhoneRateLimiter,
+  joinIpRateLimiter,
+  joinPhoneRateLimiter,
+  JOIN_IP_WINDOW_MS,
+  JOIN_IP_MAX,
+  JOIN_PHONE_WINDOW_MS,
+  JOIN_PHONE_MAX,
+} from './rate-limit.js';
+
 import './openapi.js';

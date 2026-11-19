@@ -81,6 +81,10 @@ registerRoute({
       description: 'Program not found',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
+    429: {
+      description: 'Too many join attempts from this IP address or phone number',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
   },
 });
 

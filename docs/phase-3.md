@@ -32,7 +32,7 @@
 - List/search/filter, detail with notes, CSV export (owner only).
 - Unit tests: search and pagination logic, CSV escaping, role checks.
 
-### 3.7 Abuse protection on public join
+### [x] 3.7 Abuse protection on public join
 - Redis rate limits per IP and per phone; basic bot protection (honeypot field).
 - Unit tests: limiter keys, honeypot rejection.
 

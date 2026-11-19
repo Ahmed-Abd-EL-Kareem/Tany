@@ -1,0 +1,50 @@
+import { type Request } from 'express';
+import { createRateLimiter, type RateLimitOptions } from '@/middleware/rate-limit.js';
+import { normalizeEgyptianPhone } from '@/platform/phone.js';
+
+export const JOIN_IP_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+export const JOIN_IP_MAX = 20; // max 20 join attempts per IP per 15 mins
+
+export const JOIN_PHONE_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+export const JOIN_PHONE_MAX = 5; // max 5 join attempts per phone number per hour
+
+/**
+ * Creates rate limiter middleware targeting client IP for public program join.
+ */
+export function createJoinIpRateLimiter(options: RateLimitOptions = {}) {
+  return createRateLimiter({
+    keyPrefix: 'join_ip',
+    windowMs: options.windowMs ?? JOIN_IP_WINDOW_MS,
+    maxRequests: options.maxRequests ?? JOIN_IP_MAX,
+    message: 'Too many join attempts from this IP address. Please try again later.',
+    ...options,
+  });
+}
+
+/**
+ * Creates rate limiter middleware targeting normalized phone number for public program join.
+ * Ensures all formatting variants of a single phone number share the same quota.
+ */
+export function createJoinPhoneRateLimiter(options: RateLimitOptions = {}) {
+  return createRateLimiter({
+    keyPrefix: 'join_phone',
+    windowMs: options.windowMs ?? JOIN_PHONE_WINDOW_MS,
+    maxRequests: options.maxRequests ?? JOIN_PHONE_MAX,
+    keyGenerator: (req: Request): string => {
+      const phone = req.body?.phone;
+      if (typeof phone === 'string' && phone.trim().length > 0) {
+        try {
+          return normalizeEgyptianPhone(phone);
+        } catch {
+          return phone.trim();
+        }
+      }
+      return 'unknown_phone';
+    },
+    message: 'Too many join attempts for this phone number. Please try again later.',
+    ...options,
+  });
+}
+
+export const joinIpRateLimiter = createJoinIpRateLimiter();
+export const joinPhoneRateLimiter = createJoinPhoneRateLimiter();
