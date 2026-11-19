@@ -1,6 +1,6 @@
 # Phase 2 - Business, branches, staff, branding
 
-**Status:** [ ] not started | **Depends on:** Phase 1 | **Modules:** business, branches, staff, brand, audit
+**Status:** [x] completed | **Depends on:** Phase 1 | **Modules:** business, branches, staff, brand, audit
 
 **Goal:** complete shop setup and per-shop branding delivered through the API so every user of a shop sees that shop's brand after login.
 

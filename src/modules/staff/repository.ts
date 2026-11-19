@@ -115,7 +115,7 @@ export class StaffRepository {
         if (data.accountId && data.hashedPassword) {
           await tx.insert(schema.account).values({
             id: data.accountId,
-            accountId: data.email,
+            accountId: data.userId,
             providerId: 'credential',
             userId: data.userId,
             password: data.hashedPassword,
