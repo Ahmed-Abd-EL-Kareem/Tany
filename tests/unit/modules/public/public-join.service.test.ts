@@ -1,0 +1,255 @@
+import { describe, it, expect, vi } from 'vitest';
+import { PublicJoinService } from '@/modules/public/service.js';
+import { NotFoundError, BadRequestError } from '@/platform/errors.js';
+import type { Program } from '@/db/schema/programs.js';
+import type { BusinessBrand } from '@/db/schema/brand.js';
+import type { Customer } from '@/db/schema/customers.js';
+import type { Card } from '@/db/schema/cards.js';
+import type { ProgramsRepository } from '@/modules/programs/index.js';
+import type { BrandService, ThemeTokens } from '@/modules/brand/index.js';
+import type { CustomersService } from '@/modules/customers/index.js';
+import type { CardsService } from '@/modules/cards/index.js';
+
+describe('PublicJoinService', () => {
+  const mockPublishedProgram: Program = {
+    id: 'prg_pub_1',
+    businessId: 'biz_cafe_1',
+    name: 'برنامج قهوة الصباح',
+    slug: 'morning-coffee',
+    type: 'stamps',
+    stampsRequired: 10,
+    rewardText: 'مشروب مجاني',
+    status: 'published',
+    design: { primaryColor: '#3B82F6', icon: 'coffee' },
+    createdAt: new Date('2026-11-19T00:00:00.000Z'),
+    updatedAt: new Date('2026-11-19T00:00:00.000Z'),
+  };
+
+  const mockDraftProgram: Program = {
+    ...mockPublishedProgram,
+    id: 'prg_draft_1',
+    status: 'draft',
+  };
+
+  const mockArchivedProgram: Program = {
+    ...mockPublishedProgram,
+    id: 'prg_arc_1',
+    status: 'archived',
+  };
+
+  const mockBrand: BusinessBrand = {
+    id: 'brd_1',
+    businessId: 'biz_cafe_1',
+    primaryColor: '#18181B',
+    secondaryColor: '#71717A',
+    accentColor: '#0284C7',
+    backgroundColor: '#FFFFFF',
+    textColor: '#09090B',
+    radius: 'md',
+    fontKey: 'cairo',
+    logoUrl: 'https://res.cloudinary.com/demo/logo.png',
+    logoDarkUrl: null,
+    faviconUrl: null,
+    themeTokens: {} as unknown as ThemeTokens,
+    version: 1,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+
+  const mockCustomer: Customer = {
+    id: 'cst_1',
+    businessId: 'biz_cafe_1',
+    name: 'أحمد محمود',
+    phone: '+201012345678',
+    marketingConsent: true,
+    consentAt: new Date(),
+    deletedAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+
+  const mockCard: Card = {
+    id: 'crd_1',
+    businessId: 'biz_cafe_1',
+    programId: 'prg_pub_1',
+    customerId: 'cst_1',
+    publicId: 'crd_pub_random_123',
+    cardTokenHash: 'hash_abc_123',
+    stamps: 0,
+    rewardsAvailable: 0,
+    lastVisitAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+
+  describe('getProgramJoinInfo', () => {
+    it('returns published program and brand for join page', async () => {
+      const mockProgramsRepo = {
+        findBySlug: vi.fn().mockResolvedValue(mockPublishedProgram),
+      } as unknown as ProgramsRepository;
+
+      const mockBrandService = {
+        getBrand: vi.fn().mockResolvedValue(mockBrand),
+      } as unknown as BrandService;
+
+      const service = new PublicJoinService({
+        programsRepository: mockProgramsRepo,
+        brandService: mockBrandService,
+      });
+
+      const result = await service.getProgramJoinInfo('morning-coffee');
+
+      expect(mockProgramsRepo.findBySlug).toHaveBeenCalledWith('morning-coffee');
+      expect(mockBrandService.getBrand).toHaveBeenCalledWith('biz_cafe_1');
+      expect(result.program.id).toBe('prg_pub_1');
+      expect(result.brand.businessId).toBe('biz_cafe_1');
+    });
+
+    it('throws NotFoundError if program slug does not exist', async () => {
+      const mockProgramsRepo = {
+        findBySlug: vi.fn().mockResolvedValue(null),
+      } as unknown as ProgramsRepository;
+
+      const service = new PublicJoinService({
+        programsRepository: mockProgramsRepo,
+      });
+
+      await expect(service.getProgramJoinInfo('unknown-slug')).rejects.toThrow(NotFoundError);
+    });
+
+    it('throws BadRequestError if program is draft', async () => {
+      const mockProgramsRepo = {
+        findBySlug: vi.fn().mockResolvedValue(mockDraftProgram),
+      } as unknown as ProgramsRepository;
+
+      const service = new PublicJoinService({
+        programsRepository: mockProgramsRepo,
+      });
+
+      await expect(service.getProgramJoinInfo('draft-slug')).rejects.toThrow(BadRequestError);
+    });
+
+    it('throws BadRequestError if program is archived', async () => {
+      const mockProgramsRepo = {
+        findBySlug: vi.fn().mockResolvedValue(mockArchivedProgram),
+      } as unknown as ProgramsRepository;
+
+      const service = new PublicJoinService({
+        programsRepository: mockProgramsRepo,
+      });
+
+      await expect(service.getProgramJoinInfo('archived-slug')).rejects.toThrow(BadRequestError);
+    });
+  });
+
+  describe('joinProgram', () => {
+    it('successfully enrolls new customer and issues a card', async () => {
+      const mockProgramsRepo = {
+        findBySlug: vi.fn().mockResolvedValue(mockPublishedProgram),
+      } as unknown as ProgramsRepository;
+
+      const mockCustomersService = {
+        findOrCreateCustomer: vi.fn().mockResolvedValue({ customer: mockCustomer, isNew: true }),
+      } as unknown as CustomersService;
+
+      const mockCardsService = {
+        issueOrGetCard: vi.fn().mockResolvedValue({ card: mockCard, isNew: true }),
+      } as unknown as CardsService;
+
+      const mockBrandService = {
+        getBrand: vi.fn().mockResolvedValue(mockBrand),
+      } as unknown as BrandService;
+
+      const service = new PublicJoinService({
+        programsRepository: mockProgramsRepo,
+        customersService: mockCustomersService,
+        cardsService: mockCardsService,
+        brandService: mockBrandService,
+      });
+
+      const result = await service.joinProgram('morning-coffee', {
+        name: 'أحمد محمود',
+        phone: '01012345678',
+        marketingConsent: true,
+      });
+
+      expect(mockCustomersService.findOrCreateCustomer).toHaveBeenCalledWith({
+        businessId: 'biz_cafe_1',
+        name: 'أحمد محمود',
+        phone: '+201012345678',
+        marketingConsent: true,
+      });
+      expect(mockCardsService.issueOrGetCard).toHaveBeenCalledWith({
+        businessId: 'biz_cafe_1',
+        programId: 'prg_pub_1',
+        customerId: 'cst_1',
+      });
+      expect(result.card.publicId).toBe('crd_pub_random_123');
+      expect(result.customer.phone).toBe('+201012345678');
+      expect(result.isNewCard).toBe(true);
+    });
+
+    it('returns existing card when existing customer rejoins with same phone', async () => {
+      const mockProgramsRepo = {
+        findBySlug: vi.fn().mockResolvedValue(mockPublishedProgram),
+      } as unknown as ProgramsRepository;
+
+      const mockCustomersService = {
+        findOrCreateCustomer: vi.fn().mockResolvedValue({ customer: mockCustomer, isNew: false }),
+      } as unknown as CustomersService;
+
+      const mockCardsService = {
+        issueOrGetCard: vi.fn().mockResolvedValue({ card: mockCard, isNew: false }),
+      } as unknown as CardsService;
+
+      const mockBrandService = {
+        getBrand: vi.fn().mockResolvedValue(mockBrand),
+      } as unknown as BrandService;
+
+      const service = new PublicJoinService({
+        programsRepository: mockProgramsRepo,
+        customersService: mockCustomersService,
+        cardsService: mockCardsService,
+        brandService: mockBrandService,
+      });
+
+      const result = await service.joinProgram('morning-coffee', {
+        name: 'أحمد محمود',
+        phone: '+20 10 1234 5678', // Formatted
+        marketingConsent: false,
+      });
+
+      expect(result.isNewCard).toBe(false);
+      expect(result.card.publicId).toBe('crd_pub_random_123');
+    });
+
+    it('throws BadRequestError when honeypot field is filled by bot', async () => {
+      const service = new PublicJoinService();
+
+      await expect(
+        service.joinProgram('morning-coffee', {
+          name: 'Spam Bot',
+          phone: '01012345678',
+          website: 'http://spambot.com',
+        }),
+      ).rejects.toThrow(BadRequestError);
+    });
+
+    it('rejects joining an unpublished or archived program', async () => {
+      const mockProgramsRepo = {
+        findBySlug: vi.fn().mockResolvedValue(mockDraftProgram),
+      } as unknown as ProgramsRepository;
+
+      const service = new PublicJoinService({
+        programsRepository: mockProgramsRepo,
+      });
+
+      await expect(
+        service.joinProgram('morning-coffee', {
+          name: 'Customer',
+          phone: '01012345678',
+        }),
+      ).rejects.toThrow(BadRequestError);
+    });
+  });
+});

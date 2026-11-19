@@ -16,11 +16,11 @@
 - PNG/SVG QR pointing to the public join URL of a program.
 - Unit tests: URL building from config, output format selection.
 
-### [ ] 3.3 Public join flow
+### [x] 3.3 Public join flow
 - Name + phone (Egyptian number normalization to E.164) + marketing consent flag; creates customer (dedupe on business+phone) and card. Only published programs joinable.
 - Unit tests: phone normalization cases, dedupe returns existing card, consent stored with timestamp, unpublished program rejected.
 
-### 3.4 Card tokens and public ids
+### [ ] 3.4 Card tokens and public ids
 - Random card token (stored hashed), unguessable `public_id`; token shown only in the card view/wallet barcode.
 - Unit tests: token entropy/length, hashing verification, uniqueness handling.
 

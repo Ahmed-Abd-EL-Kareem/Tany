@@ -1,0 +1,57 @@
+import { eq, and } from 'drizzle-orm';
+import { db as defaultDb } from '@/db/client.js';
+import * as schema from '@/db/schema/index.js';
+import type { Card, NewCard } from '@/db/schema/cards.js';
+import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+
+export interface CardsRepositoryDependencies {
+  db?: PostgresJsDatabase<typeof schema>;
+}
+
+export class CardsRepository {
+  private db: PostgresJsDatabase<typeof schema>;
+
+  constructor(deps: CardsRepositoryDependencies = {}) {
+    this.db = deps.db ?? defaultDb;
+  }
+
+  async findByProgramAndCustomer(programId: string, customerId: string): Promise<Card | null> {
+    const [card] = await this.db
+      .select()
+      .from(schema.cards)
+      .where(and(eq(schema.cards.programId, programId), eq(schema.cards.customerId, customerId)))
+      .limit(1);
+
+    return card ?? null;
+  }
+
+  async findByPublicId(publicId: string): Promise<Card | null> {
+    const [card] = await this.db
+      .select()
+      .from(schema.cards)
+      .where(eq(schema.cards.publicId, publicId))
+      .limit(1);
+
+    return card ?? null;
+  }
+
+  async create(data: NewCard): Promise<Card> {
+    const [created] = await this.db.insert(schema.cards).values(data).returning();
+    return created;
+  }
+
+  async update(id: string, data: Partial<NewCard>): Promise<Card | null> {
+    const [updated] = await this.db
+      .update(schema.cards)
+      .set({
+        ...data,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.cards.id, id))
+      .returning();
+
+    return updated ?? null;
+  }
+}
+
+export const cardsRepository = new CardsRepository();

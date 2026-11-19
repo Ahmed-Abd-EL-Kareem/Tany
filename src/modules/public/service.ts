@@ -1,0 +1,124 @@
+import { NotFoundError, BadRequestError } from '@/platform/errors.js';
+import { normalizeEgyptianPhone } from '@/platform/phone.js';
+import { programsRepository, type ProgramsRepository } from '@/modules/programs/index.js';
+import { brandService as defaultBrandService, type BrandService } from '@/modules/brand/index.js';
+import {
+  customersService as defaultCustomersService,
+  type CustomersService,
+} from '@/modules/customers/index.js';
+import { cardsService as defaultCardsService, type CardsService } from '@/modules/cards/index.js';
+import type { Program } from '@/db/schema/programs.js';
+import type { BusinessBrand } from '@/db/schema/brand.js';
+import type { PublicJoinBody } from './schemas.js';
+
+export interface PublicJoinResult {
+  card: {
+    publicId: string;
+    stamps: number;
+    rewardsAvailable: number;
+  };
+  customer: {
+    id: string;
+    name: string;
+    phone: string;
+  };
+  program: Program;
+  brand: BusinessBrand;
+  isNewCard: boolean;
+}
+
+export interface PublicJoinServiceDependencies {
+  programsRepository?: ProgramsRepository;
+  brandService?: BrandService;
+  customersService?: CustomersService;
+  cardsService?: CardsService;
+}
+
+export class PublicJoinService {
+  private programsRepository: ProgramsRepository;
+  private brandService: BrandService;
+  private customersService: CustomersService;
+  private cardsService: CardsService;
+
+  constructor(deps: PublicJoinServiceDependencies = {}) {
+    this.programsRepository = deps.programsRepository ?? programsRepository;
+    this.brandService = deps.brandService ?? defaultBrandService;
+    this.customersService = deps.customersService ?? defaultCustomersService;
+    this.cardsService = deps.cardsService ?? defaultCardsService;
+  }
+
+  async getProgramJoinInfo(programSlug: string): Promise<{
+    program: Program;
+    brand: BusinessBrand;
+  }> {
+    const program = await this.programsRepository.findBySlug(programSlug);
+
+    if (!program) {
+      throw new NotFoundError('Program not found');
+    }
+
+    if (program.status !== 'published') {
+      throw new BadRequestError('Program is not published and cannot be joined');
+    }
+
+    const brand = await this.brandService.getBrand(program.businessId);
+
+    return { program, brand };
+  }
+
+  async joinProgram(programSlug: string, input: PublicJoinBody): Promise<PublicJoinResult> {
+    // 1. Honeypot bot protection
+    if (input.website && input.website.trim().length > 0) {
+      throw new BadRequestError('Bot submission detected');
+    }
+
+    // 2. Resolve program
+    const program = await this.programsRepository.findBySlug(programSlug);
+    if (!program) {
+      throw new NotFoundError('Program not found');
+    }
+
+    if (program.status !== 'published') {
+      throw new BadRequestError('Program is not published and cannot be joined');
+    }
+
+    // 3. Normalize Egyptian phone number
+    const normalizedPhone = normalizeEgyptianPhone(input.phone);
+
+    // 4. Find or create customer record (deduplicated by business + phone)
+    const { customer } = await this.customersService.findOrCreateCustomer({
+      businessId: program.businessId,
+      name: input.name,
+      phone: normalizedPhone,
+      marketingConsent: input.marketingConsent,
+    });
+
+    // 5. Issue or retrieve existing card
+    const { card, isNew } = await this.cardsService.issueOrGetCard({
+      businessId: program.businessId,
+      programId: program.id,
+      customerId: customer.id,
+    });
+
+    // 6. Fetch shop brand details
+    const brand = await this.brandService.getBrand(program.businessId);
+
+    return {
+      card: {
+        publicId: card.publicId,
+        stamps: card.stamps,
+        rewardsAvailable: card.rewardsAvailable,
+      },
+      customer: {
+        id: customer.id,
+        name: customer.name,
+        phone: customer.phone,
+      },
+      program,
+      brand,
+      isNewCard: isNew,
+    };
+  }
+}
+
+export const publicJoinService = new PublicJoinService();

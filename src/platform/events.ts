@@ -35,6 +35,14 @@ export interface ProgramArchivedPayload {
   programId: string;
 }
 
+export interface CardCreatedPayload {
+  businessId: string;
+  programId: string;
+  customerId: string;
+  cardId: string;
+  publicId: string;
+}
+
 export interface DomainEventMap {
   'business.registered': BusinessRegisteredPayload;
   'business.updated': BusinessUpdatedPayload;
@@ -42,6 +50,7 @@ export interface DomainEventMap {
   'program.created': ProgramCreatedPayload;
   'program.published': ProgramPublishedPayload;
   'program.archived': ProgramArchivedPayload;
+  'card.created': CardCreatedPayload;
   [key: string]: unknown;
 }
 

@@ -43,8 +43,8 @@ export class BrandService {
     this.storageService = deps.storageService ?? defaultStorageService;
   }
 
-  async getBrand(): Promise<BusinessBrand> {
-    const { businessId } = this.getTenantContext();
+  async getBrand(explicitBusinessId?: string): Promise<BusinessBrand> {
+    const businessId = explicitBusinessId ?? this.getTenantContext().businessId;
     const existing = await this.repository.findByBusinessId(businessId);
 
     if (existing) {
