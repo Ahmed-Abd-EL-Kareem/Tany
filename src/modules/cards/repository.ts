@@ -25,6 +25,16 @@ export class CardsRepository {
     return card ?? null;
   }
 
+  async findById(id: string): Promise<Card | null> {
+    const [card] = await this.db
+      .select()
+      .from(schema.cards)
+      .where(eq(schema.cards.id, id))
+      .limit(1);
+
+    return card ?? null;
+  }
+
   async findByPublicId(publicId: string): Promise<Card | null> {
     const [card] = await this.db
       .select()
@@ -33,6 +43,29 @@ export class CardsRepository {
       .limit(1);
 
     return card ?? null;
+  }
+
+  async findByTokenHash(tokenHash: string): Promise<Card | null> {
+    const [card] = await this.db
+      .select()
+      .from(schema.cards)
+      .where(eq(schema.cards.cardTokenHash, tokenHash))
+      .limit(1);
+
+    return card ?? null;
+  }
+
+  async updateTokenHash(id: string, cardTokenHash: string): Promise<Card | null> {
+    const [updated] = await this.db
+      .update(schema.cards)
+      .set({
+        cardTokenHash,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.cards.id, id))
+      .returning();
+
+    return updated ?? null;
   }
 
   async create(data: NewCard): Promise<Card> {

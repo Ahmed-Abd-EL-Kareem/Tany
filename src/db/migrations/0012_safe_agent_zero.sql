@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "cards_card_token_hash_unique" ON "cards" USING btree ("card_token_hash");

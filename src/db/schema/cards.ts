@@ -30,6 +30,7 @@ export const cards = pgTable(
     index('cards_program_id_idx').on(table.programId),
     uniqueIndex('cards_program_customer_unique').on(table.programId, table.customerId),
     uniqueIndex('cards_public_id_unique').on(table.publicId),
+    uniqueIndex('cards_card_token_hash_unique').on(table.cardTokenHash),
   ],
 );
 
