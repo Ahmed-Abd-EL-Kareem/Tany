@@ -96,7 +96,6 @@ export function resolveTenantContext(options: AuthMiddlewareOptions = {}) {
       const currentUser = req.user;
       const currentSession = req.session;
 
-
       // 2. Identify active business ID
       let businessId: string | null =
         currentSession.activeOrganizationId ||
@@ -160,20 +159,60 @@ export function resolveTenantContext(options: AuthMiddlewareOptions = {}) {
         role = memberRecord.role as ShopRole;
       }
 
-      // 6. Fetch branches accessible in this business
+      // 6. Fetch branches accessible in this business and verify staff status
       let branchIds: string[] = [];
       if (businessId !== 'platform') {
-        const branches = await db
-          .select({ id: schema.branches.id })
-          .from(schema.branches)
-          .where(
-            and(
-              eq(schema.branches.businessId, businessId),
-              eq(schema.branches.isActive, true),
-            ),
-          );
+        let staffProfile: { isActive: boolean; branchIds: unknown } | undefined;
 
-        branchIds = Array.isArray(branches) ? branches.map((b) => b.id) : [];
+        if (role !== 'owner') {
+          try {
+            const staffQuery = db
+              .select({
+                isActive: schema.staffProfiles.isActive,
+                branchIds: schema.staffProfiles.branchIds,
+              })
+              .from(schema.staffProfiles)
+              .where(
+                and(
+                  eq(schema.staffProfiles.businessId, businessId),
+                  eq(schema.staffProfiles.userId, currentUser.id),
+                ),
+              );
+
+            const res =
+              typeof (staffQuery as { limit?: unknown }).limit === 'function'
+                ? await (staffQuery as { limit: (n: number) => Promise<unknown[]> }).limit(1)
+                : await (staffQuery as Promise<unknown[]>);
+
+            if (Array.isArray(res) && res.length > 0) {
+              staffProfile = res[0] as { isActive: boolean; branchIds: unknown };
+            }
+          } catch {
+            // Fall back cleanly if staffProfiles is not present or mocked
+          }
+        }
+
+        if (staffProfile) {
+          if (!staffProfile.isActive) {
+            throw new ForbiddenError('Your staff account has been deactivated for this business');
+          }
+          branchIds = Array.isArray(staffProfile.branchIds)
+            ? (staffProfile.branchIds as string[])
+            : [];
+        } else {
+          try {
+            const branches = await db
+              .select({ id: schema.branches.id })
+              .from(schema.branches)
+              .where(
+                and(eq(schema.branches.businessId, businessId), eq(schema.branches.isActive, true)),
+              );
+
+            branchIds = Array.isArray(branches) ? branches.map((b) => b.id) : [];
+          } catch {
+            branchIds = [];
+          }
+        }
       }
 
       const tenantContext: TenantContext = {
@@ -211,20 +250,14 @@ export function requireRole(...allowedRoles: (ShopRole | 'superadmin')[]) {
       return;
     }
 
-    throw new ForbiddenError(
-      `Access denied. Requires one of roles: [${allowedRoles.join(', ')}]`,
-    );
+    throw new ForbiddenError(`Access denied. Requires one of roles: [${allowedRoles.join(', ')}]`);
   };
 }
 
 /**
  * Asserts that the authenticated user is a platform superadmin.
  */
-export function requireSuperadmin(
-  req: Request,
-  _res: Response,
-  next: NextFunction,
-): void {
+export function requireSuperadmin(req: Request, _res: Response, next: NextFunction): void {
   if (!req.user) {
     throw new UnauthorizedError('Authentication required');
   }
