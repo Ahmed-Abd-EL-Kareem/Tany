@@ -45,6 +45,10 @@ export const transactionSchema = z.object({
   type: z.enum(['stamp', 'redeem', 'void']).openapi({ example: 'stamp' }),
   qty: z.number().int().openapi({ example: 1 }),
   idempotencyKey: z.string().openapi({ example: 'idem_crd_01hy4abc123_scan_1' }),
+  metadata: z
+    .record(z.string(), z.unknown())
+    .optional()
+    .openapi({ example: { stampsAdded: 2 } }),
   createdAt: z.date().openapi({ example: '2026-11-19T14:30:00.000Z' }),
 });
 
@@ -171,4 +175,79 @@ export const voidResponseSchema = z.object({
 
 export type VoidResultData = z.infer<typeof voidResultDataSchema>;
 export type VoidResponseDto = z.infer<typeof voidResponseSchema>;
+
+export const listTransactionsQuerySchema = z
+  .object({
+    page: z.coerce
+      .number()
+      .int()
+      .min(1, 'Page must be at least 1')
+      .default(1)
+      .openapi({ example: 1, description: 'Page number' }),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1, 'Limit must be at least 1')
+      .max(100, 'Limit cannot exceed 100')
+      .default(20)
+      .openapi({ example: 20, description: 'Items per page (max 100)' }),
+    branchId: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .openapi({ example: 'brn_main_1', description: 'Filter by branch ID' }),
+    staffId: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .openapi({ example: 'usr_emp_1', description: 'Filter by staff user ID' }),
+    cardId: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .openapi({ example: 'crd_card_1', description: 'Filter by loyalty card ID' }),
+    type: z
+      .enum(['stamp', 'redeem', 'void'])
+      .optional()
+      .openapi({ example: 'stamp', description: 'Filter by transaction type' }),
+    startDate: z
+      .string()
+      .trim()
+      .optional()
+      .openapi({
+        example: '2026-11-01T00:00:00Z',
+        description: 'Filter transactions on or after this timestamp (ISO 8601 or YYYY-MM-DD)',
+      }),
+    endDate: z
+      .string()
+      .trim()
+      .optional()
+      .openapi({
+        example: '2026-11-30T23:59:59Z',
+        description: 'Filter transactions on or before this timestamp (ISO 8601 or YYYY-MM-DD)',
+      }),
+  })
+  .strict();
+
+export type ListTransactionsQuery = z.infer<typeof listTransactionsQuerySchema>;
+
+export const paginationMetadataSchema = z.object({
+  page: z.number().int().openapi({ example: 1 }),
+  limit: z.number().int().openapi({ example: 20 }),
+  total: z.number().int().openapi({ example: 45 }),
+  totalPages: z.number().int().openapi({ example: 3 }),
+});
+
+export const paginatedTransactionsResponseSchema = z.object({
+  data: z.array(transactionSchema),
+  pagination: paginationMetadataSchema,
+});
+
+export type PaginatedTransactionsResponseDto = z.infer<
+  typeof paginatedTransactionsResponseSchema
+>;
+
 

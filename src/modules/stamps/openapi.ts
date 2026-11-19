@@ -8,6 +8,8 @@ import {
   voidStampParamsSchema,
   voidStampBodySchema,
   voidResponseSchema,
+  listTransactionsQuerySchema,
+  paginatedTransactionsResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -220,6 +222,53 @@ registerRoute({
     },
     404: {
       description: 'Transaction or card not found',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+  },
+});
+
+// GET /api/v1/transactions
+registerRoute({
+  method: 'get',
+  path: '/api/v1/transactions',
+  summary: 'List transactions',
+  description:
+    'Retrieves a paginated list of transactions (stamps, redemptions, voids) with optional filtering by branch, staff, card, type, and date range. Managers are restricted to their assigned branches; owners can view all branches.',
+  tags: ['Stamps'],
+  request: {
+    query: listTransactionsQuerySchema,
+  },
+  responses: {
+    200: {
+      description: 'Paginated list of transactions',
+      content: {
+        'application/json': {
+          schema: paginatedTransactionsResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Validation failed on query parameters',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    403: {
+      description: 'Forbidden - only manager or owner can view transactions, or unauthorized branch',
       content: {
         'application/json': {
           schema: errorResponseSchema,

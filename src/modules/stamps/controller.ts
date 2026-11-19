@@ -7,6 +7,7 @@ import {
   createRedemptionBodySchema,
   voidStampParamsSchema,
   voidStampBodySchema,
+  listTransactionsQuerySchema,
 } from './schemas.js';
 
 export function createStampsHandler(service: StampsService = defaultService) {
@@ -124,3 +125,23 @@ export function createVoidStampHandler(service: StampsService = defaultService) 
 }
 
 export const voidStampHandler = createVoidStampHandler();
+
+export function createListTransactionsHandler(service: StampsService = defaultService) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = listTransactionsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new BadRequestError('Validation failed', parsed.error.flatten());
+      }
+
+      const tenant = requireTenantContext();
+      const result = await service.listTransactions(tenant, parsed.data);
+
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export const listTransactionsHandler = createListTransactionsHandler();

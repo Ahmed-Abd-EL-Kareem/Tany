@@ -1,8 +1,22 @@
 import { Router } from 'express';
 import { requireAuth, resolveTenantContext, requireRole } from '@/middleware/auth.js';
-import { stampsHandler, redemptionsHandler, voidStampHandler } from './controller.js';
+import {
+  stampsHandler,
+  redemptionsHandler,
+  voidStampHandler,
+  listTransactionsHandler,
+} from './controller.js';
 
 export const stampsRouter = Router();
+
+// List transactions (manager, owner only)
+stampsRouter.get(
+  '/transactions',
+  requireAuth(),
+  resolveTenantContext(),
+  requireRole('owner', 'manager'),
+  listTransactionsHandler,
+);
 
 // Add stamp(s) to a customer card (employee, manager, owner)
 stampsRouter.post(

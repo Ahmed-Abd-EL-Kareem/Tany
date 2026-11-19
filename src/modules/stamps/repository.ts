@@ -1,4 +1,4 @@
-import { eq, and, sql, gte } from 'drizzle-orm';
+import { eq, and, sql, gte, lte, desc, inArray } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type { Transaction } from '@/db/schema/transactions.js';
@@ -380,6 +380,68 @@ export class StampsRepository {
         reversedRewards: rewardsEarned,
       };
     });
+  }
+
+  async listTransactions(params: {
+    businessId: string;
+    branchIds?: string[];
+    staffId?: string;
+    cardId?: string;
+    type?: 'stamp' | 'redeem' | 'void';
+    startDate?: Date;
+    endDate?: Date;
+    page: number;
+    limit: number;
+  }): Promise<{ data: Transaction[]; total: number }> {
+    if (params.branchIds && params.branchIds.length === 0) {
+      return { data: [], total: 0 };
+    }
+
+    const conditions = [eq(schema.transactions.businessId, params.businessId)];
+
+    if (params.branchIds && params.branchIds.length > 0) {
+      conditions.push(inArray(schema.transactions.branchId, params.branchIds));
+    }
+
+    if (params.staffId) {
+      conditions.push(eq(schema.transactions.staffId, params.staffId));
+    }
+
+    if (params.cardId) {
+      conditions.push(eq(schema.transactions.cardId, params.cardId));
+    }
+
+    if (params.type) {
+      conditions.push(eq(schema.transactions.type, params.type));
+    }
+
+    if (params.startDate) {
+      conditions.push(gte(schema.transactions.createdAt, params.startDate));
+    }
+
+    if (params.endDate) {
+      conditions.push(lte(schema.transactions.createdAt, params.endDate));
+    }
+
+    const whereClause = and(...conditions);
+
+    const [countResult] = await this.db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(schema.transactions)
+      .where(whereClause);
+
+    const total = countResult ? Number(countResult.total) : 0;
+    const offset = (params.page - 1) * params.limit;
+
+    const data = await this.db
+      .select()
+      .from(schema.transactions)
+      .where(whereClause)
+      .orderBy(desc(schema.transactions.createdAt))
+      .limit(params.limit)
+      .offset(offset);
+
+    return { data, total };
   }
 }
 

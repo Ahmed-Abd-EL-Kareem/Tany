@@ -22,6 +22,8 @@ import type {
   RedemptionResultData,
   VoidStampInput,
   VoidResultData,
+  ListTransactionsQuery,
+  PaginatedTransactionsResponseDto,
 } from './schemas.js';
 
 export interface StampsServiceDependencies {
@@ -129,6 +131,16 @@ export class StampsService {
         );
 
         if (countToday + qty > staffProfile.dailyStampLimit) {
+          await this.eventBus.emit('staff.limit_breached', {
+            businessId,
+            staffId: context.userId,
+            branchId: input.branchId,
+            cardId: input.cardId,
+            attemptedQty: qty,
+            dailyLimit: staffProfile.dailyStampLimit,
+            countToday,
+          });
+
           throw new ForbiddenError(
             `Daily stamp limit (${staffProfile.dailyStampLimit}) reached for this staff account`,
           );
@@ -447,6 +459,103 @@ export class StampsService {
       },
       reason: input.reason,
       replayed: false,
+    };
+  }
+
+  async listTransactions(
+    context: TenantContext,
+    query: ListTransactionsQuery,
+  ): Promise<PaginatedTransactionsResponseDto> {
+    const businessId = context.businessId;
+
+    // 1. Role Authorization: Only managers, owners, and superadmins can view transactions
+    if (context.role !== 'owner' && context.role !== 'manager' && context.role !== 'superadmin') {
+      throw new ForbiddenError('Only managers and owners can view transactions');
+    }
+
+    // 2. Manager Branch Scoping
+    let targetBranchIds: string[] | undefined = undefined;
+
+    if (context.role !== 'owner' && context.role !== 'superadmin') {
+      if (context.branchIds.length === 0) {
+        return {
+          data: [],
+          pagination: {
+            page: query.page,
+            limit: query.limit,
+            total: 0,
+            totalPages: 0,
+          },
+        };
+      }
+
+      if (query.branchId) {
+        if (!context.branchIds.includes(query.branchId)) {
+          throw new ForbiddenError('You are not authorized to view transactions for this branch');
+        }
+        targetBranchIds = [query.branchId];
+      } else {
+        targetBranchIds = context.branchIds;
+      }
+    } else {
+      if (query.branchId) {
+        targetBranchIds = [query.branchId];
+      }
+    }
+
+    // 3. Date Parsing
+    let startDate: Date | undefined = undefined;
+    if (query.startDate) {
+      const d = new Date(query.startDate);
+      if (isNaN(d.getTime())) {
+        throw new BadRequestError('Invalid startDate parameter');
+      }
+      startDate = d;
+    }
+
+    let endDate: Date | undefined = undefined;
+    if (query.endDate) {
+      const d = new Date(query.endDate);
+      if (isNaN(d.getTime())) {
+        throw new BadRequestError('Invalid endDate parameter');
+      }
+      endDate = d;
+    }
+
+    // 4. Query Repository
+    const { data, total } = await this.repository.listTransactions({
+      businessId,
+      branchIds: targetBranchIds,
+      staffId: query.staffId,
+      cardId: query.cardId,
+      type: query.type,
+      startDate,
+      endDate,
+      page: query.page,
+      limit: query.limit,
+    });
+
+    const totalPages = Math.ceil(total / query.limit);
+
+    return {
+      data: data.map((tx) => ({
+        id: tx.id,
+        businessId: tx.businessId,
+        branchId: tx.branchId,
+        cardId: tx.cardId,
+        staffId: tx.staffId,
+        type: tx.type as 'stamp' | 'redeem' | 'void',
+        qty: tx.qty,
+        idempotencyKey: tx.idempotencyKey,
+        metadata: (tx.metadata as Record<string, unknown>) ?? {},
+        createdAt: tx.createdAt,
+      })),
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages,
+      },
     };
   }
 }

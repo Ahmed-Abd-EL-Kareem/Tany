@@ -16,6 +16,8 @@ export {
   redemptionsHandler,
   createVoidStampHandler,
   voidStampHandler,
+  createListTransactionsHandler,
+  listTransactionsHandler,
 } from './controller.js';
 export {
   calculateRewardThreshold,
@@ -35,6 +37,9 @@ export {
   voidStampBodySchema,
   voidResultDataSchema,
   voidResponseSchema,
+  listTransactionsQuerySchema,
+  paginationMetadataSchema,
+  paginatedTransactionsResponseSchema,
   type CreateStampInput,
   type StampResultData,
   type StampResponseDto,
@@ -45,6 +50,8 @@ export {
   type VoidStampInput,
   type VoidResultData,
   type VoidResponseDto,
+  type ListTransactionsQuery,
+  type PaginatedTransactionsResponseDto,
 } from './schemas.js';
 
 import './openapi.js';

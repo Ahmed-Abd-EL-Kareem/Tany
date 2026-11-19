@@ -258,8 +258,9 @@ describe('StampsService (Step 4.2)', () => {
     ).rejects.toThrow(NotFoundError);
   });
 
-  it('rejects with ForbiddenError when staff exceeds dailyStampLimit', async () => {
+  it('rejects with ForbiddenError and emits staff.limit_breached when staff exceeds dailyStampLimit', async () => {
     mockRepo.getStaffDailyStampCount.mockResolvedValue(9); // limit is 10, requesting 2 = 11 > 10
+    const emitSpy = vi.spyOn(eventBus, 'emit');
 
     await expect(
       service.issueStamps(defaultTenant, {
@@ -269,6 +270,16 @@ describe('StampsService (Step 4.2)', () => {
         idempotencyKey,
       }),
     ).rejects.toThrow(ForbiddenError);
+
+    expect(emitSpy).toHaveBeenCalledWith('staff.limit_breached', {
+      businessId,
+      staffId,
+      branchId,
+      cardId,
+      attemptedQty: 2,
+      dailyLimit: 10,
+      countToday: 9,
+    });
   });
 
   it('allows owner to bypass staff daily limits', async () => {

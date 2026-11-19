@@ -1,4 +1,9 @@
-import { eventBus as defaultEventBus, type TypedEventBus } from '@/platform/events.js';
+import {
+  eventBus as defaultEventBus,
+  type TypedEventBus,
+  type StampVoidedPayload,
+  type StaffLimitBreachedPayload,
+} from '@/platform/events.js';
 import { auditService as defaultAuditService, type AuditService } from './service.js';
 import { logger } from '@/config/logger.js';
 
@@ -24,10 +29,59 @@ export function registerAuditSubscribers(
     }
   };
 
+  const onStampVoided = async (payload: StampVoidedPayload) => {
+    try {
+      await audit.record({
+        action: 'stamp.voided',
+        target: payload.originalTransactionId,
+        actorId: payload.staffId,
+        businessId: payload.businessId,
+        metadata: {
+          voidTransactionId: payload.voidTransactionId,
+          originalTransactionId: payload.originalTransactionId,
+          branchId: payload.branchId,
+          cardId: payload.cardId,
+          reason: payload.reason,
+          reversedStamps: payload.reversedStamps,
+          reversedRewards: payload.reversedRewards,
+          cardStamps: payload.cardStamps,
+          cardRewardsAvailable: payload.cardRewardsAvailable,
+        },
+      });
+    } catch (error) {
+      logger.warn({ error, payload }, 'Failed to record audit log for stamp.voided event');
+    }
+  };
+
+  const onStaffLimitBreached = async (payload: StaffLimitBreachedPayload) => {
+    try {
+      await audit.record({
+        action: 'staff.limit_breached',
+        target: payload.staffId,
+        actorId: payload.staffId,
+        businessId: payload.businessId,
+        metadata: {
+          staffId: payload.staffId,
+          branchId: payload.branchId,
+          cardId: payload.cardId,
+          attemptedQty: payload.attemptedQty,
+          dailyLimit: payload.dailyLimit,
+          countToday: payload.countToday,
+        },
+      });
+    } catch (error) {
+      logger.warn({ error, payload }, 'Failed to record audit log for staff.limit_breached event');
+    }
+  };
+
   bus.on('brand.updated', onBrandUpdated);
+  bus.on('stamp.voided', onStampVoided);
+  bus.on('staff.limit_breached', onStaffLimitBreached);
 
   // Return unsubscribe cleanup function
   return () => {
     bus.off('brand.updated', onBrandUpdated);
+    bus.off('stamp.voided', onStampVoided);
+    bus.off('staff.limit_breached', onStaffLimitBreached);
   };
 }

@@ -28,7 +28,7 @@
 - Manager/owner only, reason required, compensating transaction (never deletes history), emits `stamp.voided`.
 - Unit tests: void restores counters, cannot void twice, cannot void a redeemed-consumed stamp inconsistently (defined in the plan), role checks.
 
-### 4.6 Transactions list and audit
+### [x] 4.6 Transactions list and audit
 - Filterable history (date, branch, staff, type), pagination; audit entries for voids and limit breaches.
 - Unit tests: filter combinations, pagination bounds, role scope (manager sees own branches).
 

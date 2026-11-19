@@ -78,6 +78,16 @@ export interface StampVoidedPayload {
   cardRewardsAvailable: number;
 }
 
+export interface StaffLimitBreachedPayload {
+  businessId: string;
+  staffId: string;
+  branchId: string;
+  cardId: string;
+  attemptedQty: number;
+  dailyLimit: number;
+  countToday: number;
+}
+
 export interface DomainEventMap {
   'business.registered': BusinessRegisteredPayload;
   'business.updated': BusinessUpdatedPayload;
@@ -89,6 +99,7 @@ export interface DomainEventMap {
   'card.stamped': CardStampedPayload;
   'card.redeemed': CardRedeemedPayload;
   'stamp.voided': StampVoidedPayload;
+  'staff.limit_breached': StaffLimitBreachedPayload;
   [key: string]: unknown;
 }
 
