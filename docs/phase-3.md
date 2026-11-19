@@ -24,7 +24,7 @@
 - Random card token (stored hashed), unguessable `public_id`; token shown only in the card view/wallet barcode.
 - Unit tests: token entropy/length, hashing verification, uniqueness handling.
 
-### 3.5 Browser fallback card
+### [x] 3.5 Browser fallback card
 - Public card state endpoint returning stamps, goal, reward text, and brand.
 - Unit tests: response shape, unknown id 404, no personal data beyond what the card owner needs.
 

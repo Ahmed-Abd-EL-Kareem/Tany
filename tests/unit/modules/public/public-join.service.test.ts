@@ -252,4 +252,111 @@ describe('PublicJoinService', () => {
       ).rejects.toThrow(BadRequestError);
     });
   });
+
+  describe('getPublicCard', () => {
+    it('returns sanitized public card result with program, brand, and customer name', async () => {
+      const mockCardsService = {
+        getCardByPublicId: vi.fn().mockResolvedValue(mockCard),
+      } as unknown as CardsService;
+
+      const mockProgramsRepo = {
+        findById: vi.fn().mockResolvedValue(mockPublishedProgram),
+      } as unknown as ProgramsRepository;
+
+      const mockCustomersService = {
+        getCustomerById: vi.fn().mockResolvedValue(mockCustomer),
+      } as unknown as CustomersService;
+
+      const mockBrandService = {
+        getBrand: vi.fn().mockResolvedValue(mockBrand),
+      } as unknown as BrandService;
+
+      const service = new PublicJoinService({
+        cardsService: mockCardsService,
+        programsRepository: mockProgramsRepo,
+        customersService: mockCustomersService,
+        brandService: mockBrandService,
+      });
+
+      const result = await service.getPublicCard('crd_pub_random_123');
+
+      expect(mockCardsService.getCardByPublicId).toHaveBeenCalledWith('crd_pub_random_123');
+      expect(mockProgramsRepo.findById).toHaveBeenCalledWith('biz_cafe_1', 'prg_pub_1');
+      expect(mockCustomersService.getCustomerById).toHaveBeenCalledWith('biz_cafe_1', 'cst_1');
+      expect(mockBrandService.getBrand).toHaveBeenCalledWith('biz_cafe_1');
+
+      expect(result.card.publicId).toBe('crd_pub_random_123');
+      expect(result.card.stamps).toBe(0);
+      expect(result.card.rewardsAvailable).toBe(0);
+      expect(result.program.name).toBe('برنامج قهوة الصباح');
+      expect(result.customer.name).toBe('أحمد محمود');
+      expect(result.brand.primaryColor).toBe('#18181B');
+    });
+
+    it('throws NotFoundError if card is not found', async () => {
+      const mockCardsService = {
+        getCardByPublicId: vi.fn().mockResolvedValue(null),
+      } as unknown as CardsService;
+
+      const service = new PublicJoinService({
+        cardsService: mockCardsService,
+      });
+
+      await expect(service.getPublicCard('crd_unknown')).rejects.toThrow(NotFoundError);
+    });
+
+    it('throws NotFoundError if program associated with card is missing', async () => {
+      const mockCardsService = {
+        getCardByPublicId: vi.fn().mockResolvedValue(mockCard),
+      } as unknown as CardsService;
+
+      const mockProgramsRepo = {
+        findById: vi.fn().mockResolvedValue(null),
+      } as unknown as ProgramsRepository;
+
+      const mockCustomersService = {
+        getCustomerById: vi.fn().mockResolvedValue(mockCustomer),
+      } as unknown as CustomersService;
+
+      const mockBrandService = {
+        getBrand: vi.fn().mockResolvedValue(mockBrand),
+      } as unknown as BrandService;
+
+      const service = new PublicJoinService({
+        cardsService: mockCardsService,
+        programsRepository: mockProgramsRepo,
+        customersService: mockCustomersService,
+        brandService: mockBrandService,
+      });
+
+      await expect(service.getPublicCard('crd_pub_random_123')).rejects.toThrow(NotFoundError);
+    });
+
+    it('throws NotFoundError if customer associated with card is missing', async () => {
+      const mockCardsService = {
+        getCardByPublicId: vi.fn().mockResolvedValue(mockCard),
+      } as unknown as CardsService;
+
+      const mockProgramsRepo = {
+        findById: vi.fn().mockResolvedValue(mockPublishedProgram),
+      } as unknown as ProgramsRepository;
+
+      const mockCustomersService = {
+        getCustomerById: vi.fn().mockResolvedValue(null),
+      } as unknown as CustomersService;
+
+      const mockBrandService = {
+        getBrand: vi.fn().mockResolvedValue(mockBrand),
+      } as unknown as BrandService;
+
+      const service = new PublicJoinService({
+        cardsService: mockCardsService,
+        programsRepository: mockProgramsRepo,
+        customersService: mockCustomersService,
+        brandService: mockBrandService,
+      });
+
+      await expect(service.getPublicCard('crd_pub_random_123')).rejects.toThrow(NotFoundError);
+    });
+  });
 });

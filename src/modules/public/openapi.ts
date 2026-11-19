@@ -5,6 +5,8 @@ import {
   publicJoinBodySchema,
   publicJoinProgramInfoResponseSchema,
   publicJoinResultResponseSchema,
+  publicCardParamSchema,
+  publicCardResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -77,6 +79,36 @@ registerRoute({
     },
     404: {
       description: 'Program not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+registerRoute({
+  method: 'get',
+  path: '/api/v1/public/cards/{publicId}',
+  summary: 'Get Public Browser Fallback Card Details',
+  description:
+    'Public endpoint returning browser fallback loyalty card details, current stamp progress, reward goal, and shop branding for unauthenticated customers.',
+  tags: ['Public'],
+  request: {
+    params: publicCardParamSchema,
+  },
+  responses: {
+    200: {
+      description: 'Card details, program goals, and brand aesthetic',
+      content: {
+        'application/json': {
+          schema: publicCardResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid card public ID format',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'Card, program, or customer not found',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
   },

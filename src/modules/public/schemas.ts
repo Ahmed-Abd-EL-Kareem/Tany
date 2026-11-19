@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import '@/platform/openapi.js';
-import { programSchema } from '@/modules/programs/schemas.js';
+import { programSchema, programDesignSchema } from '@/modules/programs/schemas.js';
 import { brandProfileSchema } from '@/modules/brand/schemas.js';
 
 export const publicJoinParamSchema = z
@@ -60,6 +60,46 @@ export const publicJoinResultResponseSchema = z.object({
   }),
 });
 
+export const publicCardParamSchema = z
+  .object({
+    publicId: z
+      .string()
+      .trim()
+      .regex(/^crd_[0-9a-f]{36}$/, 'Invalid card public ID format')
+      .openapi({ example: 'crd_0123456789abcdef0123456789abcdef0123' }),
+  })
+  .strict();
+
+export const publicCardResponseSchema = z.object({
+  data: z.object({
+    card: z.object({
+      publicId: z.string().openapi({ example: 'crd_0123456789abcdef0123456789abcdef0123' }),
+      stamps: z.number().int().openapi({ example: 3 }),
+      rewardsAvailable: z.number().int().openapi({ example: 1 }),
+      lastVisitAt: z
+        .string()
+        .datetime()
+        .nullable()
+        .openapi({ example: '2026-11-19T10:00:00.000Z' }),
+    }),
+    program: z.object({
+      name: z.string().openapi({ example: 'برنامج قهوة الصباح' }),
+      slug: z.string().openapi({ example: 'morning-coffee' }),
+      type: z.string().openapi({ example: 'stamps' }),
+      stampsRequired: z.number().int().openapi({ example: 10 }),
+      rewardText: z.string().openapi({ example: 'مشروب مجاني' }),
+      design: programDesignSchema,
+      status: z.string().openapi({ example: 'published' }),
+    }),
+    brand: brandProfileSchema,
+    customer: z.object({
+      name: z.string().openapi({ example: 'أحمد محمود' }),
+    }),
+  }),
+});
+
 export type PublicJoinParam = z.infer<typeof publicJoinParamSchema>;
 export type PublicJoinBody = z.input<typeof publicJoinBodySchema>;
 export type PublicJoinResultDto = z.infer<typeof publicJoinResultResponseSchema>;
+export type PublicCardParam = z.infer<typeof publicCardParamSchema>;
+export type PublicCardResponseDto = z.infer<typeof publicCardResponseSchema>;

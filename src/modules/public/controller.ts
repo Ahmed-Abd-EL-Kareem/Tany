@@ -1,11 +1,16 @@
 import { type Request, type Response, type NextFunction } from 'express';
+import { BadRequestError } from '@/platform/errors.js';
 import { publicJoinService as defaultService, type PublicJoinService } from './service.js';
-import { publicJoinParamSchema } from './schemas.js';
+import { publicJoinParamSchema, publicCardParamSchema } from './schemas.js';
 
 export function createGetPublicJoinProgramHandler(service: PublicJoinService = defaultService) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { programSlug } = publicJoinParamSchema.parse(req.params);
+      const parsed = publicJoinParamSchema.safeParse(req.params);
+      if (!parsed.success) {
+        throw new BadRequestError('Invalid program slug', parsed.error.flatten());
+      }
+      const { programSlug } = parsed.data;
       const result = await service.getProgramJoinInfo(programSlug);
       res.status(200).json({ data: result });
     } catch (error) {
@@ -17,7 +22,11 @@ export function createGetPublicJoinProgramHandler(service: PublicJoinService = d
 export function createPublicJoinHandler(service: PublicJoinService = defaultService) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { programSlug } = publicJoinParamSchema.parse(req.params);
+      const parsed = publicJoinParamSchema.safeParse(req.params);
+      if (!parsed.success) {
+        throw new BadRequestError('Invalid program slug', parsed.error.flatten());
+      }
+      const { programSlug } = parsed.data;
       const result = await service.joinProgram(programSlug, req.body);
       res.status(201).json({ data: result });
     } catch (error) {
@@ -26,5 +35,23 @@ export function createPublicJoinHandler(service: PublicJoinService = defaultServ
   };
 }
 
+export function createGetPublicCardHandler(service: PublicJoinService = defaultService) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = publicCardParamSchema.safeParse(req.params);
+      if (!parsed.success) {
+        throw new BadRequestError('Invalid card ID format', parsed.error.flatten());
+      }
+      const { publicId } = parsed.data;
+      const result = await service.getPublicCard(publicId);
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.status(200).json({ data: result });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
 export const getPublicJoinProgramHandler = createGetPublicJoinProgramHandler();
 export const publicJoinHandler = createPublicJoinHandler();
+export const getPublicCardHandler = createGetPublicCardHandler();

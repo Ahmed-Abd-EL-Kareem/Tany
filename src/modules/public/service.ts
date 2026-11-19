@@ -27,6 +27,28 @@ export interface PublicJoinResult {
   isNewCard: boolean;
 }
 
+export interface PublicCardResult {
+  card: {
+    publicId: string;
+    stamps: number;
+    rewardsAvailable: number;
+    lastVisitAt: Date | null;
+  };
+  program: {
+    name: string;
+    slug: string;
+    type: string;
+    stampsRequired: number;
+    rewardText: string;
+    design: unknown;
+    status: string;
+  };
+  brand: BusinessBrand;
+  customer: {
+    name: string;
+  };
+}
+
 export interface PublicJoinServiceDependencies {
   programsRepository?: ProgramsRepository;
   brandService?: BrandService;
@@ -117,6 +139,49 @@ export class PublicJoinService {
       program,
       brand,
       isNewCard: isNew,
+    };
+  }
+
+  async getPublicCard(publicId: string): Promise<PublicCardResult> {
+    const card = await this.cardsService.getCardByPublicId(publicId);
+    if (!card) {
+      throw new NotFoundError('Card not found');
+    }
+
+    const [program, customer, brand] = await Promise.all([
+      this.programsRepository.findById(card.businessId, card.programId),
+      this.customersService.getCustomerById(card.businessId, card.customerId),
+      this.brandService.getBrand(card.businessId),
+    ]);
+
+    if (!program) {
+      throw new NotFoundError('Program not found');
+    }
+
+    if (!customer) {
+      throw new NotFoundError('Customer not found');
+    }
+
+    return {
+      card: {
+        publicId: card.publicId,
+        stamps: card.stamps,
+        rewardsAvailable: card.rewardsAvailable,
+        lastVisitAt: card.lastVisitAt,
+      },
+      program: {
+        name: program.name,
+        slug: program.slug,
+        type: program.type,
+        stampsRequired: program.stampsRequired,
+        rewardText: program.rewardText,
+        design: program.design,
+        status: program.status,
+      },
+      brand,
+      customer: {
+        name: customer.name,
+      },
     };
   }
 }
