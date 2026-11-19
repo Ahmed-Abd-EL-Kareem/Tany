@@ -17,10 +17,31 @@ export interface BrandUpdatedPayload {
   version: number;
 }
 
+export interface ProgramCreatedPayload {
+  businessId: string;
+  programId: string;
+  name: string;
+  slug: string;
+}
+
+export interface ProgramPublishedPayload {
+  businessId: string;
+  programId: string;
+  slug: string;
+}
+
+export interface ProgramArchivedPayload {
+  businessId: string;
+  programId: string;
+}
+
 export interface DomainEventMap {
   'business.registered': BusinessRegisteredPayload;
   'business.updated': BusinessUpdatedPayload;
   'brand.updated': BrandUpdatedPayload;
+  'program.created': ProgramCreatedPayload;
+  'program.published': ProgramPublishedPayload;
+  'program.archived': ProgramArchivedPayload;
   [key: string]: unknown;
 }
 

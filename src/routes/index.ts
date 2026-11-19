@@ -5,6 +5,7 @@ import { businessRouter } from '@/modules/business/index.js';
 import { branchesRouter } from '@/modules/branches/index.js';
 import { staffRouter } from '@/modules/staff/index.js';
 import { brandRouter } from '@/modules/brand/index.js';
+import { programsRouter } from '@/modules/programs/index.js';
 
 export const apiRouter = Router();
 
@@ -14,3 +15,4 @@ apiRouter.use(businessRouter);
 apiRouter.use(branchesRouter);
 apiRouter.use(staffRouter);
 apiRouter.use(brandRouter);
+apiRouter.use(programsRouter);

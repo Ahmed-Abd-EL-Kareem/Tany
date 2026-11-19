@@ -1,6 +1,6 @@
 # Phase 3 - Programs, customers, cards, public join
 
-**Status:** [ ] not started | **Depends on:** Phase 2 | **Modules:** programs, customers, cards, public
+**Status:** [~] in progress | **Depends on:** Phase 2 | **Modules:** programs, customers, cards, public
 
 **Goal:** loyalty programs and customer enrollment without an app.
 
@@ -8,11 +8,11 @@
 
 ## Steps
 
-### 3.1 Programs CRUD and lifecycle
+### [x] 3.1 Programs CRUD and lifecycle
 - Create/update, publish/archive, slug generation, stamps_required and reward config, plan-limit hook, design jsonb for card appearance.
 - Unit tests: lifecycle state machine (draft -> published -> archived), validation of thresholds, tenant scoping.
 
-### 3.2 Join QR generation
+### [ ] 3.2 Join QR generation
 - PNG/SVG QR pointing to the public join URL of a program.
 - Unit tests: URL building from config, output format selection.
 
