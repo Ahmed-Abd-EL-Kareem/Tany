@@ -219,6 +219,10 @@ export class ProgramsService {
     return updated;
   }
 
+  async getProgramById(businessId: string, id: string): Promise<Program | null> {
+    return this.repository.findById(businessId, id);
+  }
+
   async getPublishedProgramBySlug(slug: string): Promise<Program | null> {
     const program = await this.repository.findBySlug(slug);
     if (!program || program.status !== 'published') {

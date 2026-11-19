@@ -1,4 +1,4 @@
-import { eq, and } from 'drizzle-orm';
+import { eq, and, desc } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type { Card, NewCard } from '@/db/schema/cards.js';
@@ -53,6 +53,26 @@ export class CardsRepository {
       .limit(1);
 
     return card ?? null;
+  }
+
+  async findCardsByCustomer(
+    businessId: string,
+    customerId: string,
+    programId?: string,
+  ): Promise<Card[]> {
+    const conditions = [
+      eq(schema.cards.businessId, businessId),
+      eq(schema.cards.customerId, customerId),
+    ];
+    if (programId) {
+      conditions.push(eq(schema.cards.programId, programId));
+    }
+
+    return this.db
+      .select()
+      .from(schema.cards)
+      .where(and(...conditions))
+      .orderBy(desc(schema.cards.lastVisitAt), desc(schema.cards.updatedAt));
   }
 
   async updateTokenHash(id: string, cardTokenHash: string): Promise<Card | null> {

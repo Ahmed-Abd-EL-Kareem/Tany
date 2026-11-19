@@ -8,6 +8,7 @@ import { brandRouter } from '@/modules/brand/index.js';
 import { programsRouter } from '@/modules/programs/index.js';
 import { publicRouter } from '@/modules/public/index.js';
 import { customersRouter } from '@/modules/customers/index.js';
+import { cardsRouter } from '@/modules/cards/index.js';
 
 export const apiRouter = Router();
 
@@ -20,3 +21,4 @@ apiRouter.use(brandRouter);
 apiRouter.use(programsRouter);
 apiRouter.use(publicRouter);
 apiRouter.use(customersRouter);
+apiRouter.use(cardsRouter);

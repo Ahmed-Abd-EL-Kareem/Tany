@@ -1,6 +1,6 @@
 # Phase 4 - Stamps, redemptions, transactions (core engine)
 
-**Status:** [ ] not started | **Depends on:** Phase 3 | **Modules:** stamps, cards (lookup), staff (limits), audit
+**Status:** [~] in progress | **Depends on:** Phase 3 | **Modules:** stamps, cards (lookup), staff (limits), audit
 
 **Goal:** secure, auditable, concurrency-safe stamping and rewards.
 
@@ -8,7 +8,7 @@
 
 ## Steps
 
-### 4.1 Card lookup
+### [x] 4.1 Card lookup
 - Lookup by card token or phone, scoped to the tenant (and branch where relevant). Returns minimal data for the POS screen.
 - Unit tests: token and phone paths, tenant scoping, not-found handling, no cross-business leakage.
 

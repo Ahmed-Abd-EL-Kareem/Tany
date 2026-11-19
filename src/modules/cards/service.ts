@@ -1,6 +1,8 @@
 import { generateUuid } from '@/platform/ids.js';
-import { NotFoundError } from '@/platform/errors.js';
+import { NotFoundError, ForbiddenError, BadRequestError } from '@/platform/errors.js';
 import { eventBus as defaultEventBus, type TypedEventBus } from '@/platform/events.js';
+import { normalizeEgyptianPhone } from '@/platform/phone.js';
+import type { TenantContext } from '@/platform/tenant-context.js';
 import { cardsRepository, type CardsRepository } from './repository.js';
 import {
   generateCardPublicId,
@@ -8,7 +10,16 @@ import {
   hashCardToken,
   verifyCardToken,
 } from './tokens.js';
+import {
+  customersService as defaultCustomersService,
+  type CustomersService,
+} from '@/modules/customers/index.js';
+import {
+  programsService as defaultProgramsService,
+  type ProgramsService,
+} from '@/modules/programs/index.js';
 import type { Card } from '@/db/schema/cards.js';
+import type { CardLookupPayload } from './schemas.js';
 
 export interface IssueCardInput {
   businessId: string;
@@ -16,12 +27,23 @@ export interface IssueCardInput {
   customerId: string;
 }
 
+export interface LookupCardInput {
+  token?: string;
+  phone?: string;
+  programId?: string;
+  branchId?: string;
+}
+
+export type CardLookupResult = CardLookupPayload;
+
 export interface CardsServiceDependencies {
   repository?: CardsRepository;
   idGenerator?: () => string;
   publicIdGenerator?: () => string;
   tokenGenerator?: () => string;
   eventBus?: TypedEventBus;
+  customersService?: CustomersService;
+  programsService?: ProgramsService;
 }
 
 export class CardsService {
@@ -30,6 +52,8 @@ export class CardsService {
   private publicIdGenerator: () => string;
   private tokenGenerator: () => string;
   private eventBus: TypedEventBus;
+  private customersService: CustomersService;
+  private programsService: ProgramsService;
 
   constructor(deps: CardsServiceDependencies = {}) {
     this.repository = deps.repository ?? cardsRepository;
@@ -37,6 +61,8 @@ export class CardsService {
     this.publicIdGenerator = deps.publicIdGenerator ?? generateCardPublicId;
     this.tokenGenerator = deps.tokenGenerator ?? generateCardToken;
     this.eventBus = deps.eventBus ?? defaultEventBus;
+    this.customersService = deps.customersService ?? defaultCustomersService;
+    this.programsService = deps.programsService ?? defaultProgramsService;
   }
 
   async issueOrGetCard(input: IssueCardInput): Promise<{
@@ -128,6 +154,122 @@ export class CardsService {
     }
 
     return { card: updated, newPlainToken };
+  }
+
+  async lookupCard(context: TenantContext, input: LookupCardInput): Promise<CardLookupResult> {
+    const businessId = context.businessId;
+
+    // 1. Branch authorization check
+    if (input.branchId) {
+      if (
+        context.role !== 'owner' &&
+        context.role !== 'superadmin' &&
+        context.branchIds.length > 0 &&
+        !context.branchIds.includes(input.branchId)
+      ) {
+        throw new ForbiddenError('You are not authorized to perform operations for this branch');
+      }
+    }
+
+    let card: Card | null = null;
+
+    // 2. Resolve card via token or phone
+    if (input.token) {
+      const tokenHash = hashCardToken(input.token);
+      const found = await this.repository.findByTokenHash(tokenHash);
+
+      // Enforce strict tenant boundary & existence check
+      if (!found || found.businessId !== businessId) {
+        throw new NotFoundError('Card not found');
+      }
+
+      // Constant-time verification
+      if (!verifyCardToken(input.token, found.cardTokenHash)) {
+        throw new NotFoundError('Card not found');
+      }
+
+      card = found;
+    } else if (input.phone) {
+      const normalizedPhone = normalizeEgyptianPhone(input.phone);
+      const customer = await this.customersService.getCustomerByPhone(businessId, normalizedPhone);
+
+      if (!customer) {
+        throw new NotFoundError('Customer not found');
+      }
+
+      if (input.programId) {
+        const found = await this.repository.findByProgramAndCustomer(input.programId, customer.id);
+        if (!found || found.businessId !== businessId) {
+          throw new NotFoundError('Card not found for this program');
+        }
+        card = found;
+      } else {
+        const customerCards = await this.repository.findCardsByCustomer(businessId, customer.id);
+        if (customerCards.length === 0) {
+          throw new NotFoundError('Card not found for this customer');
+        }
+
+        // Prefer card whose program is currently published
+        let activeCard: Card | null = null;
+        for (const candidate of customerCards) {
+          const prg = await this.programsService.getProgramById(businessId, candidate.programId);
+          if (prg && prg.status === 'published') {
+            activeCard = candidate;
+            break;
+          }
+        }
+
+        card = activeCard ?? customerCards[0];
+      }
+    } else {
+      throw new BadRequestError('Either token or phone query parameter is required');
+    }
+
+    if (!card) {
+      throw new NotFoundError('Card not found');
+    }
+
+    // 3. Resolve Customer details
+    const customer = await this.customersService.getCustomerById(businessId, card.customerId);
+    if (!customer) {
+      throw new NotFoundError('Customer not found');
+    }
+
+    // 4. Resolve Program details
+    const program = await this.programsService.getProgramById(businessId, card.programId);
+    if (!program) {
+      throw new NotFoundError('Program not found');
+    }
+
+    // 5. Calculate POS Progress
+    const stampsUntilReward = Math.max(0, program.stampsRequired - card.stamps);
+    const isRewardAvailable = card.rewardsAvailable > 0;
+
+    return {
+      card: {
+        id: card.id,
+        publicId: card.publicId,
+        stamps: card.stamps,
+        rewardsAvailable: card.rewardsAvailable,
+        lastVisitAt: card.lastVisitAt,
+      },
+      customer: {
+        id: customer.id,
+        name: customer.name,
+        phone: customer.phone,
+      },
+      program: {
+        id: program.id,
+        name: program.name,
+        stampsRequired: program.stampsRequired,
+        rewardText: program.rewardText,
+        status: program.status,
+      },
+      progress: {
+        stampsUntilReward,
+        isRewardAvailable,
+      },
+    };
   }
 }
 

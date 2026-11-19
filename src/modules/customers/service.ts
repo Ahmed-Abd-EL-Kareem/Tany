@@ -75,6 +75,11 @@ export class CustomersService {
     return this.repository.findById(businessId, id);
   }
 
+  async getCustomerByPhone(businessId: string, phone: string): Promise<Customer | null> {
+    const normalizedPhone = normalizeEgyptianPhone(phone);
+    return this.repository.findByBusinessAndPhone(businessId, normalizedPhone);
+  }
+
   async getCustomer(businessId: string, id: string): Promise<Customer> {
     const customer = await this.repository.findById(businessId, id);
     if (!customer) {
