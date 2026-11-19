@@ -3,7 +3,7 @@ import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type { Transaction } from '@/db/schema/transactions.js';
 import type { Card } from '@/db/schema/cards.js';
-import { NotFoundError } from '@/platform/errors.js';
+import { NotFoundError, BadRequestError } from '@/platform/errors.js';
 import { calculateRewardThreshold } from './threshold.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
@@ -134,6 +134,76 @@ export class StampsRepository {
         .set({
           stamps: newStamps,
           rewardsAvailable: newRewards,
+          lastVisitAt: params.now,
+          updatedAt: params.now,
+        })
+        .where(eq(schema.cards.id, card.id))
+        .returning();
+
+      return { transaction, card: updatedCard };
+    });
+  }
+
+  async executeRedeemTransaction(params: {
+    transactionId: string;
+    businessId: string;
+    branchId: string;
+    cardId: string;
+    staffId: string;
+    qty: number;
+    idempotencyKey: string;
+    now: Date;
+  }): Promise<{ transaction: Transaction; card: Card }> {
+    return this.db.transaction(async (tx) => {
+      // 1. Lock the card row for update (prevents concurrent double redemption)
+      const [card] = await tx
+        .select()
+        .from(schema.cards)
+        .where(
+          and(eq(schema.cards.id, params.cardId), eq(schema.cards.businessId, params.businessId)),
+        )
+        .for('update')
+        .limit(1);
+
+      if (!card) {
+        throw new NotFoundError('Card not found');
+      }
+
+      // 2. Verify sufficient reward balance
+      if (card.rewardsAvailable < params.qty) {
+        throw new BadRequestError(
+          `Insufficient reward balance (available: ${card.rewardsAvailable}, requested: ${params.qty})`,
+        );
+      }
+
+      // 3. Insert redemption transaction
+      const [transaction] = await tx
+        .insert(schema.transactions)
+        .values({
+          id: params.transactionId,
+          businessId: params.businessId,
+          branchId: params.branchId,
+          cardId: params.cardId,
+          staffId: params.staffId,
+          type: 'redeem',
+          qty: params.qty,
+          idempotencyKey: params.idempotencyKey,
+          metadata: {
+            previousStamps: card.stamps,
+            previousRewardsAvailable: card.rewardsAvailable,
+            rewardsRedeemed: params.qty,
+            newStampsTotal: card.stamps,
+            newRewardsAvailable: card.rewardsAvailable - params.qty,
+          },
+          createdAt: params.now,
+        })
+        .returning();
+
+      // 4. Atomically update the card record
+      const [updatedCard] = await tx
+        .update(schema.cards)
+        .set({
+          rewardsAvailable: card.rewardsAvailable - params.qty,
           lastVisitAt: params.now,
           updatedAt: params.now,
         })

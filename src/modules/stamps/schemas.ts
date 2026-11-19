@@ -70,3 +70,45 @@ export const stampResponseSchema = z.object({
 
 export type StampResponseDto = z.infer<typeof stampResponseSchema>;
 export type StampResultData = z.infer<typeof stampResultDataSchema>;
+
+export const createRedemptionBodySchema = z
+  .object({
+    cardId: z
+      .string()
+      .trim()
+      .min(1, 'Card ID is required')
+      .openapi({ example: 'crd_01hy4abc123', description: 'Internal ID of the loyalty card' }),
+    branchId: z
+      .string()
+      .trim()
+      .min(1, 'Branch ID is required')
+      .openapi({ example: 'brn_main_1', description: 'Branch where the reward is redeemed' }),
+    qty: z
+      .number()
+      .int('Quantity must be an integer')
+      .min(1, 'Quantity must be at least 1')
+      .max(10, 'Quantity cannot exceed 10 rewards per transaction')
+      .default(1)
+      .openapi({ example: 1, description: 'Number of rewards to redeem' }),
+    idempotencyKey: z
+      .string()
+      .trim()
+      .min(8, 'Idempotency key must be at least 8 characters')
+      .max(128, 'Idempotency key cannot exceed 128 characters')
+      .optional()
+      .openapi({
+        example: 'idem_redeem_01hy4abc123_scan_1',
+        description:
+          'Unique idempotency key to prevent double redemption (can also be supplied in Idempotency-Key header)',
+      }),
+  })
+  .strict();
+
+export type CreateRedemptionInput = z.infer<typeof createRedemptionBodySchema>;
+
+export const redemptionResultDataSchema = stampResultDataSchema;
+export const redemptionResponseSchema = stampResponseSchema;
+
+export type RedemptionResultData = StampResultData;
+export type RedemptionResponseDto = StampResponseDto;
+

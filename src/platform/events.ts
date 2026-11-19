@@ -54,6 +54,16 @@ export interface CardStampedPayload {
   newRewardsAvailable: number;
 }
 
+export interface CardRedeemedPayload {
+  transactionId: string;
+  businessId: string;
+  branchId: string;
+  cardId: string;
+  staffId: string;
+  rewardsRedeemed: number;
+  remainingRewards: number;
+}
+
 export interface DomainEventMap {
   'business.registered': BusinessRegisteredPayload;
   'business.updated': BusinessUpdatedPayload;
@@ -63,6 +73,7 @@ export interface DomainEventMap {
   'program.archived': ProgramArchivedPayload;
   'card.created': CardCreatedPayload;
   'card.stamped': CardStampedPayload;
+  'card.redeemed': CardRedeemedPayload;
   [key: string]: unknown;
 }
 

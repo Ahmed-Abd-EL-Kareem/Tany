@@ -20,7 +20,7 @@
 - Reward becomes available at threshold; supports multiple rewards if qty crosses thresholds; configurable carry-over.
 - Unit tests: table-driven thresholds (exact, over, qty > 1), counters correct.
 
-### 4.4 Redemption flow
+### [x] 4.4 Redemption flow
 - Redeem an available reward, decrement rewards, record a transaction, emit `card.redeemed`.
 - Unit tests: no reward available, double redeem, idempotency, permissions.
 

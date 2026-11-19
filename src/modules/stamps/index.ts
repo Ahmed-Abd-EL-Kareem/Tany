@@ -12,6 +12,8 @@ export {
 export {
   createStampsHandler,
   stampsHandler,
+  createRedemptionsHandler,
+  redemptionsHandler,
 } from './controller.js';
 export {
   calculateRewardThreshold,
@@ -24,9 +26,15 @@ export {
   stampCardSummarySchema,
   stampResultDataSchema,
   stampResponseSchema,
+  createRedemptionBodySchema,
+  redemptionResultDataSchema,
+  redemptionResponseSchema,
   type CreateStampInput,
   type StampResultData,
   type StampResponseDto,
+  type CreateRedemptionInput,
+  type RedemptionResultData,
+  type RedemptionResponseDto,
 } from './schemas.js';
 
 import './openapi.js';

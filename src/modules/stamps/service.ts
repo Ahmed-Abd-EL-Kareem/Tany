@@ -15,7 +15,12 @@ import { branchesService, type BranchesService } from '@/modules/branches/index.
 import { programsService, type ProgramsService } from '@/modules/programs/index.js';
 import { staffService, type StaffService } from '@/modules/staff/index.js';
 import type { Redis } from 'ioredis';
-import type { CreateStampInput, StampResultData } from './schemas.js';
+import type {
+  CreateStampInput,
+  StampResultData,
+  CreateRedemptionInput,
+  RedemptionResultData,
+} from './schemas.js';
 
 export interface StampsServiceDependencies {
   repository?: StampsRepository;
@@ -187,6 +192,116 @@ export class StampsService {
       stampsAdded: qty,
       newStampsTotal: updatedCard.stamps,
       newRewardsAvailable: updatedCard.rewardsAvailable,
+    });
+
+    return {
+      transaction: {
+        id: transaction.id,
+        businessId: transaction.businessId,
+        branchId: transaction.branchId,
+        cardId: transaction.cardId,
+        staffId: transaction.staffId,
+        type: transaction.type as 'stamp' | 'redeem' | 'void',
+        qty: transaction.qty,
+        idempotencyKey: transaction.idempotencyKey,
+        createdAt: transaction.createdAt,
+      },
+      card: {
+        id: updatedCard.id,
+        stamps: updatedCard.stamps,
+        rewardsAvailable: updatedCard.rewardsAvailable,
+        lastVisitAt: updatedCard.lastVisitAt,
+      },
+      replayed: false,
+    };
+  }
+
+  async redeemReward(
+    context: TenantContext,
+    input: CreateRedemptionInput & { idempotencyKey: string },
+  ): Promise<RedemptionResultData> {
+    const businessId = context.businessId;
+    const qty = input.qty ?? 1;
+
+    // 1. Idempotency Check: if previously processed, safely replay without re-redeeming
+    const existingTx = await this.repository.findByIdempotencyKey(
+      businessId,
+      input.idempotencyKey,
+    );
+
+    if (existingTx) {
+      const card = await this.cardsRepository.findById(existingTx.cardId);
+      if (!card || card.businessId !== businessId) {
+        throw new NotFoundError('Card not found');
+      }
+
+      return {
+        transaction: {
+          id: existingTx.id,
+          businessId: existingTx.businessId,
+          branchId: existingTx.branchId,
+          cardId: existingTx.cardId,
+          staffId: existingTx.staffId,
+          type: existingTx.type as 'stamp' | 'redeem' | 'void',
+          qty: existingTx.qty,
+          idempotencyKey: existingTx.idempotencyKey,
+          createdAt: existingTx.createdAt,
+        },
+        card: {
+          id: card.id,
+          stamps: card.stamps,
+          rewardsAvailable: card.rewardsAvailable,
+          lastVisitAt: card.lastVisitAt,
+        },
+        replayed: true,
+      };
+    }
+
+    // 2. Branch Authorization Check
+    const branch = await this.branchesService.findBranchById(businessId, input.branchId);
+    if (!branch || !branch.isActive) {
+      throw new NotFoundError('Branch not found or inactive');
+    }
+
+    if (
+      context.role !== 'owner' &&
+      context.role !== 'superadmin' &&
+      context.branchIds.length > 0 &&
+      !context.branchIds.includes(input.branchId)
+    ) {
+      throw new ForbiddenError('You are not authorized to redeem rewards at this branch');
+    }
+
+    // 3. Card Existence & Ownership Check
+    const card = await this.cardsRepository.findById(input.cardId);
+    if (!card || card.businessId !== businessId) {
+      throw new NotFoundError('Card not found');
+    }
+
+    // 4. Atomic Database Transaction Execution
+    const transactionId = this.idGenerator();
+    const now = new Date();
+
+    const { transaction, card: updatedCard } = await this.repository.executeRedeemTransaction({
+      transactionId,
+      businessId,
+      branchId: input.branchId,
+      cardId: card.id,
+      staffId: context.userId,
+      qty,
+      idempotencyKey: input.idempotencyKey,
+      now,
+    });
+
+    // 5. Emit Post-Commit Domain Event
+    await this.eventBus.emit('card.redeemed', {
+      transactionId: transaction.id,
+      businessId,
+      branchId: input.branchId,
+      cardId: updatedCard.id,
+      staffId: context.userId,
+      rewardsRedeemed: qty,
+      remainingRewards: updatedCard.rewardsAvailable,
     });
 
     return {
