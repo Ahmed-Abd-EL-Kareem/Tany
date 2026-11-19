@@ -28,7 +28,7 @@
 - Public card state endpoint returning stamps, goal, reward text, and brand.
 - Unit tests: response shape, unknown id 404, no personal data beyond what the card owner needs.
 
-### 3.6 Customers (merchant side)
+### [x] 3.6 Customers (merchant side)
 - List/search/filter, detail with notes, CSV export (owner only).
 - Unit tests: search and pagination logic, CSV escaping, role checks.
 

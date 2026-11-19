@@ -1,11 +1,39 @@
+export { customersRouter } from './routes.js';
 export {
   CustomersRepository,
   customersRepository,
   type CustomersRepositoryDependencies,
+  type ListCustomersFilter,
 } from './repository.js';
 export {
   CustomersService,
   customersService,
   type CustomersServiceDependencies,
   type FindOrCreateCustomerInput,
+  type UpdateCustomerInput,
 } from './service.js';
+export {
+  createListCustomersHandler,
+  createGetCustomerHandler,
+  createUpdateCustomerHandler,
+  createExportCustomersHandler,
+  listCustomersHandler,
+  getCustomerHandler,
+  updateCustomerHandler,
+  exportCustomersHandler,
+} from './controller.js';
+export {
+  listCustomersQuerySchema,
+  customerParamSchema,
+  updateCustomerBodySchema,
+  customerSchema,
+  customerResponseSchema,
+  customersListResponseSchema,
+  type ListCustomersQuery,
+  type CustomerParam,
+  type UpdateCustomerBody,
+  type CustomerDto,
+} from './schemas.js';
+export { generateCustomersCsv, sanitizeCsvCell } from './csv.js';
+
+import './openapi.js';

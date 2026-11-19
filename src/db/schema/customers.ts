@@ -10,6 +10,7 @@ export const customers = pgTable(
       .references(() => businesses.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     phone: text('phone').notNull(),
+    notes: text('notes'),
     marketingConsent: boolean('marketing_consent').default(false).notNull(),
     consentAt: timestamp('consent_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),

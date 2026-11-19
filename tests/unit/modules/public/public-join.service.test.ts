@@ -61,6 +61,7 @@ describe('PublicJoinService', () => {
     businessId: 'biz_cafe_1',
     name: 'أحمد محمود',
     phone: '+201012345678',
+    notes: null,
     marketingConsent: true,
     consentAt: new Date(),
     deletedAt: null,

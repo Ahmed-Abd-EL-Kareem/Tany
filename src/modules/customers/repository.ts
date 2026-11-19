@@ -1,8 +1,14 @@
-import { eq, and } from 'drizzle-orm';
+import { eq, and, or, ilike, desc, count, type SQL } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type { Customer, NewCustomer } from '@/db/schema/customers.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+
+export interface ListCustomersFilter {
+  search?: string;
+  page: number;
+  limit: number;
+}
 
 export interface CustomersRepositoryDependencies {
   db?: PostgresJsDatabase<typeof schema>;
@@ -35,6 +41,43 @@ export class CustomersRepository {
     return customer ?? null;
   }
 
+  async list(
+    businessId: string,
+    filter: ListCustomersFilter,
+  ): Promise<{ items: Customer[]; total: number }> {
+    const conditions: SQL[] = [eq(schema.customers.businessId, businessId)];
+
+    if (filter.search && filter.search.trim().length > 0) {
+      const term = `%${filter.search.trim()}%`;
+      conditions.push(or(ilike(schema.customers.name, term), ilike(schema.customers.phone, term))!);
+    }
+
+    const whereClause = and(...conditions);
+    const offset = (filter.page - 1) * filter.limit;
+
+    const [items, totalResult] = await Promise.all([
+      this.db
+        .select()
+        .from(schema.customers)
+        .where(whereClause)
+        .orderBy(desc(schema.customers.createdAt))
+        .limit(filter.limit)
+        .offset(offset),
+      this.db.select({ value: count() }).from(schema.customers).where(whereClause),
+    ]);
+
+    const total = totalResult[0]?.value ?? 0;
+    return { items, total };
+  }
+
+  async listAllForExport(businessId: string): Promise<Customer[]> {
+    return this.db
+      .select()
+      .from(schema.customers)
+      .where(eq(schema.customers.businessId, businessId))
+      .orderBy(desc(schema.customers.createdAt));
+  }
+
   async create(data: NewCustomer): Promise<Customer> {
     const [created] = await this.db.insert(schema.customers).values(data).returning();
     return created;
@@ -43,7 +86,9 @@ export class CustomersRepository {
   async update(
     businessId: string,
     id: string,
-    data: Partial<Pick<Customer, 'name' | 'marketingConsent' | 'consentAt' | 'deletedAt'>>,
+    data: Partial<
+      Pick<Customer, 'name' | 'notes' | 'marketingConsent' | 'consentAt' | 'deletedAt'>
+    >,
   ): Promise<Customer | null> {
     const [updated] = await this.db
       .update(schema.customers)
