@@ -12,9 +12,15 @@ export interface BusinessUpdatedPayload {
   updatedFields: string[];
 }
 
+export interface BrandUpdatedPayload {
+  businessId: string;
+  version: number;
+}
+
 export interface DomainEventMap {
   'business.registered': BusinessRegisteredPayload;
   'business.updated': BusinessUpdatedPayload;
+  'brand.updated': BrandUpdatedPayload;
   [key: string]: unknown;
 }
 
