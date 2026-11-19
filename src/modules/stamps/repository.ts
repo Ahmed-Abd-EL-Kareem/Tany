@@ -36,6 +36,21 @@ export class StampsRepository {
     return transaction ?? null;
   }
 
+  async findTransactionById(businessId: string, id: string): Promise<Transaction | null> {
+    const [transaction] = await this.db
+      .select()
+      .from(schema.transactions)
+      .where(
+        and(
+          eq(schema.transactions.businessId, businessId),
+          eq(schema.transactions.id, id),
+        ),
+      )
+      .limit(1);
+
+    return transaction ?? null;
+  }
+
   async findById(id: string): Promise<Transaction | null> {
     const [transaction] = await this.db
       .select()
@@ -211,6 +226,159 @@ export class StampsRepository {
         .returning();
 
       return { transaction, card: updatedCard };
+    });
+  }
+
+  async executeVoidTransaction(params: {
+    voidTransactionId: string;
+    originalTransactionId: string;
+    businessId: string;
+    staffId: string;
+    reason: string;
+    idempotencyKey: string;
+    now: Date;
+  }): Promise<{
+    voidTransaction: Transaction;
+    originalTransaction: Transaction;
+    card: Card;
+    reversedStamps: number;
+    reversedRewards: number;
+  }> {
+    return this.db.transaction(async (tx) => {
+      // 1. Lock original transaction row for update
+      const [originalTx] = await tx
+        .select()
+        .from(schema.transactions)
+        .where(
+          and(
+            eq(schema.transactions.id, params.originalTransactionId),
+            eq(schema.transactions.businessId, params.businessId),
+          ),
+        )
+        .for('update')
+        .limit(1);
+
+      if (!originalTx) {
+        throw new NotFoundError('Transaction not found');
+      }
+
+      if (originalTx.type !== 'stamp') {
+        throw new BadRequestError(`Only stamp transactions can be voided (type is ${originalTx.type})`);
+      }
+
+      const origMeta = (originalTx.metadata as Record<string, unknown>) ?? {};
+      if (origMeta.voided === true) {
+        throw new BadRequestError('Transaction has already been voided');
+      }
+
+      // 2. Lock the card row for update
+      const [card] = await tx
+        .select()
+        .from(schema.cards)
+        .where(
+          and(
+            eq(schema.cards.id, originalTx.cardId),
+            eq(schema.cards.businessId, params.businessId),
+          ),
+        )
+        .for('update')
+        .limit(1);
+
+      if (!card) {
+        throw new NotFoundError('Card not found');
+      }
+
+      // 3. Consistency checks
+      const rewardsEarned =
+        typeof origMeta.rewardsEarned === 'number' ? origMeta.rewardsEarned : 0;
+      const stampsAdded =
+        typeof origMeta.stampsAdded === 'number' ? origMeta.stampsAdded : originalTx.qty;
+
+      if (rewardsEarned > 0 && card.rewardsAvailable < rewardsEarned) {
+        throw new BadRequestError(
+          'Cannot void stamp transaction: the reward earned from this stamp has already been redeemed',
+        );
+      }
+
+      let stampsDelta = stampsAdded;
+      if (rewardsEarned > 0) {
+        const prevStamps =
+          typeof origMeta.previousStamps === 'number' ? origMeta.previousStamps : 0;
+        const newStamps =
+          typeof origMeta.newStampsTotal === 'number' ? origMeta.newStampsTotal : 0;
+        stampsDelta = newStamps - prevStamps;
+      }
+
+      if (card.stamps - stampsDelta < 0) {
+        throw new BadRequestError(
+          'Cannot void stamp transaction: subsequent activity on this card prevents reversing stamps',
+        );
+      }
+
+      const targetStamps = card.stamps - stampsDelta;
+      const targetRewards = card.rewardsAvailable - rewardsEarned;
+
+      // 4. Update original transaction's metadata to record void status
+      await tx
+        .update(schema.transactions)
+        .set({
+          metadata: {
+            ...origMeta,
+            voided: true,
+            voidTransactionId: params.voidTransactionId,
+            voidedAt: params.now.toISOString(),
+            voidReason: params.reason,
+            voidedByStaffId: params.staffId,
+          },
+        })
+        .where(eq(schema.transactions.id, originalTx.id));
+
+      // 5. Insert compensating transaction
+      const [voidTx] = await tx
+        .insert(schema.transactions)
+        .values({
+          id: params.voidTransactionId,
+          businessId: params.businessId,
+          branchId: originalTx.branchId,
+          cardId: originalTx.cardId,
+          staffId: params.staffId,
+          type: 'void',
+          qty: -originalTx.qty,
+          idempotencyKey: params.idempotencyKey,
+          metadata: {
+            originalTransactionId: originalTx.id,
+            originalStaffId: originalTx.staffId,
+            reason: params.reason,
+            voidedByStaffId: params.staffId,
+            reversedStamps: stampsDelta,
+            reversedRewards: rewardsEarned,
+            previousCardStamps: card.stamps,
+            previousCardRewards: card.rewardsAvailable,
+            newCardStamps: targetStamps,
+            newCardRewards: targetRewards,
+          },
+          createdAt: params.now,
+        })
+        .returning();
+
+      // 6. Update card balances
+      const [updatedCard] = await tx
+        .update(schema.cards)
+        .set({
+          stamps: targetStamps,
+          rewardsAvailable: targetRewards,
+          updatedAt: params.now,
+        })
+        .where(eq(schema.cards.id, card.id))
+        .returning();
+
+      return {
+        voidTransaction: voidTx,
+        originalTransaction: originalTx,
+        card: updatedCard,
+        reversedStamps: stampsDelta,
+        reversedRewards: rewardsEarned,
+      };
     });
   }
 }

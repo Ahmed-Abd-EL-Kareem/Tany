@@ -112,3 +112,63 @@ export const redemptionResponseSchema = stampResponseSchema;
 export type RedemptionResultData = StampResultData;
 export type RedemptionResponseDto = StampResponseDto;
 
+export const voidStampParamsSchema = z.object({
+  txId: z.string().trim().min(1, 'Transaction ID is required').openapi({
+    example: 'tx_01hy4abc123',
+    description: 'ID of the stamp transaction to void',
+  }),
+});
+
+export type VoidStampParams = z.infer<typeof voidStampParamsSchema>;
+
+export const voidStampBodySchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(3, 'Reason must be at least 3 characters')
+      .max(255, 'Reason cannot exceed 255 characters')
+      .openapi({
+        example: 'Accidental double stamp at POS checkout',
+        description: 'Mandatory reason for voiding the transaction',
+      }),
+    idempotencyKey: z
+      .string()
+      .trim()
+      .min(8, 'Idempotency key must be at least 8 characters')
+      .max(128, 'Idempotency key cannot exceed 128 characters')
+      .optional()
+      .openapi({
+        example: 'idem_void_01hy4abc123_mgr_1',
+        description:
+          'Unique idempotency key to prevent double voiding (can also be supplied in Idempotency-Key header)',
+      }),
+  })
+  .strict();
+
+export type VoidStampInput = z.infer<typeof voidStampBodySchema>;
+
+export const voidResultDataSchema = z.object({
+  transaction: transactionSchema,
+  voidedTransactionId: z.string().openapi({
+    example: 'tx_01hy4abc123',
+    description: 'The ID of the original transaction that was voided',
+  }),
+  card: stampCardSummarySchema,
+  reason: z.string().openapi({
+    example: 'Accidental double stamp at POS checkout',
+    description: 'The recorded reason for voiding',
+  }),
+  replayed: z.boolean().openapi({
+    example: false,
+    description: 'True if this request was an idempotent replay of an earlier void',
+  }),
+});
+
+export const voidResponseSchema = z.object({
+  data: voidResultDataSchema,
+});
+
+export type VoidResultData = z.infer<typeof voidResultDataSchema>;
+export type VoidResponseDto = z.infer<typeof voidResponseSchema>;
+

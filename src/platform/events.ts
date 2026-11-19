@@ -64,6 +64,20 @@ export interface CardRedeemedPayload {
   remainingRewards: number;
 }
 
+export interface StampVoidedPayload {
+  voidTransactionId: string;
+  originalTransactionId: string;
+  businessId: string;
+  branchId: string;
+  cardId: string;
+  staffId: string;
+  reason: string;
+  reversedStamps: number;
+  reversedRewards: number;
+  cardStamps: number;
+  cardRewardsAvailable: number;
+}
+
 export interface DomainEventMap {
   'business.registered': BusinessRegisteredPayload;
   'business.updated': BusinessUpdatedPayload;
@@ -74,6 +88,7 @@ export interface DomainEventMap {
   'card.created': CardCreatedPayload;
   'card.stamped': CardStampedPayload;
   'card.redeemed': CardRedeemedPayload;
+  'stamp.voided': StampVoidedPayload;
   [key: string]: unknown;
 }
 

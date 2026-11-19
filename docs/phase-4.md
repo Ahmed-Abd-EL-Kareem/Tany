@@ -24,7 +24,7 @@
 - Redeem an available reward, decrement rewards, record a transaction, emit `card.redeemed`.
 - Unit tests: no reward available, double redeem, idempotency, permissions.
 
-### 4.5 Void
+### [x] 4.5 Void
 - Manager/owner only, reason required, compensating transaction (never deletes history), emits `stamp.voided`.
 - Unit tests: void restores counters, cannot void twice, cannot void a redeemed-consumed stamp inconsistently (defined in the plan), role checks.
 

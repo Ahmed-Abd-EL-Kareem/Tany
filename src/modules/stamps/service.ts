@@ -20,6 +20,8 @@ import type {
   StampResultData,
   CreateRedemptionInput,
   RedemptionResultData,
+  VoidStampInput,
+  VoidResultData,
 } from './schemas.js';
 
 export interface StampsServiceDependencies {
@@ -322,6 +324,128 @@ export class StampsService {
         rewardsAvailable: updatedCard.rewardsAvailable,
         lastVisitAt: updatedCard.lastVisitAt,
       },
+      replayed: false,
+    };
+  }
+
+  async voidStampTransaction(
+    context: TenantContext,
+    txId: string,
+    input: VoidStampInput & { idempotencyKey: string },
+  ): Promise<VoidResultData> {
+    const businessId = context.businessId;
+
+    // 1. Role Authorization: Only managers, owners, and superadmins can void
+    if (context.role !== 'owner' && context.role !== 'manager' && context.role !== 'superadmin') {
+      throw new ForbiddenError('Only managers and owners can void transactions');
+    }
+
+    // 2. Idempotency Check: if previously processed, safely replay without re-voiding
+    const existingTx = await this.repository.findByIdempotencyKey(
+      businessId,
+      input.idempotencyKey,
+    );
+
+    if (existingTx) {
+      const card = await this.cardsRepository.findById(existingTx.cardId);
+      if (!card || card.businessId !== businessId) {
+        throw new NotFoundError('Card not found');
+      }
+
+      const meta = (existingTx.metadata as Record<string, unknown>) ?? {};
+      return {
+        transaction: {
+          id: existingTx.id,
+          businessId: existingTx.businessId,
+          branchId: existingTx.branchId,
+          cardId: existingTx.cardId,
+          staffId: existingTx.staffId,
+          type: existingTx.type as 'stamp' | 'redeem' | 'void',
+          qty: existingTx.qty,
+          idempotencyKey: existingTx.idempotencyKey,
+          createdAt: existingTx.createdAt,
+        },
+        voidedTransactionId: String(meta.originalTransactionId ?? txId),
+        card: {
+          id: card.id,
+          stamps: card.stamps,
+          rewardsAvailable: card.rewardsAvailable,
+          lastVisitAt: card.lastVisitAt,
+        },
+        reason: String(meta.reason ?? input.reason),
+        replayed: true,
+      };
+    }
+
+    // 3. Original Transaction & Branch Permission Pre-checks
+    const originalTx = await this.repository.findTransactionById(businessId, txId);
+    if (!originalTx) {
+      throw new NotFoundError('Transaction not found');
+    }
+
+    if (originalTx.type !== 'stamp') {
+      throw new BadRequestError(`Only stamp transactions can be voided (type is ${originalTx.type})`);
+    }
+
+    if (
+      context.role !== 'owner' &&
+      context.role !== 'superadmin' &&
+      context.branchIds.length > 0 &&
+      !context.branchIds.includes(originalTx.branchId)
+    ) {
+      throw new ForbiddenError('You are not authorized to void transactions at this branch');
+    }
+
+    // 4. Atomic Database Transaction Execution
+    const voidTransactionId = this.idGenerator();
+    const now = new Date();
+
+    const { voidTransaction, card: updatedCard, reversedStamps, reversedRewards } =
+      await this.repository.executeVoidTransaction({
+        voidTransactionId,
+        originalTransactionId: originalTx.id,
+        businessId,
+        staffId: context.userId,
+        reason: input.reason,
+        idempotencyKey: input.idempotencyKey,
+        now,
+      });
+
+    // 5. Emit Post-Commit Domain Event
+    await this.eventBus.emit('stamp.voided', {
+      voidTransactionId: voidTransaction.id,
+      originalTransactionId: originalTx.id,
+      businessId,
+      branchId: originalTx.branchId,
+      cardId: updatedCard.id,
+      staffId: context.userId,
+      reason: input.reason,
+      reversedStamps,
+      reversedRewards,
+      cardStamps: updatedCard.stamps,
+      cardRewardsAvailable: updatedCard.rewardsAvailable,
+    });
+
+    return {
+      transaction: {
+        id: voidTransaction.id,
+        businessId: voidTransaction.businessId,
+        branchId: voidTransaction.branchId,
+        cardId: voidTransaction.cardId,
+        staffId: voidTransaction.staffId,
+        type: voidTransaction.type as 'stamp' | 'redeem' | 'void',
+        qty: voidTransaction.qty,
+        idempotencyKey: voidTransaction.idempotencyKey,
+        createdAt: voidTransaction.createdAt,
+      },
+      voidedTransactionId: originalTx.id,
+      card: {
+        id: updatedCard.id,
+        stamps: updatedCard.stamps,
+        rewardsAvailable: updatedCard.rewardsAvailable,
+        lastVisitAt: updatedCard.lastVisitAt,
+      },
+      reason: input.reason,
       replayed: false,
     };
   }

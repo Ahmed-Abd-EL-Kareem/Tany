@@ -5,6 +5,9 @@ import {
   stampResponseSchema,
   createRedemptionBodySchema,
   redemptionResponseSchema,
+  voidStampParamsSchema,
+  voidStampBodySchema,
+  voidResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -148,6 +151,75 @@ registerRoute({
     },
     404: {
       description: 'Card or branch not found',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+  },
+});
+
+// POST /api/v1/stamps/{txId}/void
+registerRoute({
+  method: 'post',
+  path: '/api/v1/stamps/{txId}/void',
+  summary: 'Void a stamp transaction',
+  description:
+    'Voids a previously recorded stamp transaction using a compensating transaction record. Reverses stamps and rewards, validates that earned rewards have not already been consumed, and emits stamp.voided. Restricted to manager and owner roles.',
+  tags: ['Stamps'],
+  request: {
+    params: voidStampParamsSchema,
+    headers: z.object({
+      'idempotency-key': z.string().optional().openapi({
+        example: 'idem_void_01hy4abc123_mgr_1',
+        description: 'Optional header alternative for the idempotency key',
+      }),
+    }),
+    body: {
+      content: {
+        'application/json': {
+          schema: voidStampBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Transaction voided successfully (or replayed idempotent request)',
+      content: {
+        'application/json': {
+          schema: voidResponseSchema,
+        },
+      },
+    },
+    400: {
+      description:
+        'Validation failed, already voided, non-stamp transaction, or inconsistent balance (e.g. earned reward already redeemed)',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    403: {
+      description: 'Forbidden - only manager or owner can void, or branch access denied',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    404: {
+      description: 'Transaction or card not found',
       content: {
         'application/json': {
           schema: errorResponseSchema,

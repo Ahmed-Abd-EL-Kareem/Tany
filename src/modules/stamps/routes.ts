@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, resolveTenantContext, requireRole } from '@/middleware/auth.js';
-import { stampsHandler, redemptionsHandler } from './controller.js';
+import { stampsHandler, redemptionsHandler, voidStampHandler } from './controller.js';
 
 export const stampsRouter = Router();
 
@@ -11,6 +11,15 @@ stampsRouter.post(
   resolveTenantContext(),
   requireRole('owner', 'manager', 'employee'),
   stampsHandler,
+);
+
+// Void a stamp transaction (manager, owner only)
+stampsRouter.post(
+  '/stamps/:txId/void',
+  requireAuth(),
+  resolveTenantContext(),
+  requireRole('owner', 'manager'),
+  voidStampHandler,
 );
 
 // Redeem available reward(s) from a customer card (employee, manager, owner)
