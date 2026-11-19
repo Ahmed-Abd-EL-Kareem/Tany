@@ -94,7 +94,7 @@ export class StampsRepository {
     carryOver?: boolean;
     idempotencyKey: string;
     now: Date;
-  }): Promise<{ transaction: Transaction; card: Card }> {
+  }): Promise<{ transaction: Transaction; card: Card; replayed?: boolean }> {
     return this.db.transaction(async (tx) => {
       // 1. Lock the card row for update (serializes concurrent stamps to the same card)
       const [card] = await tx
@@ -108,6 +108,22 @@ export class StampsRepository {
 
       if (!card) {
         throw new NotFoundError('Card not found');
+      }
+
+      // Check if an identical idempotency key was committed while waiting for lock
+      const [existing] = await tx
+        .select()
+        .from(schema.transactions)
+        .where(
+          and(
+            eq(schema.transactions.businessId, params.businessId),
+            eq(schema.transactions.idempotencyKey, params.idempotencyKey),
+          ),
+        )
+        .limit(1);
+
+      if (existing) {
+        return { transaction: existing, card, replayed: true };
       }
 
       // 2. Calculate new stamps and rewards via threshold logic
@@ -155,7 +171,7 @@ export class StampsRepository {
         .where(eq(schema.cards.id, card.id))
         .returning();
 
-      return { transaction, card: updatedCard };
+      return { transaction, card: updatedCard, replayed: false };
     });
   }
 
@@ -168,7 +184,7 @@ export class StampsRepository {
     qty: number;
     idempotencyKey: string;
     now: Date;
-  }): Promise<{ transaction: Transaction; card: Card }> {
+  }): Promise<{ transaction: Transaction; card: Card; replayed?: boolean }> {
     return this.db.transaction(async (tx) => {
       // 1. Lock the card row for update (prevents concurrent double redemption)
       const [card] = await tx
@@ -182,6 +198,22 @@ export class StampsRepository {
 
       if (!card) {
         throw new NotFoundError('Card not found');
+      }
+
+      // Check if an identical idempotency key was committed while waiting for lock
+      const [existing] = await tx
+        .select()
+        .from(schema.transactions)
+        .where(
+          and(
+            eq(schema.transactions.businessId, params.businessId),
+            eq(schema.transactions.idempotencyKey, params.idempotencyKey),
+          ),
+        )
+        .limit(1);
+
+      if (existing) {
+        return { transaction: existing, card, replayed: true };
       }
 
       // 2. Verify sufficient reward balance
@@ -225,7 +257,7 @@ export class StampsRepository {
         .where(eq(schema.cards.id, card.id))
         .returning();
 
-      return { transaction, card: updatedCard };
+      return { transaction, card: updatedCard, replayed: false };
     });
   }
 

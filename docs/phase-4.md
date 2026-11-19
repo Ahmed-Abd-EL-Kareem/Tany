@@ -1,6 +1,6 @@
 # Phase 4 - Stamps, redemptions, transactions (core engine)
 
-**Status:** [~] in progress | **Depends on:** Phase 3 | **Modules:** stamps, cards (lookup), staff (limits), audit
+**Status:** [x] completed | **Depends on:** Phase 3 | **Modules:** stamps, cards (lookup), staff (limits), audit
 
 **Goal:** secure, auditable, concurrency-safe stamping and rewards.
 
@@ -32,7 +32,7 @@
 - Filterable history (date, branch, staff, type), pagination; audit entries for voids and limit breaches.
 - Unit tests: filter combinations, pagination bounds, role scope (manager sees own branches).
 
-### 4.7 Concurrency tests
+### [x] 4.7 Concurrency tests
 - Parallel stamps and duplicate submits against real Postgres/Redis.
 - Unit/integration: 50 parallel requests never exceed correct totals; no negative counters.
 

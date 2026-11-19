@@ -163,11 +163,39 @@ export class StampsService {
       throw new BadRequestError('Cannot stamp card: loyalty program is not active');
     }
 
-    // 5. Per-Card Redis Cooldown Check
+    // 5. Per-Card Redis Cooldown Check (enforced for non-owner/non-superadmin staff)
     const cooldownKey = `cooldown:card:${card.id}`;
-    if (this.cooldownSeconds > 0) {
+    if (context.role !== 'owner' && context.role !== 'superadmin' && this.cooldownSeconds > 0) {
       const inCooldown = await this.redis.get(cooldownKey);
       if (inCooldown) {
+        // Re-check idempotency key in case a concurrent request with the same key just completed
+        const recheckTx = await this.repository.findByIdempotencyKey(
+          businessId,
+          input.idempotencyKey,
+        );
+        if (recheckTx) {
+          return {
+            transaction: {
+              id: recheckTx.id,
+              businessId: recheckTx.businessId,
+              branchId: recheckTx.branchId,
+              cardId: recheckTx.cardId,
+              staffId: recheckTx.staffId,
+              type: recheckTx.type as 'stamp' | 'redeem' | 'void',
+              qty: recheckTx.qty,
+              idempotencyKey: recheckTx.idempotencyKey,
+              createdAt: recheckTx.createdAt,
+            },
+            card: {
+              id: card.id,
+              stamps: card.stamps,
+              rewardsAvailable: card.rewardsAvailable,
+              lastVisitAt: card.lastVisitAt,
+            },
+            replayed: true,
+          };
+        }
+
         throw new TooManyRequestsError(
           `Please wait ${this.cooldownSeconds} seconds between stamps on this card`,
         );
@@ -178,7 +206,11 @@ export class StampsService {
     const transactionId = this.idGenerator();
     const now = new Date();
 
-    const { transaction, card: updatedCard } = await this.repository.executeStampTransaction({
+    const {
+      transaction,
+      card: updatedCard,
+      replayed,
+    } = await this.repository.executeStampTransaction({
       transactionId,
       businessId,
       branchId: input.branchId,
@@ -190,6 +222,30 @@ export class StampsService {
       idempotencyKey: input.idempotencyKey,
       now,
     });
+
+    const isReplayed = Boolean(replayed);
+    if (isReplayed) {
+      return {
+        transaction: {
+          id: transaction.id,
+          businessId: transaction.businessId,
+          branchId: transaction.branchId,
+          cardId: transaction.cardId,
+          staffId: transaction.staffId,
+          type: transaction.type as 'stamp' | 'redeem' | 'void',
+          qty: transaction.qty,
+          idempotencyKey: transaction.idempotencyKey,
+          createdAt: transaction.createdAt,
+        },
+        card: {
+          id: updatedCard.id,
+          stamps: updatedCard.stamps,
+          rewardsAvailable: updatedCard.rewardsAvailable,
+          lastVisitAt: updatedCard.lastVisitAt,
+        },
+        replayed: true,
+      };
+    }
 
     // 7. Set Redis Cooldown Post-Commit
     if (this.cooldownSeconds > 0) {
@@ -296,7 +352,11 @@ export class StampsService {
     const transactionId = this.idGenerator();
     const now = new Date();
 
-    const { transaction, card: updatedCard } = await this.repository.executeRedeemTransaction({
+    const {
+      transaction,
+      card: updatedCard,
+      replayed,
+    } = await this.repository.executeRedeemTransaction({
       transactionId,
       businessId,
       branchId: input.branchId,
@@ -306,6 +366,30 @@ export class StampsService {
       idempotencyKey: input.idempotencyKey,
       now,
     });
+
+    const isReplayed = Boolean(replayed);
+    if (isReplayed) {
+      return {
+        transaction: {
+          id: transaction.id,
+          businessId: transaction.businessId,
+          branchId: transaction.branchId,
+          cardId: transaction.cardId,
+          staffId: transaction.staffId,
+          type: transaction.type as 'stamp' | 'redeem' | 'void',
+          qty: transaction.qty,
+          idempotencyKey: transaction.idempotencyKey,
+          createdAt: transaction.createdAt,
+        },
+        card: {
+          id: updatedCard.id,
+          stamps: updatedCard.stamps,
+          rewardsAvailable: updatedCard.rewardsAvailable,
+          lastVisitAt: updatedCard.lastVisitAt,
+        },
+        replayed: true,
+      };
+    }
 
     // 5. Emit Post-Commit Domain Event
     await this.eventBus.emit('card.redeemed', {
