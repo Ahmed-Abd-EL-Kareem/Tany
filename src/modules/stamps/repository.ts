@@ -1,0 +1,132 @@
+import { eq, and, sql, gte } from 'drizzle-orm';
+import { db as defaultDb } from '@/db/client.js';
+import * as schema from '@/db/schema/index.js';
+import type { Transaction } from '@/db/schema/transactions.js';
+import type { Card } from '@/db/schema/cards.js';
+import { NotFoundError } from '@/platform/errors.js';
+import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+
+export interface StampsRepositoryDependencies {
+  db?: PostgresJsDatabase<typeof schema>;
+}
+
+export class StampsRepository {
+  private db: PostgresJsDatabase<typeof schema>;
+
+  constructor(deps: StampsRepositoryDependencies = {}) {
+    this.db = deps.db ?? defaultDb;
+  }
+
+  async findByIdempotencyKey(
+    businessId: string,
+    idempotencyKey: string,
+  ): Promise<Transaction | null> {
+    const [transaction] = await this.db
+      .select()
+      .from(schema.transactions)
+      .where(
+        and(
+          eq(schema.transactions.businessId, businessId),
+          eq(schema.transactions.idempotencyKey, idempotencyKey),
+        ),
+      )
+      .limit(1);
+
+    return transaction ?? null;
+  }
+
+  async findById(id: string): Promise<Transaction | null> {
+    const [transaction] = await this.db
+      .select()
+      .from(schema.transactions)
+      .where(eq(schema.transactions.id, id))
+      .limit(1);
+
+    return transaction ?? null;
+  }
+
+  async getStaffDailyStampCount(
+    businessId: string,
+    staffId: string,
+    since: Date,
+  ): Promise<number> {
+    const [result] = await this.db
+      .select({
+        total: sql<number>`coalesce(sum(${schema.transactions.qty}), 0)::int`,
+      })
+      .from(schema.transactions)
+      .where(
+        and(
+          eq(schema.transactions.businessId, businessId),
+          eq(schema.transactions.staffId, staffId),
+          eq(schema.transactions.type, 'stamp'),
+          gte(schema.transactions.createdAt, since),
+        ),
+      );
+
+    return result ? Number(result.total) : 0;
+  }
+
+  async executeStampTransaction(params: {
+    transactionId: string;
+    businessId: string;
+    branchId: string;
+    cardId: string;
+    staffId: string;
+    qty: number;
+    idempotencyKey: string;
+    now: Date;
+  }): Promise<{ transaction: Transaction; card: Card }> {
+    return this.db.transaction(async (tx) => {
+      // 1. Lock the card row for update (serializes concurrent stamps to the same card)
+      const [card] = await tx
+        .select()
+        .from(schema.cards)
+        .where(
+          and(eq(schema.cards.id, params.cardId), eq(schema.cards.businessId, params.businessId)),
+        )
+        .for('update')
+        .limit(1);
+
+      if (!card) {
+        throw new NotFoundError('Card not found');
+      }
+
+      // 2. Insert transaction record
+      const [transaction] = await tx
+        .insert(schema.transactions)
+        .values({
+          id: params.transactionId,
+          businessId: params.businessId,
+          branchId: params.branchId,
+          cardId: params.cardId,
+          staffId: params.staffId,
+          type: 'stamp',
+          qty: params.qty,
+          idempotencyKey: params.idempotencyKey,
+          metadata: {
+            previousStamps: card.stamps,
+            previousRewardsAvailable: card.rewardsAvailable,
+            stampsAdded: params.qty,
+          },
+          createdAt: params.now,
+        })
+        .returning();
+
+      // 3. Atomically update the card record
+      const [updatedCard] = await tx
+        .update(schema.cards)
+        .set({
+          stamps: card.stamps + params.qty,
+          lastVisitAt: params.now,
+          updatedAt: params.now,
+        })
+        .where(eq(schema.cards.id, card.id))
+        .returning();
+
+      return { transaction, card: updatedCard };
+    });
+  }
+}
+
+export const stampsRepository = new StampsRepository();

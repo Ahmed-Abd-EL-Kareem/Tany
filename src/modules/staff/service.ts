@@ -111,6 +111,10 @@ export class StaffService {
     return staff;
   }
 
+  async getStaffByUserId(businessId: string, userId: string): Promise<StaffProfileDto | null> {
+    return this.repository.findByUserId(businessId, userId);
+  }
+
   async createStaff(input: CreateStaffInput): Promise<StaffProfileDto> {
     const context = this.getTenantContext();
 

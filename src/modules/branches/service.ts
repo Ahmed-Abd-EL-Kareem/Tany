@@ -80,6 +80,10 @@ export class BranchesService {
     return branch;
   }
 
+  async findBranchById(businessId: string, branchId: string): Promise<Branch | null> {
+    return this.repository.findById(businessId, branchId);
+  }
+
   async createBranch(input: CreateBranchInput): Promise<Branch> {
     const context = this.getTenantContext();
 

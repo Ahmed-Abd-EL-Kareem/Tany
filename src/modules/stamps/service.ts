@@ -1,0 +1,213 @@
+import { generateUuid } from '@/platform/ids.js';
+import {
+  NotFoundError,
+  ForbiddenError,
+  BadRequestError,
+  TooManyRequestsError,
+} from '@/platform/errors.js';
+import { eventBus as defaultEventBus, type TypedEventBus } from '@/platform/events.js';
+import { getRedisClient } from '@/platform/redis.js';
+import { config } from '@/config/env.js';
+import type { TenantContext } from '@/platform/tenant-context.js';
+import { stampsRepository, type StampsRepository } from './repository.js';
+import { cardsRepository, type CardsRepository } from '@/modules/cards/index.js';
+import { branchesService, type BranchesService } from '@/modules/branches/index.js';
+import { programsService, type ProgramsService } from '@/modules/programs/index.js';
+import { staffService, type StaffService } from '@/modules/staff/index.js';
+import type { Redis } from 'ioredis';
+import type { CreateStampInput, StampResultData } from './schemas.js';
+
+export interface StampsServiceDependencies {
+  repository?: StampsRepository;
+  cardsRepository?: CardsRepository;
+  branchesService?: BranchesService;
+  programsService?: ProgramsService;
+  staffService?: StaffService;
+  redisClient?: Redis;
+  eventBus?: TypedEventBus;
+  idGenerator?: () => string;
+  cooldownSeconds?: number;
+}
+
+export class StampsService {
+  private repository: StampsRepository;
+  private cardsRepository: CardsRepository;
+  private branchesService: BranchesService;
+  private programsService: ProgramsService;
+  private staffService: StaffService;
+  private redis: Redis;
+  private eventBus: TypedEventBus;
+  private idGenerator: () => string;
+  private cooldownSeconds: number;
+
+  constructor(deps: StampsServiceDependencies = {}) {
+    this.repository = deps.repository ?? stampsRepository;
+    this.cardsRepository = deps.cardsRepository ?? cardsRepository;
+    this.branchesService = deps.branchesService ?? branchesService;
+    this.programsService = deps.programsService ?? programsService;
+    this.staffService = deps.staffService ?? staffService;
+    this.redis = deps.redisClient ?? getRedisClient();
+    this.eventBus = deps.eventBus ?? defaultEventBus;
+    this.idGenerator = deps.idGenerator ?? generateUuid;
+    this.cooldownSeconds = deps.cooldownSeconds ?? config.STAMP_COOLDOWN_SECONDS;
+  }
+
+  async issueStamps(
+    context: TenantContext,
+    input: CreateStampInput & { idempotencyKey: string },
+  ): Promise<StampResultData> {
+    const businessId = context.businessId;
+    const qty = input.qty ?? 1;
+
+    // 1. Idempotency Check: if previously processed, safely replay without re-stamping
+    const existingTx = await this.repository.findByIdempotencyKey(
+      businessId,
+      input.idempotencyKey,
+    );
+
+    if (existingTx) {
+      const card = await this.cardsRepository.findById(existingTx.cardId);
+      if (!card || card.businessId !== businessId) {
+        throw new NotFoundError('Card not found');
+      }
+
+      return {
+        transaction: {
+          id: existingTx.id,
+          businessId: existingTx.businessId,
+          branchId: existingTx.branchId,
+          cardId: existingTx.cardId,
+          staffId: existingTx.staffId,
+          type: existingTx.type as 'stamp' | 'redeem' | 'void',
+          qty: existingTx.qty,
+          idempotencyKey: existingTx.idempotencyKey,
+          createdAt: existingTx.createdAt,
+        },
+        card: {
+          id: card.id,
+          stamps: card.stamps,
+          rewardsAvailable: card.rewardsAvailable,
+          lastVisitAt: card.lastVisitAt,
+        },
+        replayed: true,
+      };
+    }
+
+    // 2. Branch Authorization Check
+    const branch = await this.branchesService.findBranchById(businessId, input.branchId);
+    if (!branch || !branch.isActive) {
+      throw new NotFoundError('Branch not found or inactive');
+    }
+
+    if (
+      context.role !== 'owner' &&
+      context.role !== 'superadmin' &&
+      context.branchIds.length > 0 &&
+      !context.branchIds.includes(input.branchId)
+    ) {
+      throw new ForbiddenError('You are not authorized to issue stamps at this branch');
+    }
+
+    // 3. Per-Staff Daily Stamp Limit Check
+    if (context.role !== 'owner' && context.role !== 'superadmin') {
+      const staffProfile = await this.staffService.getStaffByUserId(businessId, context.userId);
+      if (staffProfile) {
+        const startOfDay = new Date();
+        startOfDay.setUTCHours(0, 0, 0, 0);
+
+        const countToday = await this.repository.getStaffDailyStampCount(
+          businessId,
+          context.userId,
+          startOfDay,
+        );
+
+        if (countToday + qty > staffProfile.dailyStampLimit) {
+          throw new ForbiddenError(
+            `Daily stamp limit (${staffProfile.dailyStampLimit}) reached for this staff account`,
+          );
+        }
+      }
+    }
+
+    // 4. Card & Program Status Validation
+    const card = await this.cardsRepository.findById(input.cardId);
+    if (!card || card.businessId !== businessId) {
+      throw new NotFoundError('Card not found');
+    }
+
+    const program = await this.programsService.getProgramById(businessId, card.programId);
+    if (!program) {
+      throw new NotFoundError('Program not found');
+    }
+
+    if (program.status !== 'published') {
+      throw new BadRequestError('Cannot stamp card: loyalty program is not active');
+    }
+
+    // 5. Per-Card Redis Cooldown Check
+    const cooldownKey = `cooldown:card:${card.id}`;
+    if (this.cooldownSeconds > 0) {
+      const inCooldown = await this.redis.get(cooldownKey);
+      if (inCooldown) {
+        throw new TooManyRequestsError(
+          `Please wait ${this.cooldownSeconds} seconds between stamps on this card`,
+        );
+      }
+    }
+
+    // 6. Atomic Database Transaction Execution
+    const transactionId = this.idGenerator();
+    const now = new Date();
+
+    const { transaction, card: updatedCard } = await this.repository.executeStampTransaction({
+      transactionId,
+      businessId,
+      branchId: input.branchId,
+      cardId: card.id,
+      staffId: context.userId,
+      qty,
+      idempotencyKey: input.idempotencyKey,
+      now,
+    });
+
+    // 7. Set Redis Cooldown Post-Commit
+    if (this.cooldownSeconds > 0) {
+      await this.redis.set(cooldownKey, '1', 'EX', this.cooldownSeconds);
+    }
+
+    // 8. Emit Post-Commit Domain Event
+    await this.eventBus.emit('card.stamped', {
+      transactionId: transaction.id,
+      businessId,
+      branchId: input.branchId,
+      cardId: updatedCard.id,
+      staffId: context.userId,
+      stampsAdded: qty,
+      newStampsTotal: updatedCard.stamps,
+      newRewardsAvailable: updatedCard.rewardsAvailable,
+    });
+
+    return {
+      transaction: {
+        id: transaction.id,
+        businessId: transaction.businessId,
+        branchId: transaction.branchId,
+        cardId: transaction.cardId,
+        staffId: transaction.staffId,
+        type: transaction.type as 'stamp' | 'redeem' | 'void',
+        qty: transaction.qty,
+        idempotencyKey: transaction.idempotencyKey,
+        createdAt: transaction.createdAt,
+      },
+      card: {
+        id: updatedCard.id,
+        stamps: updatedCard.stamps,
+        rewardsAvailable: updatedCard.rewardsAvailable,
+        lastVisitAt: updatedCard.lastVisitAt,
+      },
+      replayed: false,
+    };
+  }
+}
+
+export const stampsService = new StampsService();

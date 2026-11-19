@@ -12,7 +12,7 @@
 - Lookup by card token or phone, scoped to the tenant (and branch where relevant). Returns minimal data for the POS screen.
 - Unit tests: token and phone paths, tenant scoping, not-found handling, no cross-business leakage.
 
-### 4.2 Stamp engine
+### [x] 4.2 Stamp engine
 - Atomic DB update + transaction insert in one DB transaction; required idempotency key; per-card cooldown (Redis); per-staff daily limit; branch authorization; emits `card.stamped`.
 - Unit tests: idempotent replay returns the original result; cooldown rejection; daily limit; branch scope; event emitted after commit only.
 
