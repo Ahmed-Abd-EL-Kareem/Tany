@@ -6,10 +6,14 @@ import {
   getBrandHandler,
   updateBrandHandler,
   uploadBrandAssetHandler,
+  getPublicBrandHandler,
   handleSingleUpload,
 } from './controller.js';
 
 export const brandRouter = Router();
+
+// Public brand details for branded join/login pages (no auth required)
+brandRouter.get('/public/brand/:slug', getPublicBrandHandler);
 
 brandRouter.get('/brand', requireAuth(), resolveTenantContext(), getBrandHandler);
 

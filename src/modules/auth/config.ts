@@ -17,10 +17,7 @@ export interface AuthConfigDependencies {
 const accessControl = createAccessControl(defaultStatements);
 
 export function buildBetterAuthConfig(
-  env: Pick<
-    Env,
-    'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL' | 'NODE_ENV' | 'BETTER_AUTH_API_KEY'
-  >,
+  env: Pick<Env, 'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL' | 'NODE_ENV' | 'BETTER_AUTH_API_KEY'>,
   deps: AuthConfigDependencies,
 ): BetterAuthOptions {
   const isProduction = env.NODE_ENV === 'production';

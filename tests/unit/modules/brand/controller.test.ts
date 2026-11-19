@@ -361,7 +361,7 @@ describe('Brand Controller & Routes', () => {
   });
 
   describe('OpenAPI Integration', () => {
-    it('registers GET, PUT /api/v1/brand and POST /api/v1/brand/logo in OpenAPI specification', async () => {
+    it('registers brand routes in OpenAPI specification', async () => {
       await import('@/modules/brand/openapi.js');
       const doc = buildOpenApiDocument();
 
@@ -369,6 +369,9 @@ describe('Brand Controller & Routes', () => {
       expect(doc.paths['/api/v1/brand']?.get?.summary).toBe('Get Brand Settings');
       expect(doc.paths['/api/v1/brand']?.put?.summary).toBe('Update Brand Settings');
       expect(doc.paths['/api/v1/brand/logo']?.post?.summary).toBe('Upload Brand Logo or Favicon');
+      expect(doc.paths['/api/v1/public/brand/{slug}']?.get?.summary).toBe(
+        'Get Public Brand by Shop Slug',
+      );
     });
   });
 });

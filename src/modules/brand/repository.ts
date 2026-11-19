@@ -8,6 +8,16 @@ export interface BrandRepositoryDependencies {
   db?: PostgresJsDatabase<typeof schema>;
 }
 
+export interface PublicBrandQueryResult {
+  business: {
+    id: string;
+    name: string;
+    slug: string;
+    status: string;
+  };
+  brand: BusinessBrand | null;
+}
+
 export class BrandRepository {
   private db: PostgresJsDatabase<typeof schema>;
 
@@ -25,6 +35,34 @@ export class BrandRepository {
     return brand ?? null;
   }
 
+  async findPublicBrandBySlug(slug: string): Promise<PublicBrandQueryResult | null> {
+    const [biz] = await this.db
+      .select({
+        id: schema.businesses.id,
+        name: schema.businesses.name,
+        slug: schema.businesses.slug,
+        status: schema.businesses.status,
+      })
+      .from(schema.businesses)
+      .where(eq(schema.businesses.slug, slug))
+      .limit(1);
+
+    if (!biz) {
+      return null;
+    }
+
+    const [brand] = await this.db
+      .select()
+      .from(schema.businessBrand)
+      .where(eq(schema.businessBrand.businessId, biz.id))
+      .limit(1);
+
+    return {
+      business: biz,
+      brand: brand ?? null,
+    };
+  }
+
   async upsert(data: NewBusinessBrand): Promise<BusinessBrand> {
     const [saved] = await this.db
       .insert(schema.businessBrand)
@@ -39,6 +77,11 @@ export class BrandRepository {
           textColor: data.textColor,
           radius: data.radius,
           fontKey: data.fontKey,
+          logoUrl: data.logoUrl,
+          logoDarkUrl: data.logoDarkUrl,
+          faviconUrl: data.faviconUrl,
+          themeTokens: data.themeTokens,
+          version: data.version,
           updatedAt: new Date(),
         },
       })

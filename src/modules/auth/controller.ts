@@ -5,6 +5,7 @@ import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import { UnauthorizedError } from '@/platform/errors.js';
 import { getTenantContext } from '@/platform/tenant-context.js';
+import { deriveThemeTokens } from '@/modules/brand/tokens.js';
 import type { RegisterBusinessInput } from './schemas.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
@@ -50,6 +51,12 @@ export function createGetMeHandler(deps: GetMeHandlerDependencies = {}) {
         slug: string;
       }[] = [];
 
+      let brandData: {
+        tokens: Record<string, unknown>;
+        logoUrl: string | null;
+        version: number;
+      } | null = null;
+
       if (tenantContext?.businessId && tenantContext.businessId !== 'platform') {
         const [biz] = await db
           .select({
@@ -78,6 +85,59 @@ export function createGetMeHandler(deps: GetMeHandlerDependencies = {}) {
                 eq(schema.branches.isActive, true),
               ),
             );
+
+          // Fetch shop brand or generate default tokens
+          try {
+            const brandQuery = db
+              .select({
+                themeTokens: schema.businessBrand.themeTokens,
+                logoUrl: schema.businessBrand.logoUrl,
+                version: schema.businessBrand.version,
+              })
+              .from(schema.businessBrand)
+              .where(eq(schema.businessBrand.businessId, tenantContext.businessId));
+
+            const [brand] =
+              typeof brandQuery?.limit === 'function' ? await brandQuery.limit(1) : [];
+
+            if (brand) {
+              brandData = {
+                tokens: brand.themeTokens,
+                logoUrl: brand.logoUrl,
+                version: brand.version,
+              };
+            } else {
+              const defaultTokens = deriveThemeTokens({
+                primaryColor: '#18181B',
+                secondaryColor: '#71717A',
+                accentColor: '#0284C7',
+                backgroundColor: '#FFFFFF',
+                textColor: '#09090B',
+                radius: 'md',
+                fontKey: 'cairo',
+              });
+              brandData = {
+                tokens: defaultTokens,
+                logoUrl: null,
+                version: 1,
+              };
+            }
+          } catch {
+            const defaultTokens = deriveThemeTokens({
+              primaryColor: '#18181B',
+              secondaryColor: '#71717A',
+              accentColor: '#0284C7',
+              backgroundColor: '#FFFFFF',
+              textColor: '#09090B',
+              radius: 'md',
+              fontKey: 'cairo',
+            });
+            brandData = {
+              tokens: defaultTokens,
+              logoUrl: null,
+              version: 1,
+            };
+          }
         }
       }
 
@@ -94,6 +154,7 @@ export function createGetMeHandler(deps: GetMeHandlerDependencies = {}) {
           role: tenantContext?.role ?? user.role,
           business: businessData,
           branches: branchList,
+          brand: brandData,
         },
       });
     } catch (error) {
@@ -103,4 +164,3 @@ export function createGetMeHandler(deps: GetMeHandlerDependencies = {}) {
 }
 
 export const getMeHandler = createGetMeHandler();
-

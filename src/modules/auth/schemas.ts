@@ -29,7 +29,6 @@ export const registerBusinessSchema = z
   })
   .strict();
 
-
 export type RegisterBusinessInput = z.infer<typeof registerBusinessSchema>;
 
 export const registerBusinessResponseSchema = z.object({
@@ -135,6 +134,17 @@ export const getMeResponseSchema = z.object({
         slug: z.string().openapi({ example: 'main' }),
       }),
     ),
+    brand: z
+      .object({
+        tokens: z.record(z.string(), z.unknown()).openapi({ example: {} }),
+        logoUrl: z
+          .string()
+          .nullable()
+          .openapi({ example: 'https://res.cloudinary.com/tany/logo.png' }),
+        version: z.number().int().openapi({ example: 1 }),
+      })
+      .nullable()
+      .openapi({ description: 'Brand theme tokens and logo for active business, or null' }),
   }),
 });
 
@@ -174,4 +184,3 @@ registerRoute({
     },
   },
 });
-

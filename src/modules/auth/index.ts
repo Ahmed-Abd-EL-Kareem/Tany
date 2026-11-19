@@ -1,8 +1,5 @@
 export { auth, type Auth } from './auth.js';
-export {
-  buildBetterAuthConfig,
-  type AuthConfigDependencies,
-} from './config.js';
+export { buildBetterAuthConfig, type AuthConfigDependencies } from './config.js';
 export {
   SHOP_ROLES,
   type ShopRole,
@@ -21,15 +18,8 @@ export {
   type SeedSuperadminOptions,
   type SeedSuperadminResult,
 } from './superadmin.js';
-export {
-  registerBusiness,
-  type RegisterBusinessDependencies,
-} from './register-business.js';
-export {
-  generateSlug,
-  normalizeSlug,
-  type SlugExistsCheck,
-} from './slug.js';
+export { registerBusiness, type RegisterBusinessDependencies } from './register-business.js';
+export { generateSlug, normalizeSlug, type SlugExistsCheck } from './slug.js';
 export {
   registerBusinessSchema,
   registerBusinessResponseSchema,
@@ -46,5 +36,3 @@ export {
 } from './controller.js';
 export { authRouter } from './routes.js';
 import './openapi.js';
-
-

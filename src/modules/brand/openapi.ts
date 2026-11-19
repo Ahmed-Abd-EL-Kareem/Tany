@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { registerRoute } from '@/platform/openapi.js';
-import { brandResponseSchema, updateBrandSchema } from './schemas.js';
+import { brandResponseSchema, updateBrandSchema, publicBrandResponseSchema } from './schemas.js';
 
 const errorResponseSchema = z.object({
   error: z.object({
@@ -8,6 +8,30 @@ const errorResponseSchema = z.object({
     message: z.string().openapi({ example: 'WCAG contrast requirement failed' }),
     details: z.unknown().optional(),
   }),
+});
+
+registerRoute({
+  method: 'get',
+  path: '/api/v1/public/brand/{slug}',
+  summary: 'Get Public Brand by Shop Slug',
+  description:
+    'Retrieves public-safe brand configuration and design tokens for a shop by its unique URL slug. Used for branded customer join pages and public QR landing pages. No authentication required.',
+  tags: ['Brand'],
+  request: {
+    params: z.object({
+      slug: z.string().openapi({ example: 'al-aseel-cafe', description: 'Business unique slug' }),
+    }),
+  },
+  responses: {
+    200: {
+      description: 'Public-safe brand styling and theme tokens',
+      content: { 'application/json': { schema: publicBrandResponseSchema } },
+    },
+    404: {
+      description: 'Business not found or not active',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
 });
 
 registerRoute({

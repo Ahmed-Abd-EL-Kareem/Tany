@@ -24,7 +24,7 @@ Rules about skills:
 
 For every **step** in a phase file:
 
-1. **PLAN** with `elephant-goldfish` (fallback template in section 2.2 only if the owner confirms the skill is unavailable). The plan must name files, DB changes, routes, validations, security considerations, unit tests, and risks.
+1. **PLAN & ENV CHECK** with `elephant-goldfish` (fallback template in section 2.2 only if the owner confirms the skill is unavailable). The plan must name files, DB changes, routes, validations, security considerations, unit tests, risks, and **verify environment variables (`.env`)**. If any environment variable required for the step or its complete tests has an empty or missing value in `.env`, **STOP and alert the owner to enter the value before starting implementation** to ensure complete, realistic testing.
 2. **WAIT for approval.** No code is written, no files changed, no packages installed before the owner explicitly approves the plan.
 3. **IMPLEMENT** only what the approved plan says. Use `typescript-lsp` throughout (fix every diagnostic) and apply `code-simplifier` to the new code. If scope must change, stop and re-plan.
 4. **UNIT TESTS** for the step (Vitest). Happy path, validation errors, permission errors, edge cases.
@@ -49,6 +49,7 @@ Step: <phase.step - title>
 Goal:
 Files to create/change:
 Dependencies to add (why, and confirm free):
+Environment variables (.env check): required vars listed, verify populated; if empty, prompt owner to add before starting
 DB changes (migration):
 Routes added/changed:
 Validation + error cases:
@@ -84,6 +85,7 @@ Ready for approval to start Phase N+1?
 ### 2.5 One step at a time, ask don't guess
 - Never start the next step before the current one is closed. Never batch steps into one plan unless the owner asks.
 - If requirements are ambiguous, or a decision is expensive to undo (schema design, auth model, deleting data), ask the owner.
+- **Empty `.env` variables check:** If the next step or its tests need any environment variable (e.g. third-party API keys, secrets, webhooks, provider credentials) that has an empty value in `.env`, STOP and explicitly ask the owner to enter the value in `.env` before starting the step. Never mock or skip required tests when real configuration should be supplied to ensure complete test coverage.
 
 ## 3. Rules for working with Gemini 3.8 Flash in Antigravity
 - Keep tasks small. One step per conversation/run where possible; start each run by reading the files listed at the top of this document.
@@ -144,7 +146,7 @@ Full detail in `ARCHITECTURE.md`. Summary:
 
 ## 10. Code quality rules
 - ESLint + Prettier clean. No `any` without a comment explaining why.
-- Env vars validated at startup with Zod; the app refuses to start on bad config.
+- Env vars validated at startup with Zod; the app refuses to start on bad config. If `.env` contains empty values required by the next step or its tests, stop and ask the owner to populate them before starting.
 - Structured logging (pino) with a request id; no personal data in logs.
 - Small functions, clear names, comments explain why not what.
 - Conventional commits, one logical change per commit, CI must pass.
@@ -155,5 +157,5 @@ Full detail in `ARCHITECTURE.md`. Summary:
 - Keep `PROJECT_IDEA.md`, `PROJECT_PLAN.md`, `ARCHITECTURE.md`, and phase files in sync with decisions. Record major decision changes as short notes in `docs/decisions/`.
 
 ## 12. Definition of Done
-**Step done:** approved plan followed, `typescript-lsp` clean, `code-simplifier` applied, unit tests pass, lint/typecheck pass, `code-review` findings handled, OpenAPI updated, step report delivered.
+**Step done:** approved plan followed, required `.env` values verified, `typescript-lsp` clean, `code-simplifier` applied, unit tests pass, lint/typecheck pass, `code-review` findings handled, OpenAPI updated, step report delivered.
 **Phase done:** all steps done, integration suite passes, earlier tests still pass, phase report with routes delivered, owner approves.

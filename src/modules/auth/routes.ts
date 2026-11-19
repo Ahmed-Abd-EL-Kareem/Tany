@@ -12,10 +12,4 @@ authRouter.post(
   registerBusinessHandler,
 );
 
-authRouter.get(
-  '/me',
-  requireAuth(),
-  resolveTenantContext(),
-  getMeHandler,
-);
-
+authRouter.get('/me', requireAuth(), resolveTenantContext(), getMeHandler);

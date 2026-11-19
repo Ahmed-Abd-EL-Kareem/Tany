@@ -31,13 +31,15 @@ Before doing any work, read: PROJECT_RULES.md, ARCHITECTURE.md, PROJECT_PLAN.md,
 
 Non-negotiable:
 1. For every step, FIRST plan with the `elephant-goldfish` skill. Do not write code, change files, or install packages until the owner approves the plan.
-2. While implementing, use the `typescript-lsp` and `code-simplifier` skills.
-3. After implementing, write unit tests, run `npm run lint`, `npm run typecheck`, `npm test`, then use the `code-review` skill on the full diff and fix blocking findings.
-4. Update OpenAPI for every route added or changed.
-5. Respect module boundaries in ARCHITECTURE.md (no cross-module repository/schema imports).
-6. If a required skill is missing, STOP and tell the owner. Never skip or imitate it.
-7. After the last step of a phase: full integration tests, regression, Swagger update, then a phase report with the routes added, then WAIT for approval.
-8. Everything used must be free. Ask before adding anything paid.
+2. When querying library/framework docs, APIs, or official examples, use the `context7-mcp` skill to retrieve up-to-date documentation.
+3. While implementing, use the `typescript-lsp` and `code-simplifier` skills.
+4. After implementing, write unit tests, run `npm run lint`, `npm run typecheck`, `npm test`, then use the `code-review` skill on the full diff and fix blocking findings.
+5. Update OpenAPI for every route added or changed.
+6. Respect module boundaries in ARCHITECTURE.md (no cross-module repository/schema imports).
+7. If a required skill is missing, STOP and tell the owner. Never skip or imitate it.
+8. After the last step of a phase: full integration tests, regression, Swagger update, then a phase report with the routes added, then WAIT for approval.
+9. Everything used must be free. Ask before adding anything paid.
+10. Check `.env` for required values before each step: If the next step or its tests require environment variables (e.g. API keys, provider credentials, secrets) that are currently empty or missing in `.env`, STOP and alert the owner to enter them before starting the step to ensure complete and realistic testing.
 ```
 
 ## 4. Getting the skills into Antigravity
@@ -64,12 +66,13 @@ Note: I could not retrieve the original Claude skill files for `typescript-lsp`,
 # /step - run one project step
 
 1. Ask which step (for example 1.4). Read phases/phase-N.md for it.
-2. Use the elephant-goldfish skill to write the plan. Output the plan only.
-3. STOP and wait for the owner to approve.
-4. After approval implement, using typescript-lsp and code-simplifier.
-5. Write unit tests, run lint, typecheck, tests.
-6. Use code-review on the diff; fix blocking issues; re-run checks.
-7. Update OpenAPI, commit, and send the step report.
+2. Check `.env`: if any required environment variable for this step or its tests is empty or missing, STOP and tell the owner to add the value in `.env` before proceeding.
+3. Use the elephant-goldfish skill to write the plan (including the `.env` verification). Output the plan only.
+4. STOP and wait for the owner to approve.
+5. After approval implement, using typescript-lsp and code-simplifier.
+6. Write unit tests, run lint, typecheck, tests.
+7. Use code-review on the diff; fix blocking issues; re-run checks.
+8. Update OpenAPI, commit, and send the step report.
 ```
 
 ## 6. Daily operating routine

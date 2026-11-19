@@ -159,6 +159,11 @@ describe('Auth Module / GET /api/v1/me', () => {
     // Verify branches list
     expect(res.body.data.branches).toEqual(mockBranches);
 
+    // Verify brand tokens populated
+    expect(res.body.data.brand).toBeDefined();
+    expect(res.body.data.brand.tokens.primary).toBe('#18181B');
+    expect(res.body.data.brand.version).toBe(1);
+
     // Verify ZERO sensitive fields leaked in response
     const rawString = JSON.stringify(res.body);
     expect(rawString).not.toContain('password');
@@ -231,6 +236,7 @@ describe('Auth Module / GET /api/v1/me', () => {
     expect(res.body.data.role).toBe('superadmin');
     expect(res.body.data.business).toBeNull();
     expect(res.body.data.branches).toEqual([]);
+    expect(res.body.data.brand).toBeNull();
   });
 
   it('registers GET /api/v1/me route in OpenAPI specification', async () => {

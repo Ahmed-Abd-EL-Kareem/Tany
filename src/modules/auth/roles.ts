@@ -19,10 +19,7 @@ export type ShopPermission = (typeof SHOP_PERMISSIONS)[number];
 
 export const shopPermissionSchema = z.enum(SHOP_PERMISSIONS);
 
-export const ROLE_PERMISSION_MATRIX: Record<
-  ShopRole,
-  Record<ShopPermission, boolean>
-> = {
+export const ROLE_PERMISSION_MATRIX: Record<ShopRole, Record<ShopPermission, boolean>> = {
   owner: {
     manageShop: true,
     manageBilling: true,

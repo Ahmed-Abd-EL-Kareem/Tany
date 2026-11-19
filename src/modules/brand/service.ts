@@ -11,8 +11,14 @@ import {
   type BrandAssetType,
   type FileToValidate,
 } from './upload.js';
+import { NotFoundError } from '@/platform/errors.js';
 import type { BusinessBrand } from '@/db/schema/brand.js';
-import type { UpdateBrandInput } from './schemas.js';
+import type {
+  UpdateBrandInput,
+  PublicBrandDto,
+  BrandRadius,
+  BrandFontKey,
+} from './schemas.js';
 
 export interface BrandServiceDependencies {
   repository?: BrandRepository;
@@ -209,6 +215,63 @@ export class BrandService {
     });
 
     return saved;
+  }
+
+  async getPublicBrandBySlug(slug: string): Promise<PublicBrandDto> {
+    const result = await this.repository.findPublicBrandBySlug(slug);
+
+    if (!result || result.business.status !== 'active') {
+      throw new NotFoundError('Business not found');
+    }
+
+    const { business, brand } = result;
+
+    if (brand) {
+      return {
+        name: business.name,
+        slug: business.slug,
+        primaryColor: brand.primaryColor,
+        secondaryColor: brand.secondaryColor,
+        accentColor: brand.accentColor,
+        backgroundColor: brand.backgroundColor,
+        textColor: brand.textColor,
+        radius: brand.radius as BrandRadius,
+        fontKey: brand.fontKey as BrandFontKey,
+        logoUrl: brand.logoUrl,
+        logoDarkUrl: brand.logoDarkUrl,
+        faviconUrl: brand.faviconUrl,
+        themeTokens: brand.themeTokens,
+        version: brand.version,
+      };
+    }
+
+    // Default brand template for active shop that has not configured custom branding yet
+    const defaultTokens = deriveThemeTokens({
+      primaryColor: '#18181B',
+      secondaryColor: '#71717A',
+      accentColor: '#0284C7',
+      backgroundColor: '#FFFFFF',
+      textColor: '#09090B',
+      radius: 'md',
+      fontKey: 'cairo',
+    });
+
+    return {
+      name: business.name,
+      slug: business.slug,
+      primaryColor: '#18181B',
+      secondaryColor: '#71717A',
+      accentColor: '#0284C7',
+      backgroundColor: '#FFFFFF',
+      textColor: '#09090B',
+      radius: 'md',
+      fontKey: 'cairo',
+      logoUrl: null,
+      logoDarkUrl: null,
+      faviconUrl: null,
+      themeTokens: defaultTokens,
+      version: 1,
+    };
   }
 }
 

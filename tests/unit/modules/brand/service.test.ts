@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { BrandService } from '@/modules/brand/service.js';
-import { BadRequestError } from '@/platform/errors.js';
+import { BadRequestError, NotFoundError } from '@/platform/errors.js';
 import type { BrandRepository } from '@/modules/brand/repository.js';
 import type { BusinessBrand } from '@/db/schema/brand.js';
 import type { TenantContext } from '@/platform/tenant-context.js';
@@ -341,6 +341,81 @@ describe('BrandService', () => {
 
       expect(result.logoUrl).toBe('https://res.cloudinary.com/tany/new_logo.png');
       expect(result.version).toBe(1);
+    });
+  });
+
+  describe('getPublicBrandBySlug', () => {
+    it('returns public brand when business and brand exist', async () => {
+      const mockRepo = {
+        findPublicBrandBySlug: vi.fn().mockResolvedValue({
+          business: {
+            id: 'biz_cafe_1',
+            name: 'Al-Aseel Cafe',
+            slug: 'al-aseel-cafe',
+            status: 'active',
+          },
+          brand: mockBrand,
+        }),
+      } as unknown as BrandRepository;
+
+      const service = new BrandService({ repository: mockRepo });
+      const result = await service.getPublicBrandBySlug('al-aseel-cafe');
+
+      expect(result.name).toBe('Al-Aseel Cafe');
+      expect(result.slug).toBe('al-aseel-cafe');
+      expect(result.primaryColor).toBe('#18181B');
+      expect(result.version).toBe(1);
+      expect('id' in result).toBe(false);
+      expect('businessId' in result).toBe(false);
+    });
+
+    it('returns default brand for active business without custom branding', async () => {
+      const mockRepo = {
+        findPublicBrandBySlug: vi.fn().mockResolvedValue({
+          business: {
+            id: 'biz_cafe_2',
+            name: 'New Coffee Shop',
+            slug: 'new-coffee',
+            status: 'active',
+          },
+          brand: null,
+        }),
+      } as unknown as BrandRepository;
+
+      const service = new BrandService({ repository: mockRepo });
+      const result = await service.getPublicBrandBySlug('new-coffee');
+
+      expect(result.name).toBe('New Coffee Shop');
+      expect(result.slug).toBe('new-coffee');
+      expect(result.primaryColor).toBe('#18181B');
+      expect(result.themeTokens.primary).toBe('#18181B');
+      expect(result.version).toBe(1);
+    });
+
+    it('throws NotFoundError when business does not exist', async () => {
+      const mockRepo = {
+        findPublicBrandBySlug: vi.fn().mockResolvedValue(null),
+      } as unknown as BrandRepository;
+
+      const service = new BrandService({ repository: mockRepo });
+      await expect(service.getPublicBrandBySlug('missing-shop')).rejects.toThrow(NotFoundError);
+    });
+
+    it('throws NotFoundError when business is suspended or inactive', async () => {
+      const mockRepo = {
+        findPublicBrandBySlug: vi.fn().mockResolvedValue({
+          business: {
+            id: 'biz_cafe_3',
+            name: 'Suspended Cafe',
+            slug: 'suspended-cafe',
+            status: 'suspended',
+          },
+          brand: mockBrand,
+        }),
+      } as unknown as BrandRepository;
+
+      const service = new BrandService({ repository: mockRepo });
+      await expect(service.getPublicBrandBySlug('suspended-cafe')).rejects.toThrow(NotFoundError);
     });
   });
 });

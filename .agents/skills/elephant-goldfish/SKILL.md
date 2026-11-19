@@ -23,6 +23,7 @@ When invoked for a step (e.g. `Step 0.1`):
    - Are all third-party dependencies completely free?
    - Are validation rules and error scenarios exhaustive?
    - What edge cases could break concurrency or idempotency?
+   - Are any environment variables in `.env` required for this step or its tests empty or missing? (If so, flag them immediately to alert the owner to enter them before starting implementation to ensure complete and realistic testing).
 3. **Produce the Standard Implementation Plan**:
    Follow this exact structure:
    ```markdown
@@ -37,25 +38,28 @@ When invoked for a step (e.g. `Step 0.1`):
    **3. Dependencies to add (why, and confirm free):**
    [List packages with verification that they are open-source / free tier]
 
-   **4. DB changes (migration):**
+   **4. Environment variables (.env check):**
+   [List required env vars for this step and its tests; verify if populated in .env. If any are empty or missing, explicitly alert the owner to enter them before starting implementation to ensure complete and realistic testing.]
+
+   **5. DB changes (migration):**
    [Tables, indexes, constraints, or 'None']
 
-   **5. Routes added/changed:**
+   **6. Routes added/changed:**
    [Method, path, auth level, purpose]
 
-   **6. Validation + error cases:**
+   **7. Validation + error cases:**
    [Zod schemas, input boundary checks, HTTP status codes, error details]
 
-   **7. Security / tenant-isolation considerations:**
+   **8. Security / tenant-isolation considerations:**
    [Tenant scoping via AsyncLocalStorage, role guards, branch scope, secrets handling]
 
-   **8. Unit tests to write:**
+   **9. Unit tests to write:**
    [List test cases: happy path, validation errors, permission errors, edge cases]
 
-   **9. Risks / open questions:**
+   **10. Risks / open questions:**
    [Potential pitfalls, concurrency risks, external limits]
 
-   **10. Out of scope:**
+   **11. Out of scope:**
    [What is intentionally deferred to later steps or phases]
    ```
 4. **STOP AND WAIT FOR APPROVAL (NON-NEGOTIABLE)**:

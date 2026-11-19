@@ -36,9 +36,11 @@ export {
   createGetBrandHandler,
   createUpdateBrandHandler,
   createUploadBrandAssetHandler,
+  createGetPublicBrandHandler,
   getBrandHandler,
   updateBrandHandler,
   uploadBrandAssetHandler,
+  getPublicBrandHandler,
   handleSingleUpload,
 } from './controller.js';
 export {
@@ -50,9 +52,12 @@ export {
   brandProfileSchema,
   updateBrandSchema,
   brandResponseSchema,
+  publicBrandSchema,
+  publicBrandResponseSchema,
   type BrandFontKey,
   type BrandRadius,
   type BrandProfileDto,
+  type PublicBrandDto,
   type UpdateBrandInput,
   type ThemeTokensDto,
 } from './schemas.js';

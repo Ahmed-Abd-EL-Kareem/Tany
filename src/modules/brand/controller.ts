@@ -84,6 +84,19 @@ export function createUploadBrandAssetHandler(service: BrandService = defaultBra
   };
 }
 
+export function createGetPublicBrandHandler(service: BrandService = defaultBrandService) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const slug = req.params.slug as string;
+      const brand = await service.getPublicBrandBySlug(slug);
+      res.status(200).json({ data: brand });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
 export const getBrandHandler = createGetBrandHandler();
 export const updateBrandHandler = createUpdateBrandHandler();
 export const uploadBrandAssetHandler = createUploadBrandAssetHandler();
+export const getPublicBrandHandler = createGetPublicBrandHandler();

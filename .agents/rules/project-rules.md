@@ -12,3 +12,4 @@ Non-negotiable:
 7. If a required skill is missing, STOP and tell the owner. Never skip or imitate it.
 8. After the last step of a phase: full integration tests, regression, Swagger update, then a phase report with the routes added, then WAIT for approval.
 9. Everything used must be free. Ask before adding anything paid.
+10. Check `.env` for required values before each step: If the next step or its tests require environment variables (e.g. API keys, provider credentials, secrets) that are currently empty or missing in `.env`, STOP and alert the owner to enter them before starting the step to ensure complete and realistic testing.
