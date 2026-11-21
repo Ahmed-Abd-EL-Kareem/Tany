@@ -1,7 +1,7 @@
 import { eq, and } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
-import type { WalletClass, NewWalletClass } from '@/db/schema/wallet.js';
+import type { WalletClass, NewWalletClass, WalletObject, NewWalletObject } from '@/db/schema/wallet.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
 export interface WalletRepositoryDependencies {
@@ -14,6 +14,8 @@ export class WalletRepository {
   constructor(deps: WalletRepositoryDependencies = {}) {
     this.db = deps.db ?? defaultDb;
   }
+
+  // --- Classes ---
 
   async findByProgramId(businessId: string, programId: string): Promise<WalletClass | null> {
     const [record] = await this.db
@@ -91,6 +93,68 @@ export class WalletRepository {
     }
 
     return this.create(data);
+  }
+
+  // --- Objects ---
+
+  async findObjectByCardId(businessId: string, cardId: string): Promise<WalletObject | null> {
+    const [record] = await this.db
+      .select()
+      .from(schema.walletObjects)
+      .where(
+        and(
+          eq(schema.walletObjects.cardId, cardId),
+          eq(schema.walletObjects.businessId, businessId)
+        )
+      )
+      .limit(1);
+
+    return record ?? null;
+  }
+
+  async findObjectByObjectId(objectId: string): Promise<WalletObject | null> {
+    const [record] = await this.db
+      .select()
+      .from(schema.walletObjects)
+      .where(eq(schema.walletObjects.objectId, objectId))
+      .limit(1);
+
+    return record ?? null;
+  }
+
+  async createObject(data: NewWalletObject): Promise<WalletObject> {
+    const [created] = await this.db
+      .insert(schema.walletObjects)
+      .values(data)
+      .returning();
+
+    return created;
+  }
+
+  async upsertObject(data: NewWalletObject): Promise<WalletObject> {
+    const existing = await this.findObjectByCardId(data.businessId, data.cardId);
+    if (existing) {
+      const [updated] = await this.db
+        .update(schema.walletObjects)
+        .set({
+          classId: data.classId,
+          objectId: data.objectId,
+          googleSaveUrl: data.googleSaveUrl ?? existing.googleSaveUrl,
+          state: data.state ?? existing.state,
+          lastSyncedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(schema.walletObjects.cardId, data.cardId),
+            eq(schema.walletObjects.businessId, data.businessId)
+          )
+        )
+        .returning();
+      return updated;
+    }
+
+    return this.createObject(data);
   }
 }
 

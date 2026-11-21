@@ -1,6 +1,7 @@
 import type { Program } from '@/db/schema/programs.js';
 import type { BusinessBrand } from '@/db/schema/brand.js';
-import type { WalletClassPayload } from './types.js';
+import type { Card } from '@/db/schema/cards.js';
+import type { WalletClassPayload, WalletObjectPayload } from './types.js';
 
 export function sanitizeIdentifier(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_.-]/g, '_');
@@ -10,6 +11,12 @@ export function formatGoogleClassId(issuerId: string, classPrefix: string, progr
   const sanitizedPrefix = sanitizeIdentifier(classPrefix);
   const sanitizedProgId = sanitizeIdentifier(programId.replace(/-/g, '_'));
   return `${issuerId}.${sanitizedPrefix}_${sanitizedProgId}`;
+}
+
+export function formatGoogleObjectId(issuerId: string, classPrefix: string, cardId: string): string {
+  const sanitizedPrefix = sanitizeIdentifier(classPrefix);
+  const sanitizedCardId = sanitizeIdentifier(cardId.replace(/-/g, '_'));
+  return `${issuerId}.${sanitizedPrefix}_${sanitizedCardId}`;
 }
 
 export interface MapClassParams {
@@ -47,5 +54,35 @@ export function mapProgramAndBrandToWalletClass(params: MapClassParams): WalletC
     hexBackgroundColor,
     logoUrl: brand?.logoUrl || undefined,
     reviewStatus: 'UNDER_REVIEW',
+  };
+}
+
+export interface MapObjectParams {
+  card: Card;
+  customer?: { name?: string | null } | null;
+  classId: string;
+  issuerId: string;
+  classPrefix: string;
+}
+
+export function mapCardToWalletObject(params: MapObjectParams): WalletObjectPayload {
+  const { card, customer, classId, issuerId, classPrefix } = params;
+  const objectId = formatGoogleObjectId(issuerId, classPrefix, card.id);
+
+  return {
+    id: objectId,
+    classId,
+    state: 'ACTIVE',
+    barcodeValue: card.publicId,
+    barcodeAltText: card.publicId,
+    customerName: customer?.name || undefined,
+    loyaltyPoints: {
+      balance: card.stamps,
+      label: 'Stamps',
+    },
+    secondaryLoyaltyPoints: {
+      balance: card.rewardsAvailable,
+      label: 'Rewards',
+    },
   };
 }

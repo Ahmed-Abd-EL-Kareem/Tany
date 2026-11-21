@@ -10,6 +10,7 @@ import { publicRouter } from '@/modules/public/index.js';
 import { customersRouter } from '@/modules/customers/index.js';
 import { cardsRouter } from '@/modules/cards/index.js';
 import { stampsRouter } from '@/modules/stamps/index.js';
+import { walletRouter } from '@/modules/wallet/index.js';
 
 export const apiRouter = Router();
 
@@ -24,3 +25,4 @@ apiRouter.use(publicRouter);
 apiRouter.use(customersRouter);
 apiRouter.use(cardsRouter);
 apiRouter.use(stampsRouter);
+apiRouter.use(walletRouter);

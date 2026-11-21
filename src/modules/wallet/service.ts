@@ -2,14 +2,18 @@ import { NotFoundError } from '@/platform/errors.js';
 import { generateUuid } from '@/platform/ids.js';
 import { programsService as defaultProgramsService } from '@/modules/programs/index.js';
 import { brandService as defaultBrandService } from '@/modules/brand/index.js';
+import { cardsService as defaultCardsService } from '@/modules/cards/index.js';
+import { customersService as defaultCustomersService } from '@/modules/customers/index.js';
 import { config as globalConfig } from '@/config/env.js';
 import type { Program } from '@/db/schema/programs.js';
 import type { BusinessBrand } from '@/db/schema/brand.js';
-import type { WalletClass } from '@/db/schema/wallet.js';
+import type { Card } from '@/db/schema/cards.js';
+import type { Customer } from '@/db/schema/customers.js';
+import type { WalletClass, WalletObject } from '@/db/schema/wallet.js';
 import { WalletRepository, walletRepository as defaultRepository } from './repository.js';
 import { getWalletClient } from './index.js';
 import { isWalletConfigured, parseWalletConfig } from './config.js';
-import { mapProgramAndBrandToWalletClass } from './mapper.js';
+import { mapProgramAndBrandToWalletClass, mapCardToWalletObject } from './mapper.js';
 import type { WalletClient } from './types.js';
 
 export interface WalletServiceDependencies {
@@ -20,6 +24,12 @@ export interface WalletServiceDependencies {
   };
   brandService?: {
     getBrand(explicitBusinessId?: string): Promise<BusinessBrand>;
+  };
+  cardsService?: {
+    getCardByPublicId(publicId: string): Promise<Card | null>;
+  };
+  customersService?: {
+    getCustomerById(businessId: string, id: string): Promise<Customer | null>;
   };
   idGenerator?: () => string;
   issuerId?: string;
@@ -35,6 +45,12 @@ export class WalletService {
   private brandService: {
     getBrand(explicitBusinessId?: string): Promise<BusinessBrand>;
   };
+  private cardsService: {
+    getCardByPublicId(publicId: string): Promise<Card | null>;
+  };
+  private customersService: {
+    getCustomerById(businessId: string, id: string): Promise<Customer | null>;
+  };
   private idGenerator: () => string;
   private explicitIssuerId?: string;
   private explicitClassPrefix?: string;
@@ -44,6 +60,8 @@ export class WalletService {
     this.client = deps.client ?? null;
     this.programsService = deps.programsService ?? defaultProgramsService;
     this.brandService = deps.brandService ?? defaultBrandService;
+    this.cardsService = deps.cardsService ?? defaultCardsService;
+    this.customersService = deps.customersService ?? defaultCustomersService;
     this.idGenerator = deps.idGenerator ?? generateUuid;
     this.explicitIssuerId = deps.issuerId;
     this.explicitClassPrefix = deps.classPrefix;
@@ -114,6 +132,73 @@ export class WalletService {
 
   async getClassByProgram(businessId: string, programId: string): Promise<WalletClass | null> {
     return this.repository.findByProgramId(businessId, programId);
+  }
+
+  async getOrCreateCardSaveLink(publicId: string): Promise<{ saveUrl: string }> {
+    const card = await this.cardsService.getCardByPublicId(publicId);
+    if (!card) {
+      throw new NotFoundError(`Card with public ID '${publicId}' not found`);
+    }
+
+    let walletClass = await this.repository.findByProgramId(card.businessId, card.programId);
+    if (!walletClass) {
+      walletClass = await this.syncProgramClass(card.businessId, card.programId);
+    }
+
+    let customer: Customer | null = null;
+    try {
+      customer = await this.customersService.getCustomerById(card.businessId, card.customerId);
+    } catch {
+      customer = null;
+    }
+
+    const { issuerId, classPrefix } = this.getIssuerAndPrefix();
+    const objectPayload = mapCardToWalletObject({
+      card,
+      customer,
+      classId: walletClass.classId,
+      issuerId,
+      classPrefix,
+    });
+
+    const program = await this.programsService.getProgramById(card.businessId, card.programId);
+    let brand: BusinessBrand | null = null;
+    try {
+      brand = await this.brandService.getBrand(card.businessId);
+    } catch {
+      brand = null;
+    }
+
+    const classPayload = program
+      ? mapProgramAndBrandToWalletClass({
+          program,
+          brand,
+          issuerId,
+          classPrefix,
+        })
+      : undefined;
+
+    const client = this.getClient();
+    const saveUrl = await client.generateSaveLink({
+      loyaltyClasses: classPayload ? [classPayload] : undefined,
+      loyaltyObjects: [objectPayload],
+    });
+
+    await this.repository.upsertObject({
+      id: this.idGenerator(),
+      businessId: card.businessId,
+      cardId: card.id,
+      classId: walletClass.classId,
+      objectId: objectPayload.id,
+      googleSaveUrl: saveUrl,
+      state: 'ACTIVE',
+    });
+
+    return { saveUrl };
+  }
+
+  async getObjectByCardId(businessId: string, cardId: string): Promise<WalletObject | null> {
+    return this.repository.findObjectByCardId(businessId, cardId);
   }
 }
 
