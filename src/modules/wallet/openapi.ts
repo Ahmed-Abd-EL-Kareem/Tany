@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { registerRoute } from '@/platform/openapi.js';
 import { publicCardParamsSchema, walletSaveResponseSchema } from './schemas.js';
+import { googleCallbackBodySchema, googleCallbackResponseSchema } from './callback.js';
 
 const errorResponseSchema = z.object({
   error: z.object({
@@ -39,3 +40,40 @@ registerRoute({
     },
   },
 });
+
+registerRoute({
+  method: 'post',
+  path: '/api/v1/google/callback',
+  summary: 'Google Wallet Pass Event Callback',
+  description:
+    'Receives save/delete callbacks from Google Wallet and updates internal pass state with signature verification.',
+  tags: ['Wallet'],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: googleCallbackBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Callback processed successfully',
+      content: {
+        'application/json': {
+          schema: googleCallbackResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid callback payload',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    401: {
+      description: 'Invalid or missing signature',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+

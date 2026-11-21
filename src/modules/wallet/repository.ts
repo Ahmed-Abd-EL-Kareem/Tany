@@ -156,6 +156,19 @@ export class WalletRepository {
 
     return this.createObject(data);
   }
+
+  async updateObjectState(objectId: string, state: string): Promise<WalletObject | null> {
+    const [updated] = await this.db
+      .update(schema.walletObjects)
+      .set({
+        state,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.walletObjects.objectId, objectId))
+      .returning();
+
+    return updated ?? null;
+  }
 }
 
 export const walletRepository = new WalletRepository();

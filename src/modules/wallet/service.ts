@@ -1,5 +1,6 @@
 import { NotFoundError } from '@/platform/errors.js';
 import { generateUuid } from '@/platform/ids.js';
+import { logger } from '@/config/logger.js';
 import {
   programsService as defaultProgramsService,
   programsRepository as defaultProgramsRepository,
@@ -18,6 +19,7 @@ import { getWalletClient } from './index.js';
 import { isWalletConfigured, parseWalletConfig } from './config.js';
 import { mapProgramAndBrandToWalletClass, mapCardToWalletObject } from './mapper.js';
 import type { WalletClient, WalletObjectPayload } from './types.js';
+import type { GoogleCallbackBody } from './callback.js';
 
 export interface WalletServiceDependencies {
   repository?: WalletRepository;
@@ -249,6 +251,27 @@ export class WalletService {
         await this.syncProgramClass(businessId, program.id);
       }
     }
+  }
+
+  async handleWalletCallback(
+    body: GoogleCallbackBody
+  ): Promise<{ received: boolean; eventType: string; objectId: string }> {
+    const isInactive = body.eventType === 'del' || body.eventType === 'delete';
+    const newState = isInactive ? 'INACTIVE' : 'ACTIVE';
+
+    const updated = await this.repository.updateObjectState(body.objectId, newState);
+    if (!updated) {
+      logger.warn(
+        { objectId: body.objectId, eventType: body.eventType },
+        'Received wallet callback for unknown object ID'
+      );
+    }
+
+    return {
+      received: true,
+      eventType: body.eventType,
+      objectId: body.objectId,
+    };
   }
 
   async getObjectByCardId(businessId: string, cardId: string): Promise<WalletObject | null> {

@@ -1,7 +1,9 @@
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { walletService as defaultWalletService, type WalletService } from './service.js';
 import { publicCardParamsSchema } from './schemas.js';
-import { BadRequestError } from '@/platform/errors.js';
+import { googleCallbackBodySchema, verifyCallbackSignature } from './callback.js';
+import { BadRequestError, UnauthorizedError } from '@/platform/errors.js';
+import { config as globalConfig } from '@/config/env.js';
 
 export function createGetGoogleWalletSaveLinkHandler(
   service: WalletService = defaultWalletService
@@ -29,4 +31,38 @@ export function createGetGoogleWalletSaveLinkHandler(
   };
 }
 
+export function createGoogleCallbackHandler(
+  service: WalletService = defaultWalletService,
+  callbackSecret?: string
+): RequestHandler {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const signatureHeader =
+        (req.headers['x-goog-signature'] as string) ||
+        (req.headers['authorization'] as string);
+
+      const secret =
+        callbackSecret ||
+        (process.env.GOOGLE_WALLET_CALLBACK_SECRET as string) ||
+        globalConfig.CARD_TOKEN_SECRET;
+
+      const isValid = verifyCallbackSignature(signatureHeader, req.body, secret);
+      if (!isValid) {
+        throw new UnauthorizedError('Invalid or missing callback signature');
+      }
+
+      const parsed = googleCallbackBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new BadRequestError('Invalid callback payload', parsed.error.flatten());
+      }
+
+      const result = await service.handleWalletCallback(parsed.data);
+      res.status(200).json({ data: result });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
 export const getGoogleWalletSaveLinkHandler = createGetGoogleWalletSaveLinkHandler();
+export const googleCallbackHandler = createGoogleCallbackHandler();

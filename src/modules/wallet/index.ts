@@ -9,6 +9,7 @@ export * from './types.js';
 export * from './config.js';
 export * from './mapper.js';
 export * from './schemas.js';
+export * from './callback.js';
 export * from './controller.js';
 export * from './queue.js';
 export * from './subscribers.js';
