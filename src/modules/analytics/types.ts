@@ -1,4 +1,5 @@
 export type PeriodType = 'today' | '7d' | '30d' | '90d' | 'month' | 'year' | 'custom';
+export type IntervalType = 'day' | 'week';
 
 export interface DateWindow {
   startDate: Date;
@@ -54,4 +55,33 @@ export interface PeriodTransactionStats {
 export interface CustomerStats {
   totalCustomers: number;
   newCustomers: number;
+}
+
+export interface VisitsBucket {
+  date: string;
+  visits: number;
+  stamps: number;
+  redemptions: number;
+}
+
+export interface VisitsOverTimeResponse {
+  interval: IntervalType;
+  timezone: string;
+  startDate: string;
+  endDate: string;
+  branchId?: string;
+  totalVisits: number;
+  buckets: VisitsBucket[];
+}
+
+export interface GetVisitsOverTimeOptions {
+  businessId: string;
+  interval?: IntervalType;
+  period?: PeriodType;
+  startDate?: string;
+  endDate?: string;
+  branchId?: string;
+  allowedBranchIds?: string[];
+  timezone?: string;
+  referenceDate?: Date;
 }

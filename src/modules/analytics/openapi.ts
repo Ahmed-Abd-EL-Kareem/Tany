@@ -3,6 +3,8 @@ import { registerRoute } from '@/platform/openapi.js';
 import {
   overviewQuerySchema,
   overviewKpisResponseSchema,
+  visitsQuerySchema,
+  visitsOverTimeResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -35,6 +37,53 @@ registerRoute({
     },
     400: {
       description: 'Invalid query parameters or date range',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    403: {
+      description: 'Forbidden: insufficient role or unauthorized branch access',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+  },
+});
+
+registerRoute({
+  method: 'get',
+  path: '/api/v1/analytics/visits',
+  summary: 'Get Visits Over Time',
+  description:
+    'Returns a time-series aggregation of customer visits (stamps and redemptions) bucketed by day or week with timezone normalization (Africa/Cairo default) and zero-padded empty ranges.',
+  tags: ['Analytics'],
+  security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  request: {
+    query: visitsQuerySchema,
+  },
+  responses: {
+    200: {
+      description: 'Visits time series successfully retrieved',
+      content: {
+        'application/json': {
+          schema: visitsOverTimeResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid query parameters, interval, or date range',
       content: {
         'application/json': {
           schema: errorResponseSchema,

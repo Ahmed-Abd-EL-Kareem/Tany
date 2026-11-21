@@ -5,6 +5,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type {
   CustomerStats,
   DateWindow,
+  IntervalType,
   PeriodTransactionStats,
 } from './types.js';
 
@@ -140,6 +141,49 @@ export class AnalyticsRepository {
       totalCustomers: Number(totalResult?.count ?? 0),
       newCustomers: Number(newResult?.count ?? 0),
     };
+  }
+
+  async getVisitsTimeSeries(
+    businessId: string,
+    window: DateWindow,
+    interval: IntervalType,
+    timezone: string,
+    branchIds?: string[],
+  ): Promise<Array<{ bucketDate: string; visits: number; stamps: number; redemptions: number }>> {
+    if (branchIds && branchIds.length === 0) {
+      return [];
+    }
+
+    const conditions = [
+      eq(schema.transactions.businessId, businessId),
+      gte(schema.transactions.createdAt, window.startDate),
+      lte(schema.transactions.createdAt, window.endDate),
+    ];
+
+    if (branchIds && branchIds.length > 0) {
+      conditions.push(inArray(schema.transactions.branchId, branchIds));
+    }
+
+    const dateTruncSql = sql<string>`to_char(date_trunc(${sql.raw(`'${interval}'`)}, ${schema.transactions.createdAt} AT TIME ZONE ${timezone}), 'YYYY-MM-DD')`;
+
+    const rows = await this.db
+      .select({
+        bucketDate: dateTruncSql,
+        visits: sql<number>`COALESCE(COUNT(CASE WHEN ${schema.transactions.type} IN ('stamp', 'redeem') THEN 1 END), 0)::int`,
+        stamps: sql<number>`COALESCE(SUM(CASE WHEN ${schema.transactions.type} = 'stamp' THEN ${schema.transactions.qty} WHEN ${schema.transactions.type} = 'void' THEN -${schema.transactions.qty} ELSE 0 END), 0)::int`,
+        redemptions: sql<number>`COALESCE(SUM(CASE WHEN ${schema.transactions.type} = 'redeem' THEN ${schema.transactions.qty} ELSE 0 END), 0)::int`,
+      })
+      .from(schema.transactions)
+      .where(and(...conditions))
+      .groupBy(dateTruncSql)
+      .orderBy(dateTruncSql);
+
+    return rows.map((r) => ({
+      bucketDate: r.bucketDate,
+      visits: Number(r.visits ?? 0),
+      stamps: Math.max(0, Number(r.stamps ?? 0)),
+      redemptions: Number(r.redemptions ?? 0),
+    }));
   }
 }
 

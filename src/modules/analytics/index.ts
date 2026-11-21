@@ -6,6 +6,9 @@ export {
   AnalyticsService,
   calculateChangePercentage,
   resolvePeriodWindows,
+  generateDayBuckets,
+  generateWeekBuckets,
+  formatDateInTimezone,
 } from './service.js';
 export {
   analyticsRepository,
@@ -14,6 +17,8 @@ export {
 export {
   createGetOverviewHandler,
   getOverviewHandler,
+  createGetVisitsHandler,
+  getVisitsHandler,
 } from './controller.js';
 export * from './schemas.js';
 export * from './types.js';

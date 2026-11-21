@@ -5,9 +5,12 @@ import {
 import type {
   DateWindow,
   GetOverviewKpisOptions,
+  GetVisitsOverTimeOptions,
   MetricComparison,
   OverviewKpisResponse,
   PeriodType,
+  VisitsBucket,
+  VisitsOverTimeResponse,
 } from './types.js';
 
 export function calculateChangePercentage(
@@ -23,6 +26,66 @@ export function calculateChangePercentage(
 
   const change = ((current - previous) / previous) * 100;
   return Math.round(change * 100) / 100;
+}
+
+export function formatDateInTimezone(date: Date, timeZone: string): string {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  return formatter.format(date);
+}
+
+export function generateDayBuckets(
+  startDate: Date,
+  endDate: Date,
+  timeZone: string,
+): string[] {
+  const startDayStr = formatDateInTimezone(startDate, timeZone);
+  const endDayStr = formatDateInTimezone(endDate, timeZone);
+
+  const [sy, sm, sd] = startDayStr.split('-').map(Number);
+  const [ey, em, ed] = endDayStr.split('-').map(Number);
+
+  const curr = new Date(Date.UTC(sy, sm - 1, sd));
+  const end = new Date(Date.UTC(ey, em - 1, ed));
+  const buckets: string[] = [];
+
+  while (curr.getTime() <= end.getTime()) {
+    const y = curr.getUTCFullYear();
+    const m = String(curr.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(curr.getUTCDate()).padStart(2, '0');
+    buckets.push(`${y}-${m}-${d}`);
+    curr.setUTCDate(curr.getUTCDate() + 1);
+  }
+
+  return buckets;
+}
+
+export function generateWeekBuckets(
+  startDate: Date,
+  endDate: Date,
+  timeZone: string,
+): string[] {
+  const dayBuckets = generateDayBuckets(startDate, endDate, timeZone);
+  const weeksSet = new Set<string>();
+
+  for (const dayStr of dayBuckets) {
+    const [y, m, d] = dayStr.split('-').map(Number);
+    const date = new Date(Date.UTC(y, m - 1, d));
+    const dayOfWeek = date.getUTCDay();
+    const diffToMonday = (dayOfWeek + 6) % 7;
+    date.setUTCDate(date.getUTCDate() - diffToMonday);
+
+    const wy = date.getUTCFullYear();
+    const wm = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const wd = String(date.getUTCDate()).padStart(2, '0');
+    weeksSet.add(`${wy}-${wm}-${wd}`);
+  }
+
+  return Array.from(weeksSet).sort();
 }
 
 export function resolvePeriodWindows(
@@ -107,7 +170,6 @@ export class AnalyticsService {
       referenceDate,
     );
 
-    // Resolve branch scoping
     let branchFilter: string[] | undefined;
     if (branchId) {
       branchFilter = [branchId];
@@ -115,7 +177,6 @@ export class AnalyticsService {
       branchFilter = allowedBranchIds;
     }
 
-    // Parallel fetch for current and previous period metrics
     const [
       currTx,
       prevTx,
@@ -192,6 +253,91 @@ export class AnalyticsService {
         stamps: stampsMetric,
         redemptions: redemptionsMetric,
       },
+    };
+  }
+
+  async getVisitsOverTime(
+    options: GetVisitsOverTimeOptions,
+  ): Promise<VisitsOverTimeResponse> {
+    const {
+      businessId,
+      interval = 'day',
+      period = '30d',
+      startDate,
+      endDate,
+      branchId,
+      allowedBranchIds,
+      timezone = 'Africa/Cairo',
+      referenceDate,
+    } = options;
+
+    const { current } = resolvePeriodWindows(
+      period,
+      startDate,
+      endDate,
+      referenceDate,
+    );
+
+    let branchFilter: string[] | undefined;
+    if (branchId) {
+      branchFilter = [branchId];
+    } else if (allowedBranchIds) {
+      branchFilter = allowedBranchIds;
+    }
+
+    const rows = await this.repo.getVisitsTimeSeries(
+      businessId,
+      current,
+      interval,
+      timezone,
+      branchFilter,
+    );
+
+    const baseDates =
+      interval === 'week'
+        ? generateWeekBuckets(current.startDate, current.endDate, timezone)
+        : generateDayBuckets(current.startDate, current.endDate, timezone);
+
+    const bucketMap = new Map<string, VisitsBucket>();
+    for (const dateStr of baseDates) {
+      bucketMap.set(dateStr, {
+        date: dateStr,
+        visits: 0,
+        stamps: 0,
+        redemptions: 0,
+      });
+    }
+
+    for (const row of rows) {
+      const existing = bucketMap.get(row.bucketDate);
+      if (existing) {
+        existing.visits = row.visits;
+        existing.stamps = row.stamps;
+        existing.redemptions = row.redemptions;
+      } else {
+        bucketMap.set(row.bucketDate, {
+          date: row.bucketDate,
+          visits: row.visits,
+          stamps: row.stamps,
+          redemptions: row.redemptions,
+        });
+      }
+    }
+
+    const buckets = Array.from(bucketMap.values()).sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
+
+    const totalVisits = buckets.reduce((sum, b) => sum + b.visits, 0);
+
+    return {
+      interval,
+      timezone,
+      startDate: current.startDate.toISOString(),
+      endDate: current.endDate.toISOString(),
+      branchId,
+      totalVisits,
+      buckets,
     };
   }
 }
