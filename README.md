@@ -82,6 +82,60 @@ The Analytics module provides retention, loyalty engagement, and operational per
 | `GET` | `/api/v1/analytics/rewards` | `owner`, `manager` | Reward issuance, redemption, and liability stats |
 | `GET` | `/api/v1/analytics/branches` | `owner` | Cross-branch performance comparison (cached) |
 
+## Super Admin & Subscriptions (Phase 7)
+
+Phase 7 implements SaaS operations, subscription lifecycles, tier-based limit enforcement, business suspensions, platform KPIs, and audited superadmin impersonation.
+
+### Manual Billing Procedure (InstaPay & Bank Transfer)
+
+In the Egyptian market, B2B SaaS subscriptions often rely on offline bank transfers, InstaPay transfers, or cash receipts rather than automated recurring credit card debits.
+
+1. **Merchant Request**:
+   - The business owner reviews available plans via `GET /api/v1/plans` and selects a tier (`basic`, `pro`, `enterprise`).
+   - The merchant transfers payment via **InstaPay** (to the platform's handle/phone number) or **Direct Bank Transfer** (to the corporate bank account).
+   - The merchant communicates proof of payment (reference number / screenshot) to Tany operations.
+2. **Superadmin Verification & Activation**:
+   - The superadmin logs in and navigates to the admin console.
+   - The superadmin calls `POST /api/v1/admin/businesses/:id/subscription` with:
+     ```json
+     {
+       "planId": "<plan-uuid>",
+       "paymentMethod": "instapay",
+       "paymentReference": "IPN-2026-94821",
+       "billingCycle": "monthly",
+       "startsAt": "2026-11-21T00:00:00.000Z",
+       "notes": "Verified payment via CIB InstaPay transaction #94821"
+     }
+     ```
+   - The subscription transitions immediately to `active`, computing `currentPeriodEnd` based on the billing cycle.
+3. **Automated Expiry & Grace Period**:
+   - When `currentPeriodEnd` lapses, the subscription transitions to `grace` period (e.g., 3 days).
+   - If unrenewed after grace, it transitions to `expired`.
+   - Once expired, stamping transactions and public customer joins are blocked (`403 BUSINESS_SUSPENDED`), while read access to historical analytics remains available.
+4. **Suspension & Reactivation**:
+   - Superadmin can manually suspend a shop via `PATCH /api/v1/admin/businesses/:id` (`status: "suspended"`), revoking all active user sessions immediately and blocking login.
+   - Reactivation (`status: "active"`) restores access instantly.
+
+### Available Admin Endpoints
+
+| Method | Path | Auth Role | Description |
+|---|---|---|---|
+| `GET` | `/api/v1/plans` | `owner`, `manager` | List public subscription plans and feature limits |
+| `GET` | `/api/v1/subscription` | `owner` | View business current subscription and usage |
+| `GET` | `/api/v1/admin/plans` | `superadmin` | List all platform plans |
+| `POST` | `/api/v1/admin/plans` | `superadmin` | Create new plan with tier limits |
+| `PATCH` | `/api/v1/admin/plans/:id` | `superadmin` | Update plan pricing or limits |
+| `DELETE` | `/api/v1/admin/plans/:id` | `superadmin` | Delete unreferenced plan |
+| `GET` | `/api/v1/admin/businesses` | `superadmin` | Search and filter platform businesses |
+| `GET` | `/api/v1/admin/businesses/:id` | `superadmin` | Full business details with plan and branches |
+| `PATCH` | `/api/v1/admin/businesses/:id` | `superadmin` | Suspend or reactivate business |
+| `POST` | `/api/v1/admin/businesses/:id/subscription` | `superadmin` | Manually activate or extend subscription |
+| `GET` | `/api/v1/admin/businesses/:id/audit-logs` | `superadmin` | Business-scoped audit trail |
+| `GET` | `/api/v1/admin/audit-logs` | `superadmin` | Platform-wide audit trail |
+| `GET` | `/api/v1/admin/stats/overview` | `superadmin` | Platform KPIs (shops, active subs, stamps) |
+| `POST` | `/api/v1/admin/impersonate/:userId` | `superadmin` | Start audited support impersonation session |
+| `POST` | `/api/v1/admin/impersonate/stop` | Authenticated | Terminate active impersonation session |
+
 ## Interactive Documentation
 
 - **Swagger UI**: `http://localhost:4000/docs`

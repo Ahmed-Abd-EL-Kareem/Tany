@@ -1,9 +1,18 @@
 import { type Request, type Response, type NextFunction } from 'express';
+import crypto from 'node:crypto';
+import { config } from '@/config/env.js';
 import {
   impersonationService as defaultImpersonationService,
   type ImpersonationService,
 } from './impersonation.service.js';
 import { UnauthorizedError, BadRequestError } from '@/platform/errors.js';
+
+function signCookieValue(value: string, secret: string): string {
+  const hmac = crypto.createHmac('sha256', secret);
+  hmac.update(value);
+  const signature = hmac.digest('base64');
+  return `${value}.${signature}`;
+}
 
 export function createAdminImpersonateUserHandler(
   service: ImpersonationService = defaultImpersonationService,
@@ -21,8 +30,9 @@ export function createAdminImpersonateUserHandler(
         userAgent: req.get('user-agent'),
       });
 
-      // Set cookie for session token
-      res.cookie('tany.session_token', result.sessionToken, {
+      // Set signed cookie for Better Auth session token
+      const signedCookie = signCookieValue(result.sessionToken, config.BETTER_AUTH_SECRET);
+      res.cookie('tany.session_token', signedCookie, {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
