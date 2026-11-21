@@ -69,6 +69,16 @@ export class FakeWalletClient implements WalletClient {
 
   async generateSaveLink(payload: WalletJwtPayload): Promise<string> {
     this.checkFailure();
+    if (payload.loyaltyClasses) {
+      for (const cls of payload.loyaltyClasses) {
+        this.classes.set(cls.id, { ...cls });
+      }
+    }
+    if (payload.loyaltyObjects) {
+      for (const obj of payload.loyaltyObjects) {
+        this.objects.set(obj.id, { ...obj });
+      }
+    }
     const classId = payload.loyaltyClasses?.[0]?.id || 'unknown-class';
     const objectId = payload.loyaltyObjects?.[0]?.id || 'unknown-object';
     return `https://pay.google.com/gp/v/save/fake-jwt-${encodeURIComponent(`${classId}:${objectId}`)}`;

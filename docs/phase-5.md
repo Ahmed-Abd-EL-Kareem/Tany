@@ -1,6 +1,6 @@
 # Phase 5 - Google Wallet integration
 
-**Status:** [ ] not started | **Depends on:** Phase 4 | **Modules:** wallet, cards, programs, brand, jobs
+**Status:** [x] done | **Depends on:** Phase 4 | **Modules:** wallet, cards, programs, brand, jobs
 
 **Goal:** cards in Google Wallet, branded per shop and updated automatically after each stamp. Apple Wallet is NOT in this phase (paid account).
 

@@ -30,7 +30,29 @@ Copy `.env.example` to `.env` and configure required variables:
   - `CLOUDINARY_CLOUD_NAME`: Cloudinary account cloud name
   - `CLOUDINARY_API_KEY`: Cloudinary API key
   - `CLOUDINARY_API_SECRET`: Cloudinary API secret key
+- **Google Wallet (Phase 5)**:
+  - `GOOGLE_WALLET_ISSUER_ID`: Google Pay & Wallet Console Issuer ID (e.g. `3388000000023247971`)
+  - `GOOGLE_WALLET_SA_EMAIL`: GCP Service Account email with Wallet API enabled
+  - `GOOGLE_WALLET_PRIVATE_KEY`: RSA private key for the service account (in PEM format)
+  - `GOOGLE_WALLET_CLASS_PREFIX`: Class prefix identifier (e.g. `tany_dev`)
+  - `GOOGLE_WALLET_CALLBACK_SECRET`: Optional HMAC shared secret for webhook callback verification
 - **Email & Messaging**: `RESEND_API_KEY`, `EMAIL_FROM`, `MESSAGING_PROVIDER`
+
+## Google Wallet Setup Guide (Phase 5)
+
+1. **Google Cloud Console**:
+   - Create a Google Cloud Project (e.g. `casheye-496417`).
+   - Enable the **Google Wallet API** (`walletobjects.googleapis.com`).
+   - Create a Service Account (e.g. `tany-wallet-eg@...`) and create an RSA JSON private key.
+2. **Google Pay & Wallet Console**:
+   - Register an Issuer Account and note the **Issuer ID** (`GOOGLE_WALLET_ISSUER_ID`).
+   - Under **Users / API Access**, invite the Service Account email with Developer or Admin access.
+   - Newly created issuer accounts operate in **Demo Mode** until Google approves production publishing. In demo mode, only whitelisted test Google accounts can save the passes.
+3. **Pass Architecture**:
+   - Each loyalty program generates a unique Google Wallet Class (`${issuerId}.${classPrefix}_${programId}`).
+   - Each customer card generates a Google Wallet Object (`${issuerId}.${classPrefix}_${cardId}`).
+   - Stamping, redemption, and void operations enqueue background updates (`WalletQueue`) with exponential backoff and retry limits, completely decoupled from Postgres stamping transactions.
+   - If Google Wallet APIs are offline or unreachable, stamping and web cards function with 100% availability.
 
 ## Interactive Documentation
 
