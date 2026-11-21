@@ -4,6 +4,7 @@ import {
   getOverviewHandler,
   getVisitsHandler,
   getInactiveCustomersHandler,
+  getStaffPerformanceHandler,
 } from './controller.js';
 
 export const analyticsRouter = Router();
@@ -33,4 +34,13 @@ analyticsRouter.get(
   resolveTenantContext(),
   requireRole('owner', 'manager'),
   getInactiveCustomersHandler,
+);
+
+// Staff performance metrics & anomaly detection (owner, manager)
+analyticsRouter.get(
+  '/analytics/staff',
+  requireAuth(),
+  resolveTenantContext(),
+  requireRole('owner', 'manager'),
+  getStaffPerformanceHandler,
 );

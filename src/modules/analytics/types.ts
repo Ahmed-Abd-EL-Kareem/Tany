@@ -129,3 +129,66 @@ export interface PaginatedInactiveCustomersResponse {
   items: InactiveCustomerItem[];
   total: number;
 }
+
+export type StaffAnomalyType = 'rapid_stamping' | 'high_void_rate' | 'daily_limit_exceeded';
+
+export interface StaffAnomaly {
+  type: StaffAnomalyType;
+  description: string;
+  severity: 'low' | 'medium' | 'high';
+  detectedAt?: string;
+}
+
+export interface StaffPerformanceMetrics {
+  stampTransactions: number;
+  stampsIssued: number;
+  stampsVoided: number;
+  netStamps: number;
+  redemptions: number;
+  voidTransactions: number;
+}
+
+export interface StaffPerformanceItem {
+  staffId: string;
+  name: string;
+  email: string;
+  role: string;
+  branchIds: string[];
+  isActive: boolean;
+  metrics: StaffPerformanceMetrics;
+  anomalies: StaffAnomaly[];
+}
+
+export interface StaffPerformanceResponse {
+  period: {
+    type: PeriodType;
+    startDate: string;
+    endDate: string;
+  };
+  branchId?: string;
+  staff: StaffPerformanceItem[];
+}
+
+export interface GetStaffPerformanceOptions {
+  businessId: string;
+  period?: PeriodType;
+  startDate?: string;
+  endDate?: string;
+  branchId?: string;
+  allowedBranchIds?: string[];
+  referenceDate?: Date;
+}
+
+export interface RawStaffProfileWithTransactions {
+  staffId: string;
+  name: string;
+  email: string;
+  role: string;
+  branchIds: string[];
+  isActive: boolean;
+  transactions: Array<{
+    type: string;
+    qty: number;
+    createdAt: Date;
+  }>;
+}

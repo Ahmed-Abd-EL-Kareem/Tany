@@ -237,3 +237,94 @@ export const inactiveCustomersResponseSchema = z.object({
   data: z.array(inactiveCustomerItemSchema),
   meta: paginationMetaSchema,
 });
+
+export const staffPerformanceQuerySchema = z
+  .object({
+    period: periodEnum.default('30d').openapi({
+      description: 'Preset period or custom date range',
+      example: '30d',
+    }),
+    startDate: isoDateString.optional().openapi({
+      description: 'ISO 8601 start date (required for custom period)',
+      example: '2026-10-01T00:00:00.000Z',
+    }),
+    endDate: isoDateString.optional().openapi({
+      description: 'ISO 8601 end date (defaults to current time if startDate provided)',
+      example: '2026-10-31T23:59:59.999Z',
+    }),
+    branchId: z.string().min(1).optional().openapi({
+      description: 'Optional branch ID filter',
+      example: 'br_cairo_main',
+    }),
+  })
+  .superRefine((data, ctx) => {
+    if (data.period === 'custom') {
+      if (!data.startDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['startDate'],
+          message: 'startDate is required when period is custom',
+        });
+      }
+    }
+    if (data.startDate && data.endDate) {
+      const start = new Date(data.startDate).getTime();
+      const end = new Date(data.endDate).getTime();
+      if (start > end) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['startDate'],
+          message: 'startDate cannot be after endDate',
+        });
+      }
+      const maxSpanMs = 366 * 24 * 60 * 60 * 1000;
+      if (end - start > maxSpanMs) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['endDate'],
+          message: 'Date range cannot exceed 366 days',
+        });
+      }
+    }
+  });
+
+export type StaffPerformanceQueryInput = z.infer<typeof staffPerformanceQuerySchema>;
+
+export const staffAnomalySchema = z.object({
+  type: z.enum(['rapid_stamping', 'high_void_rate', 'daily_limit_exceeded']).openapi({
+    example: 'rapid_stamping',
+  }),
+  description: z.string().openapi({ example: 'Unusual burst of 5+ stamp transactions within 5 minutes' }),
+  severity: z.enum(['low', 'medium', 'high']).openapi({ example: 'high' }),
+  detectedAt: z.string().optional().openapi({ example: '2026-11-20T14:32:00.000Z' }),
+});
+
+export const staffPerformanceItemSchema = z.object({
+  staffId: z.string().openapi({ example: 'usr_staff_123' }),
+  name: z.string().openapi({ example: 'Karim Cashier' }),
+  email: z.string().openapi({ example: 'karim@cafe.eg' }),
+  role: z.string().openapi({ example: 'employee' }),
+  branchIds: z.array(z.string()).openapi({ example: ['br_main'] }),
+  isActive: z.boolean().openapi({ example: true }),
+  metrics: z.object({
+    stampTransactions: z.number().int().openapi({ example: 45 }),
+    stampsIssued: z.number().int().openapi({ example: 60 }),
+    stampsVoided: z.number().int().openapi({ example: 2 }),
+    netStamps: z.number().int().openapi({ example: 58 }),
+    redemptions: z.number().int().openapi({ example: 4 }),
+    voidTransactions: z.number().int().openapi({ example: 1 }),
+  }),
+  anomalies: z.array(staffAnomalySchema),
+});
+
+export const staffPerformanceResponseSchema = z.object({
+  data: z.object({
+    period: z.object({
+      type: periodEnum.openapi({ example: '30d' }),
+      startDate: z.string().openapi({ example: '2026-10-22T12:00:00.000Z' }),
+      endDate: z.string().openapi({ example: '2026-11-21T12:00:00.000Z' }),
+    }),
+    branchId: z.string().optional().openapi({ example: 'br_cairo_main' }),
+    staff: z.array(staffPerformanceItemSchema),
+  }),
+});

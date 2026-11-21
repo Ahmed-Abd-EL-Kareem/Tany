@@ -7,6 +7,8 @@ import {
   visitsOverTimeResponseSchema,
   inactiveCustomersQuerySchema,
   inactiveCustomersResponseSchema,
+  staffPerformanceQuerySchema,
+  staffPerformanceResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -133,6 +135,53 @@ registerRoute({
     },
     400: {
       description: 'Invalid query parameters or pagination arguments',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    403: {
+      description: 'Forbidden: insufficient role or unauthorized branch access',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+  },
+});
+
+registerRoute({
+  method: 'get',
+  path: '/api/v1/analytics/staff',
+  summary: 'Get Staff Performance & Anomaly Detection',
+  description:
+    'Returns per-staff activity metrics (stamps issued, voids, net stamps, redemptions) and rule-based anomaly detection (rapid burst stamping, high void rates) for store owners and managers.',
+  tags: ['Analytics'],
+  security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  request: {
+    query: staffPerformanceQuerySchema,
+  },
+  responses: {
+    200: {
+      description: 'Staff performance metrics successfully retrieved',
+      content: {
+        'application/json': {
+          schema: staffPerformanceResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid query parameters or date range',
       content: {
         'application/json': {
           schema: errorResponseSchema,

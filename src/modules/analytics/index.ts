@@ -9,6 +9,7 @@ export {
   generateDayBuckets,
   generateWeekBuckets,
   formatDateInTimezone,
+  detectStaffAnomalies,
 } from './service.js';
 export {
   analyticsRepository,
@@ -21,6 +22,8 @@ export {
   getVisitsHandler,
   createGetInactiveCustomersHandler,
   getInactiveCustomersHandler,
+  createGetStaffPerformanceHandler,
+  getStaffPerformanceHandler,
 } from './controller.js';
 export * from './schemas.js';
 export * from './types.js';

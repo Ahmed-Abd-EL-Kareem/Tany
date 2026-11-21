@@ -25,6 +25,7 @@ import type {
   IntervalType,
   PaginatedInactiveCustomersResponse,
   PeriodTransactionStats,
+  RawStaffProfileWithTransactions,
 } from './types.js';
 
 export interface AnalyticsRepositoryDependencies {
@@ -342,6 +343,87 @@ export class AnalyticsRepository {
     });
 
     return { items, total };
+  }
+
+  async getStaffPerformanceData(
+    businessId: string,
+    window: DateWindow,
+    branchIds?: string[],
+  ): Promise<RawStaffProfileWithTransactions[]> {
+    if (branchIds && branchIds.length === 0) {
+      return [];
+    }
+
+    const staffRows = await this.db
+      .select({
+        staffId: schema.user.id,
+        name: schema.user.name,
+        email: schema.user.email,
+        role: schema.staffProfiles.role,
+        branchIds: schema.staffProfiles.branchIds,
+        isActive: schema.staffProfiles.isActive,
+      })
+      .from(schema.staffProfiles)
+      .innerJoin(schema.user, eq(schema.staffProfiles.userId, schema.user.id))
+      .where(eq(schema.staffProfiles.businessId, businessId));
+
+    const eligibleStaff =
+      branchIds && branchIds.length > 0
+        ? staffRows.filter((s) => {
+            const assigned = Array.isArray(s.branchIds) ? (s.branchIds as string[]) : [];
+            return assigned.some((b) => branchIds.includes(b));
+          })
+        : staffRows;
+
+    if (eligibleStaff.length === 0) {
+      return [];
+    }
+
+    const txConditions = [
+      eq(schema.transactions.businessId, businessId),
+      gte(schema.transactions.createdAt, window.startDate),
+      lte(schema.transactions.createdAt, window.endDate),
+      inArray(
+        schema.transactions.staffId,
+        eligibleStaff.map((s) => s.staffId),
+      ),
+    ];
+
+    if (branchIds && branchIds.length > 0) {
+      txConditions.push(inArray(schema.transactions.branchId, branchIds));
+    }
+
+    const txRows = await this.db
+      .select({
+        staffId: schema.transactions.staffId,
+        type: schema.transactions.type,
+        qty: schema.transactions.qty,
+        createdAt: schema.transactions.createdAt,
+      })
+      .from(schema.transactions)
+      .where(and(...txConditions))
+      .orderBy(asc(schema.transactions.createdAt));
+
+    const txByStaff = new Map<string, Array<{ type: string; qty: number; createdAt: Date }>>();
+    for (const tx of txRows) {
+      const list = txByStaff.get(tx.staffId) ?? [];
+      list.push({
+        type: tx.type,
+        qty: tx.qty,
+        createdAt: tx.createdAt,
+      });
+      txByStaff.set(tx.staffId, list);
+    }
+
+    return eligibleStaff.map((s) => ({
+      staffId: s.staffId,
+      name: s.name,
+      email: s.email,
+      role: s.role,
+      branchIds: Array.isArray(s.branchIds) ? (s.branchIds as string[]) : [],
+      isActive: s.isActive,
+      transactions: txByStaff.get(s.staffId) ?? [],
+    }));
   }
 }
 

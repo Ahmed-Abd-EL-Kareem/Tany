@@ -6,11 +6,16 @@ import type {
   DateWindow,
   GetInactiveCustomersOptions,
   GetOverviewKpisOptions,
+  GetStaffPerformanceOptions,
   GetVisitsOverTimeOptions,
   MetricComparison,
   OverviewKpisResponse,
   PaginatedInactiveCustomersResponse,
   PeriodType,
+  StaffAnomaly,
+  StaffPerformanceItem,
+  StaffPerformanceMetrics,
+  StaffPerformanceResponse,
   VisitsBucket,
   VisitsOverTimeResponse,
 } from './types.js';
@@ -381,6 +386,135 @@ export class AnalyticsService {
       referenceDate,
     );
   }
+
+  async getStaffPerformance(
+    options: GetStaffPerformanceOptions,
+  ): Promise<StaffPerformanceResponse> {
+    const {
+      businessId,
+      period = '30d',
+      startDate,
+      endDate,
+      branchId,
+      allowedBranchIds,
+      referenceDate,
+    } = options;
+
+    const { current, periodType } = resolvePeriodWindows(
+      period,
+      startDate,
+      endDate,
+      referenceDate,
+    );
+
+    let branchFilter: string[] | undefined;
+    if (branchId) {
+      branchFilter = [branchId];
+    } else if (allowedBranchIds) {
+      branchFilter = allowedBranchIds;
+    }
+
+    const rawStaffList = await this.repo.getStaffPerformanceData(
+      businessId,
+      current,
+      branchFilter,
+    );
+
+    const staffItems: StaffPerformanceItem[] = rawStaffList.map((s) => {
+      let stampTransactions = 0;
+      let stampsIssued = 0;
+      let stampsVoided = 0;
+      let redemptions = 0;
+      let voidTransactions = 0;
+
+      for (const tx of s.transactions) {
+        if (tx.type === 'stamp') {
+          stampTransactions += 1;
+          stampsIssued += tx.qty;
+        } else if (tx.type === 'void') {
+          voidTransactions += 1;
+          stampsVoided += tx.qty;
+        } else if (tx.type === 'redeem') {
+          redemptions += tx.qty;
+        }
+      }
+
+      const netStamps = Math.max(0, stampsIssued - stampsVoided);
+      const metrics: StaffPerformanceMetrics = {
+        stampTransactions,
+        stampsIssued,
+        stampsVoided,
+        netStamps,
+        redemptions,
+        voidTransactions,
+      };
+
+      const anomalies = detectStaffAnomalies(s.transactions, metrics);
+
+      return {
+        staffId: s.staffId,
+        name: s.name,
+        email: s.email,
+        role: s.role,
+        branchIds: s.branchIds,
+        isActive: s.isActive,
+        metrics,
+        anomalies,
+      };
+    });
+
+    return {
+      period: {
+        type: periodType,
+        startDate: current.startDate.toISOString(),
+        endDate: current.endDate.toISOString(),
+      },
+      branchId,
+      staff: staffItems,
+    };
+  }
+}
+
+export function detectStaffAnomalies(
+  transactions: Array<{ type: string; qty: number; createdAt: Date }>,
+  metrics: StaffPerformanceMetrics,
+): StaffAnomaly[] {
+  const anomalies: StaffAnomaly[] = [];
+
+  // Rule 1: Rapid Stamping (5+ stamps within 5 minutes)
+  const stampTimestamps = transactions
+    .filter((t) => t.type === 'stamp')
+    .map((t) => t.createdAt.getTime())
+    .sort((a, b) => a - b);
+
+  const burstThresholdMs = 5 * 60 * 1000;
+
+  for (let i = 0; i <= stampTimestamps.length - 5; i++) {
+    const diff = stampTimestamps[i + 4] - stampTimestamps[i];
+    if (diff <= burstThresholdMs) {
+      anomalies.push({
+        type: 'rapid_stamping',
+        description: 'Unusual burst of 5+ stamp transactions within 5 minutes',
+        severity: 'high',
+        detectedAt: new Date(stampTimestamps[i + 4]).toISOString(),
+      });
+      break;
+    }
+  }
+
+  // Rule 2: High Void Ratio (>15% voids with minimum 5 stamp transactions)
+  if (metrics.stampTransactions >= 5) {
+    const voidRate = metrics.voidTransactions / metrics.stampTransactions;
+    if (voidRate > 0.15) {
+      anomalies.push({
+        type: 'high_void_rate',
+        description: `High void rate: ${Math.round(voidRate * 100)}% of stamp transactions were voided`,
+        severity: 'medium',
+      });
+    }
+  }
+
+  return anomalies;
 }
 
 export const analyticsService = new AnalyticsService();

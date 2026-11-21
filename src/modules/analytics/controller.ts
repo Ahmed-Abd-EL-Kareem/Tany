@@ -10,6 +10,7 @@ import {
   overviewQuerySchema,
   visitsQuerySchema,
   inactiveCustomersQuerySchema,
+  staffPerformanceQuerySchema,
 } from './schemas.js';
 
 export function createGetOverviewHandler(
@@ -182,3 +183,55 @@ export function createGetInactiveCustomersHandler(
 }
 
 export const getInactiveCustomersHandler = createGetInactiveCustomersHandler();
+
+export function createGetStaffPerformanceHandler(
+  service: AnalyticsService = defaultService,
+) {
+  return async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const parsed = staffPerformanceQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new BadRequestError(
+          'Invalid query parameters',
+          parsed.error.flatten(),
+        );
+      }
+
+      const tenant = requireTenantContext();
+      const { period, startDate, endDate, branchId } = parsed.data;
+
+      // Enforce branch access rules
+      if (tenant.role === 'manager') {
+        if (branchId) {
+          if (!tenant.branchIds.includes(branchId)) {
+            throw new ForbiddenError(
+              'You do not have access to view analytics for this branch',
+            );
+          }
+        }
+      }
+
+      const result = await service.getStaffPerformance({
+        businessId: tenant.businessId,
+        period,
+        startDate,
+        endDate,
+        branchId,
+        allowedBranchIds:
+          tenant.role === 'manager' && !branchId
+            ? tenant.branchIds
+            : undefined,
+      });
+
+      res.status(200).json({ data: result });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export const getStaffPerformanceHandler = createGetStaffPerformanceHandler();
