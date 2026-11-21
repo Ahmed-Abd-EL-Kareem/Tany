@@ -99,3 +99,27 @@ export interface PlatformStatsOverviewDto {
     totalRewardsRedeemed: number;
   };
 }
+
+export interface ImpersonateUserInput {
+  reason: string;
+  durationMinutes?: number;
+  businessId?: string;
+}
+
+export interface ImpersonateSessionDto {
+  sessionToken: string;
+  expiresAt: string;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+  };
+  businessId: string | null;
+}
+
+export interface StopImpersonatingDto {
+  success: boolean;
+  message: string;
+}
+

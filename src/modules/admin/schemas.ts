@@ -128,5 +128,47 @@ export const platformStatsOverviewResponseSchema = z.object({
   data: platformStatsOverviewSchema,
 });
 
+export const impersonateUserParamSchema = z.object({
+  userId: z.string().trim().min(1).openapi({ example: 'usr_01hy4abc123' }),
+});
+
+export const impersonateUserBodySchema = z.object({
+  reason: z.string().trim().min(5, 'Reason must be at least 5 characters').max(500).openapi({
+    example: 'Customer support investigation for ticket #1234',
+  }),
+  durationMinutes: z.coerce.number().int().min(5).max(1440).default(60).openapi({
+    example: 60,
+    description: 'Session duration in minutes (between 5 and 1440)',
+  }),
+  businessId: z.string().trim().optional().openapi({
+    example: 'biz_01hy4abc123',
+    description: 'Target business organization if user belongs to multiple',
+  }),
+});
+
+export const impersonateUserResponseSchema = z.object({
+  data: z.object({
+    sessionToken: z.string().openapi({ example: 'sess_tok_abc123' }),
+    expiresAt: z.string().openapi({ example: '2026-11-21T18:57:00.000Z' }),
+    user: z.object({
+      id: z.string().openapi({ example: 'usr_01hy4abc123' }),
+      name: z.string().openapi({ example: 'Omar Staff' }),
+      email: z.string().openapi({ example: 'omar@cairo.eg' }),
+      role: z.string().openapi({ example: 'user' }),
+    }),
+    businessId: z.string().nullable().openapi({ example: 'biz_01hy4abc123' }),
+  }),
+});
+
+export const stopImpersonateResponseSchema = z.object({
+  data: z.object({
+    success: z.boolean().openapi({ example: true }),
+    message: z.string().openapi({ example: 'Impersonation session terminated' }),
+  }),
+});
+
 export type ListAdminBusinessesQuery = z.infer<typeof listAdminBusinessesQuerySchema>;
 export type ListAdminAuditLogsQuery = z.infer<typeof listAdminAuditLogsQuerySchema>;
+export type ImpersonateUserParams = z.infer<typeof impersonateUserParamSchema>;
+export type ImpersonateUserBody = z.infer<typeof impersonateUserBodySchema>;
+

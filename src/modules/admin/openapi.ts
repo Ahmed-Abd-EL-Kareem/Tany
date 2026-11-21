@@ -7,6 +7,10 @@ import {
   listAdminAuditLogsQuerySchema,
   adminListAuditLogsResponseSchema,
   platformStatsOverviewResponseSchema,
+  impersonateUserParamSchema,
+  impersonateUserBodySchema,
+  impersonateUserResponseSchema,
+  stopImpersonateResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -177,6 +181,80 @@ registerRoute({
     },
     403: {
       description: 'Superadmin access required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+// Admin - Impersonate User
+registerRoute({
+  method: 'post',
+  path: '/api/v1/admin/impersonate/{userId}',
+  summary: 'Superadmin Impersonate User',
+  description:
+    'Creates a time-limited support session impersonating a shop user. Mandatory audit log is written. Superadmin only.',
+  tags: ['Admin', 'Impersonation'],
+  request: {
+    params: impersonateUserParamSchema,
+    body: {
+      content: {
+        'application/json': {
+          schema: impersonateUserBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Impersonation session established',
+      content: {
+        'application/json': {
+          schema: impersonateUserResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid input or self-impersonation attempt',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    401: {
+      description: 'Authentication required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    403: {
+      description: 'Forbidden: superadmin access required or cannot impersonate superadmin/banned user',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'User not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+// Admin - Stop Impersonating
+registerRoute({
+  method: 'post',
+  path: '/api/v1/admin/impersonate/stop',
+  summary: 'Stop Active Impersonation',
+  description:
+    'Terminates the active impersonated session and logs termination audit event.',
+  tags: ['Admin', 'Impersonation'],
+  responses: {
+    200: {
+      description: 'Impersonation session terminated',
+      content: {
+        'application/json': {
+          schema: stopImpersonateResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Not currently an active impersonation session',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    401: {
+      description: 'Authentication required',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
   },
