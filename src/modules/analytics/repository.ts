@@ -425,6 +425,111 @@ export class AnalyticsRepository {
       transactions: txByStaff.get(s.staffId) ?? [],
     }));
   }
+
+  async getRewardStatisticsData(
+    businessId: string,
+    window: DateWindow,
+    branchIds?: string[],
+  ): Promise<{
+    programs: Array<{ id: string; name: string }>;
+    txStats: Map<string, { rewardsIssued: number; rewardsRedeemed: number; visits: number }>;
+    outstandingStats: Map<string, number>;
+  }> {
+    if (branchIds && branchIds.length === 0) {
+      return {
+        programs: [],
+        txStats: new Map(),
+        outstandingStats: new Map(),
+      };
+    }
+
+    const programsList = await this.db
+      .select({
+        id: schema.programs.id,
+        name: schema.programs.name,
+      })
+      .from(schema.programs)
+      .where(eq(schema.programs.businessId, businessId))
+      .orderBy(asc(schema.programs.createdAt));
+
+    const txConditions: SQL[] = [
+      eq(schema.transactions.businessId, businessId),
+      gte(schema.transactions.createdAt, window.startDate),
+      lte(schema.transactions.createdAt, window.endDate),
+    ];
+
+    if (branchIds && branchIds.length > 0) {
+      txConditions.push(inArray(schema.transactions.branchId, branchIds));
+    }
+
+    const txRows = await this.db
+      .select({
+        programId: schema.cards.programId,
+        rewardsIssued: sql<number>`COALESCE(SUM(CASE WHEN ${schema.transactions.type} = 'stamp' THEN COALESCE((${schema.transactions.metadata}->>'rewardsEarned')::int, 0) WHEN ${schema.transactions.type} = 'void' THEN -COALESCE((${schema.transactions.metadata}->>'reversedRewards')::int, 0) ELSE 0 END), 0)::int`,
+        rewardsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${schema.transactions.type} = 'redeem' THEN ${schema.transactions.qty} ELSE 0 END), 0)::int`,
+        visits: sql<number>`COALESCE(COUNT(CASE WHEN ${schema.transactions.type} IN ('stamp', 'redeem') THEN 1 END), 0)::int`,
+      })
+      .from(schema.transactions)
+      .innerJoin(schema.cards, eq(schema.transactions.cardId, schema.cards.id))
+      .where(and(...txConditions))
+      .groupBy(schema.cards.programId);
+
+    const txStats = new Map<
+      string,
+      { rewardsIssued: number; rewardsRedeemed: number; visits: number }
+    >();
+    for (const r of txRows) {
+      txStats.set(r.programId, {
+        rewardsIssued: Math.max(0, Number(r.rewardsIssued ?? 0)),
+        rewardsRedeemed: Math.max(0, Number(r.rewardsRedeemed ?? 0)),
+        visits: Number(r.visits ?? 0),
+      });
+    }
+
+    const cardConditions: SQL[] = [
+      eq(schema.cards.businessId, businessId),
+    ];
+
+    if (branchIds && branchIds.length > 0) {
+      cardConditions.push(
+        exists(
+          this.db
+            .select({ one: sql`1` })
+            .from(schema.transactions)
+            .where(
+              and(
+                eq(schema.transactions.cardId, schema.cards.id),
+                eq(schema.transactions.businessId, businessId),
+                inArray(schema.transactions.branchId, branchIds),
+              ),
+            ),
+        ),
+      );
+    }
+
+    const outstandingRows = await this.db
+      .select({
+        programId: schema.cards.programId,
+        rewardsOutstanding: sql<number>`COALESCE(SUM(${schema.cards.rewardsAvailable}), 0)::int`,
+      })
+      .from(schema.cards)
+      .where(and(...cardConditions))
+      .groupBy(schema.cards.programId);
+
+    const outstandingStats = new Map<string, number>();
+    for (const r of outstandingRows) {
+      outstandingStats.set(
+        r.programId,
+        Math.max(0, Number(r.rewardsOutstanding ?? 0)),
+      );
+    }
+
+    return {
+      programs: programsList,
+      txStats,
+      outstandingStats,
+    };
+  }
 }
 
 export const analyticsRepository = new AnalyticsRepository();

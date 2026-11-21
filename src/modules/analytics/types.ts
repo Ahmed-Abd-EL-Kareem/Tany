@@ -192,3 +192,50 @@ export interface RawStaffProfileWithTransactions {
     createdAt: Date;
   }>;
 }
+
+export interface RewardProgramStats {
+  programId: string;
+  programName: string;
+  rewardsIssued: number;
+  rewardsRedeemed: number;
+  rewardsOutstanding: number;
+  averageVisitsToReward: number;
+}
+
+export interface RewardStatisticsSummary {
+  rewardsIssued: number;
+  rewardsRedeemed: number;
+  rewardsOutstanding: number;
+  redemptionRate: number;
+  averageVisitsToReward: number;
+}
+
+export interface RewardStatisticsResponse {
+  period: {
+    type: PeriodType;
+    startDate: string;
+    endDate: string;
+  };
+  branchId?: string;
+  summary: RewardStatisticsSummary;
+  byProgram: RewardProgramStats[];
+}
+
+export interface GetRewardStatisticsOptions {
+  businessId: string;
+  period?: PeriodType;
+  startDate?: string;
+  endDate?: string;
+  branchId?: string;
+  allowedBranchIds?: string[];
+  referenceDate?: Date;
+}
+
+export interface RawProgramRewardStats {
+  programId: string;
+  programName: string;
+  rewardsIssued: number;
+  rewardsRedeemed: number;
+  visits: number;
+}
+

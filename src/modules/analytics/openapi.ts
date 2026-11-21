@@ -9,6 +9,8 @@ import {
   inactiveCustomersResponseSchema,
   staffPerformanceQuerySchema,
   staffPerformanceResponseSchema,
+  rewardStatisticsQuerySchema,
+  rewardStatisticsResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -177,6 +179,53 @@ registerRoute({
       content: {
         'application/json': {
           schema: staffPerformanceResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid query parameters or date range',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    403: {
+      description: 'Forbidden: insufficient role or unauthorized branch access',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+  },
+});
+
+registerRoute({
+  method: 'get',
+  path: '/api/v1/analytics/rewards',
+  summary: 'Get Reward Statistics & Liability',
+  description:
+    'Returns reward statistics (rewards issued, redeemed, outstanding liability, redemption rate, and average visits to earn a reward) overall and broken down by loyalty program.',
+  tags: ['Analytics'],
+  security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  request: {
+    query: rewardStatisticsQuerySchema,
+  },
+  responses: {
+    200: {
+      description: 'Reward statistics successfully retrieved',
+      content: {
+        'application/json': {
+          schema: rewardStatisticsResponseSchema,
         },
       },
     },

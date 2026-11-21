@@ -5,6 +5,7 @@ import {
   getVisitsHandler,
   getInactiveCustomersHandler,
   getStaffPerformanceHandler,
+  getRewardStatisticsHandler,
 } from './controller.js';
 
 export const analyticsRouter = Router();
@@ -43,4 +44,13 @@ analyticsRouter.get(
   resolveTenantContext(),
   requireRole('owner', 'manager'),
   getStaffPerformanceHandler,
+);
+
+// Reward statistics (owner, manager)
+analyticsRouter.get(
+  '/analytics/rewards',
+  requireAuth(),
+  resolveTenantContext(),
+  requireRole('owner', 'manager'),
+  getRewardStatisticsHandler,
 );

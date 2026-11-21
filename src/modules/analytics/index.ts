@@ -24,6 +24,8 @@ export {
   getInactiveCustomersHandler,
   createGetStaffPerformanceHandler,
   getStaffPerformanceHandler,
+  createGetRewardStatisticsHandler,
+  getRewardStatisticsHandler,
 } from './controller.js';
 export * from './schemas.js';
 export * from './types.js';

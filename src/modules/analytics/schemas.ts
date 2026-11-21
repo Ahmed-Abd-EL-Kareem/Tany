@@ -328,3 +328,85 @@ export const staffPerformanceResponseSchema = z.object({
     staff: z.array(staffPerformanceItemSchema),
   }),
 });
+
+export const rewardStatisticsQuerySchema = z
+  .object({
+    period: periodEnum.default('30d').openapi({
+      description: 'Aggregation period (today, 7d, 30d, 90d, custom)',
+      example: '30d',
+    }),
+    startDate: isoDateString.optional().openapi({
+      description: 'Start date for custom period (inclusive ISO 8601 string)',
+      example: '2026-10-01T00:00:00.000Z',
+    }),
+    endDate: isoDateString.optional().openapi({
+      description: 'End date for custom period (inclusive ISO 8601 string)',
+      example: '2026-10-31T23:59:59.999Z',
+    }),
+    branchId: z.string().min(1).optional().openapi({
+      description: 'Optional branch ID filter',
+      example: 'br_cairo_main',
+    }),
+  })
+  .superRefine((data, ctx) => {
+    if (data.period === 'custom') {
+      if (!data.startDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['startDate'],
+          message: 'startDate is required when period is custom',
+        });
+      }
+    }
+    if (data.startDate && data.endDate) {
+      const start = new Date(data.startDate).getTime();
+      const end = new Date(data.endDate).getTime();
+      if (start > end) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['startDate'],
+          message: 'startDate cannot be after endDate',
+        });
+      }
+      const maxSpanMs = 366 * 24 * 60 * 60 * 1000;
+      if (end - start > maxSpanMs) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['endDate'],
+          message: 'Date range cannot exceed 366 days',
+        });
+      }
+    }
+  });
+
+export type RewardStatisticsQueryInput = z.infer<typeof rewardStatisticsQuerySchema>;
+
+export const rewardProgramStatsSchema = z.object({
+  programId: z.string().openapi({ example: 'prg_coffee_rewards' }),
+  programName: z.string().openapi({ example: 'Coffee Loyalty Stamp Card' }),
+  rewardsIssued: z.number().int().openapi({ example: 25 }),
+  rewardsRedeemed: z.number().int().openapi({ example: 20 }),
+  rewardsOutstanding: z.number().int().openapi({ example: 5 }),
+  averageVisitsToReward: z.number().openapi({ example: 10.2 }),
+});
+
+export const rewardStatisticsSummarySchema = z.object({
+  rewardsIssued: z.number().int().openapi({ example: 25 }),
+  rewardsRedeemed: z.number().int().openapi({ example: 20 }),
+  rewardsOutstanding: z.number().int().openapi({ example: 5 }),
+  redemptionRate: z.number().openapi({ example: 80 }),
+  averageVisitsToReward: z.number().openapi({ example: 10.2 }),
+});
+
+export const rewardStatisticsResponseSchema = z.object({
+  data: z.object({
+    period: z.object({
+      type: periodEnum.openapi({ example: '30d' }),
+      startDate: z.string().openapi({ example: '2026-10-22T12:00:00.000Z' }),
+      endDate: z.string().openapi({ example: '2026-11-21T12:00:00.000Z' }),
+    }),
+    branchId: z.string().optional().openapi({ example: 'br_cairo_main' }),
+    summary: rewardStatisticsSummarySchema,
+    byProgram: z.array(rewardProgramStatsSchema),
+  }),
+});

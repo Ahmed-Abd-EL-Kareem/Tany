@@ -6,12 +6,16 @@ import type {
   DateWindow,
   GetInactiveCustomersOptions,
   GetOverviewKpisOptions,
+  GetRewardStatisticsOptions,
   GetStaffPerformanceOptions,
   GetVisitsOverTimeOptions,
   MetricComparison,
   OverviewKpisResponse,
   PaginatedInactiveCustomersResponse,
   PeriodType,
+  RewardProgramStats,
+  RewardStatisticsResponse,
+  RewardStatisticsSummary,
   StaffAnomaly,
   StaffPerformanceItem,
   StaffPerformanceMetrics,
@@ -471,6 +475,118 @@ export class AnalyticsService {
       },
       branchId,
       staff: staffItems,
+    };
+  }
+
+  async getRewardStatistics(
+    options: GetRewardStatisticsOptions,
+  ): Promise<RewardStatisticsResponse> {
+    const {
+      businessId,
+      period = '30d',
+      startDate,
+      endDate,
+      branchId,
+      allowedBranchIds,
+      referenceDate,
+    } = options;
+
+    const { current, periodType } = resolvePeriodWindows(
+      period,
+      startDate,
+      endDate,
+      referenceDate,
+    );
+
+    let branchFilter: string[] | undefined;
+    if (branchId) {
+      branchFilter = [branchId];
+    } else if (allowedBranchIds) {
+      branchFilter = allowedBranchIds;
+    }
+
+    const { programs, txStats, outstandingStats } =
+      await this.repo.getRewardStatisticsData(
+        businessId,
+        current,
+        branchFilter,
+      );
+
+    const programList = [...programs];
+    const seenProgramIds = new Set(programList.map((p) => p.id));
+    for (const [progId] of txStats.entries()) {
+      if (!seenProgramIds.has(progId)) {
+        seenProgramIds.add(progId);
+        programList.push({ id: progId, name: 'Unknown Program' });
+      }
+    }
+    for (const [progId] of outstandingStats.entries()) {
+      if (!seenProgramIds.has(progId)) {
+        seenProgramIds.add(progId);
+        programList.push({ id: progId, name: 'Unknown Program' });
+      }
+    }
+
+    let totalRewardsIssued = 0;
+    let totalRewardsRedeemed = 0;
+    let totalRewardsOutstanding = 0;
+    let totalVisits = 0;
+
+    const byProgram: RewardProgramStats[] = programList.map((p) => {
+      const tx = txStats.get(p.id) ?? {
+        rewardsIssued: 0,
+        rewardsRedeemed: 0,
+        visits: 0,
+      };
+      const outstanding = outstandingStats.get(p.id) ?? 0;
+
+      totalRewardsIssued += tx.rewardsIssued;
+      totalRewardsRedeemed += tx.rewardsRedeemed;
+      totalRewardsOutstanding += outstanding;
+      totalVisits += tx.visits;
+
+      const avgVisits =
+        tx.rewardsIssued > 0
+          ? Number((tx.visits / tx.rewardsIssued).toFixed(1))
+          : 0;
+
+      return {
+        programId: p.id,
+        programName: p.name,
+        rewardsIssued: tx.rewardsIssued,
+        rewardsRedeemed: tx.rewardsRedeemed,
+        rewardsOutstanding: outstanding,
+        averageVisitsToReward: avgVisits,
+      };
+    });
+
+    const redemptionRate =
+      totalRewardsIssued > 0
+        ? Number(((totalRewardsRedeemed / totalRewardsIssued) * 100).toFixed(1))
+        : 0;
+
+    const avgVisitsOverall =
+      totalRewardsIssued > 0
+        ? Number((totalVisits / totalRewardsIssued).toFixed(1))
+        : 0;
+
+    const summary: RewardStatisticsSummary = {
+      rewardsIssued: totalRewardsIssued,
+      rewardsRedeemed: totalRewardsRedeemed,
+      rewardsOutstanding: totalRewardsOutstanding,
+      redemptionRate,
+      averageVisitsToReward: avgVisitsOverall,
+    };
+
+    return {
+      period: {
+        type: periodType,
+        startDate: current.startDate.toISOString(),
+        endDate: current.endDate.toISOString(),
+      },
+      branchId,
+      summary,
+      byProgram,
     };
   }
 }
