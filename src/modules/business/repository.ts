@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type { Business } from '@/db/schema/business.js';
@@ -39,6 +39,49 @@ export class BusinessRepository {
       .returning();
 
     return updated ?? null;
+  }
+
+  async updateStatus(
+    businessId: string,
+    status: 'active' | 'suspended',
+  ): Promise<Business | null> {
+    const [updated] = await this.db
+      .update(schema.businesses)
+      .set({
+        status,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.businesses.id, businessId))
+      .returning();
+
+    return updated ?? null;
+  }
+
+  async revokeBusinessSessions(businessId: string): Promise<number> {
+    const members = await this.db
+      .select({ userId: schema.member.userId })
+      .from(schema.member)
+      .where(eq(schema.member.organizationId, businessId));
+
+    const staff = await this.db
+      .select({ userId: schema.staffProfiles.userId })
+      .from(schema.staffProfiles)
+      .where(eq(schema.staffProfiles.businessId, businessId));
+
+    const userIds = Array.from(
+      new Set([...members.map((m) => m.userId), ...staff.map((s) => s.userId)]),
+    );
+
+    if (userIds.length === 0) {
+      return 0;
+    }
+
+    const deleted = await this.db
+      .delete(schema.session)
+      .where(inArray(schema.session.userId, userIds))
+      .returning({ id: schema.session.id });
+
+    return deleted.length;
   }
 }
 

@@ -70,6 +70,15 @@ export class FeatureNotIncludedError extends AppError {
   }
 }
 
+export class BusinessSuspendedError extends AppError {
+  constructor(
+    message = 'This business has been suspended by the platform administrator',
+    details?: unknown,
+  ) {
+    super(403, 'BUSINESS_SUSPENDED', message, details);
+  }
+}
+
 export class InternalServerError extends AppError {
   constructor(message = 'Internal Server Error', details?: unknown) {
     super(500, 'INTERNAL_SERVER_ERROR', message, details);

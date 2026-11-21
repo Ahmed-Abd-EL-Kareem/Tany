@@ -4,6 +4,7 @@ import {
   getBusinessResponseSchema,
   updateBusinessSchema,
   updateBusinessResponseSchema,
+  suspendBusinessBodySchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -113,6 +114,93 @@ registerRoute({
           schema: errorResponseSchema,
         },
       },
+    },
+  },
+});
+
+registerRoute({
+  method: 'post',
+  path: '/api/v1/admin/businesses/{id}/suspend',
+  summary: 'Suspend Business',
+  description:
+    'Suspends an active business, revokes all user sessions, and blocks public joins and transactions. Superadmin only.',
+  tags: ['Admin', 'Business'],
+  request: {
+    params: z.object({
+      id: z.string().openapi({ description: 'Business ID to suspend', example: 'biz_01hy4abc123' }),
+    }),
+    body: {
+      content: {
+        'application/json': {
+          schema: suspendBusinessBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Business successfully suspended',
+      content: {
+        'application/json': {
+          schema: getBusinessResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Business is already suspended or invalid input',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    401: {
+      description: 'Authentication required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    403: {
+      description: 'Forbidden: superadmin access required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'Business not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+registerRoute({
+  method: 'post',
+  path: '/api/v1/admin/businesses/{id}/reactivate',
+  summary: 'Reactivate Business',
+  description:
+    'Reactivates a suspended business, allowing user logins, public joins, and transactions. Superadmin only.',
+  tags: ['Admin', 'Business'],
+  request: {
+    params: z.object({
+      id: z.string().openapi({ description: 'Business ID to reactivate', example: 'biz_01hy4abc123' }),
+    }),
+  },
+  responses: {
+    200: {
+      description: 'Business successfully reactivated',
+      content: {
+        'application/json': {
+          schema: getBusinessResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Business is already active',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    401: {
+      description: 'Authentication required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    403: {
+      description: 'Forbidden: superadmin access required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'Business not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
     },
   },
 });

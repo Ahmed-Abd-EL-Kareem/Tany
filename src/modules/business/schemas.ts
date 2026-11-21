@@ -57,7 +57,17 @@ export const updateBusinessResponseSchema = z.object({
   data: businessProfileSchema,
 });
 
+export const suspendBusinessBodySchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .max(500, 'Reason cannot exceed 500 characters')
+    .optional()
+    .openapi({ example: 'Terms of service violation - non-payment' }),
+});
+
 export type BusinessProfile = z.infer<typeof businessProfileSchema>;
 export type UpdateBusinessInput = z.infer<typeof updateBusinessSchema>;
+export type SuspendBusinessInput = z.infer<typeof suspendBusinessBodySchema>;
 export type GetBusinessResponse = z.infer<typeof getBusinessResponseSchema>;
 export type UpdateBusinessResponse = z.infer<typeof updateBusinessResponseSchema>;

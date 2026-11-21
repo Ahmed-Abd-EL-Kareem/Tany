@@ -25,3 +25,37 @@ export function createUpdateBusinessHandler(service: BusinessService = defaultBu
 
 export const getBusinessHandler = createGetBusinessHandler();
 export const updateBusinessHandler = createUpdateBusinessHandler();
+
+export function createAdminSuspendBusinessHandler(
+  service: BusinessService = defaultBusinessService,
+) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      const actorId = req.user?.id ?? 'system';
+      const reason = req.body?.reason;
+      const business = await service.suspendBusiness(id, actorId, reason);
+      res.status(200).json({ data: business });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function createAdminReactivateBusinessHandler(
+  service: BusinessService = defaultBusinessService,
+) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = req.params.id as string;
+      const actorId = req.user?.id ?? 'system';
+      const business = await service.reactivateBusiness(id, actorId);
+      res.status(200).json({ data: business });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export const adminSuspendBusinessHandler = createAdminSuspendBusinessHandler();
+export const adminReactivateBusinessHandler = createAdminReactivateBusinessHandler();

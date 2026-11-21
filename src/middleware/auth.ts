@@ -4,7 +4,7 @@ import { eq, and } from 'drizzle-orm';
 import { auth as defaultAuth, type Auth } from '@/modules/auth/auth.js';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
-import { UnauthorizedError, ForbiddenError } from '@/platform/errors.js';
+import { UnauthorizedError, ForbiddenError, BusinessSuspendedError } from '@/platform/errors.js';
 import {
   runWithTenantContext,
   getTenantContext,
@@ -159,12 +159,34 @@ export function resolveTenantContext(options: AuthMiddlewareOptions = {}) {
         role = memberRecord.role as ShopRole;
       }
 
-      // 6. Fetch branches accessible in this business and verify staff status
+      // 6. Suspension check: if the business is suspended, block non-superadmins and revoke session
+      if (businessId !== 'platform' && currentUser.role !== 'superadmin') {
+        try {
+          const [biz] = await db
+            .select({ status: schema.businesses.status })
+            .from(schema.businesses)
+            .where(eq(schema.businesses.id, businessId))
+            .limit(1);
+
+          if (biz && biz.status === 'suspended') {
+            if (currentSession?.id) {
+              await db.delete(schema.session).where(eq(schema.session.id, currentSession.id));
+            }
+            throw new BusinessSuspendedError();
+          }
+        } catch (err) {
+          if (err instanceof BusinessSuspendedError) {
+            throw err;
+          }
+        }
+      }
+
+      // 7. Fetch branches accessible in this business and verify staff status
       let branchIds: string[] = [];
       if (businessId !== 'platform') {
         let staffProfile: { isActive: boolean; branchIds: unknown } | undefined;
 
-        if (role !== 'owner') {
+        if (role !== 'owner' && role !== 'superadmin') {
           try {
             const staffQuery = db
               .select({

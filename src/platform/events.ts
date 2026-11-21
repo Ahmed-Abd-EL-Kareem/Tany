@@ -104,9 +104,22 @@ export interface SubscriptionExpiredPayload {
   expiredAt: string;
 }
 
+export interface BusinessSuspendedPayload {
+  businessId: string;
+  reason?: string;
+  suspendedAt: string;
+}
+
+export interface BusinessReactivatedPayload {
+  businessId: string;
+  reactivatedAt: string;
+}
+
 export interface DomainEventMap {
   'business.registered': BusinessRegisteredPayload;
   'business.updated': BusinessUpdatedPayload;
+  'business.suspended': BusinessSuspendedPayload;
+  'business.reactivated': BusinessReactivatedPayload;
   'brand.updated': BrandUpdatedPayload;
   'program.created': ProgramCreatedPayload;
   'program.published': ProgramPublishedPayload;

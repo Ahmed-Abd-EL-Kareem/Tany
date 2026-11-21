@@ -1,7 +1,11 @@
-import { NotFoundError, BadRequestError } from '@/platform/errors.js';
+import { NotFoundError, BadRequestError, BusinessSuspendedError } from '@/platform/errors.js';
 import { normalizeEgyptianPhone } from '@/platform/phone.js';
 import { programsRepository, type ProgramsRepository } from '@/modules/programs/index.js';
 import { brandService as defaultBrandService, type BrandService } from '@/modules/brand/index.js';
+import {
+  businessRepository as defaultBusinessRepository,
+  type BusinessRepository,
+} from '@/modules/business/index.js';
 import {
   customersService as defaultCustomersService,
   type CustomersService,
@@ -54,6 +58,7 @@ export interface PublicJoinServiceDependencies {
   brandService?: BrandService;
   customersService?: CustomersService;
   cardsService?: CardsService;
+  businessRepository?: BusinessRepository;
 }
 
 export class PublicJoinService {
@@ -61,12 +66,14 @@ export class PublicJoinService {
   private brandService: BrandService;
   private customersService: CustomersService;
   private cardsService: CardsService;
+  private businessRepository: BusinessRepository;
 
   constructor(deps: PublicJoinServiceDependencies = {}) {
     this.programsRepository = deps.programsRepository ?? programsRepository;
     this.brandService = deps.brandService ?? defaultBrandService;
     this.customersService = deps.customersService ?? defaultCustomersService;
     this.cardsService = deps.cardsService ?? defaultCardsService;
+    this.businessRepository = deps.businessRepository ?? defaultBusinessRepository;
   }
 
   async getProgramJoinInfo(programSlug: string): Promise<{
@@ -81,6 +88,11 @@ export class PublicJoinService {
 
     if (program.status !== 'published') {
       throw new BadRequestError('Program is not published and cannot be joined');
+    }
+
+    const business = await this.businessRepository.findById(program.businessId);
+    if (business && business.status === 'suspended') {
+      throw new BusinessSuspendedError();
     }
 
     const brand = await this.brandService.getBrand(program.businessId);
@@ -102,6 +114,11 @@ export class PublicJoinService {
 
     if (program.status !== 'published') {
       throw new BadRequestError('Program is not published and cannot be joined');
+    }
+
+    const business = await this.businessRepository.findById(program.businessId);
+    if (business && business.status === 'suspended') {
+      throw new BusinessSuspendedError();
     }
 
     // 3. Normalize Egyptian phone number
@@ -146,6 +163,11 @@ export class PublicJoinService {
     const card = await this.cardsService.getCardByPublicId(publicId);
     if (!card) {
       throw new NotFoundError('Card not found');
+    }
+
+    const business = await this.businessRepository.findById(card.businessId);
+    if (business && business.status === 'suspended') {
+      throw new BusinessSuspendedError();
     }
 
     const [program, customer, brand] = await Promise.all([
