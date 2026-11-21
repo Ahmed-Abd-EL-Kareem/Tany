@@ -42,7 +42,12 @@ export const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
 
+  EMAIL_PROVIDER: z.enum(['resend', 'brevo', 'console']).default('resend'),
   BREVO_API_KEY: z.string().optional(),
+  BREVO_SMTP_HOST: z.string().default('smtp-relay.brevo.com'),
+  BREVO_SMTP_PORT: z.coerce.number().int().default(587),
+  BREVO_SMTP_USER: z.string().optional(),
+  BREVO_SMTP_KEY: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default('Tany <noreply@itqan.isroot.in>'),
 

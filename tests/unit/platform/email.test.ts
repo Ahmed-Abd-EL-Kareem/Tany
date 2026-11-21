@@ -4,6 +4,7 @@ import {
   ConsoleEmailSender,
   MemoryEmailSender,
   ResendEmailSender,
+  BrevoEmailSender,
 } from '@/platform/email.js';
 
 describe('Platform / Email Sender Abstraction', () => {
@@ -21,6 +22,25 @@ describe('Platform / Email Sender Abstraction', () => {
     it('creates ResendEmailSender when resendApiKey is provided', () => {
       const sender = createEmailSender({
         resendApiKey: 're_test_123456789',
+        env: 'production',
+      });
+      expect(sender).toBeInstanceOf(ResendEmailSender);
+    });
+
+    it('creates BrevoEmailSender when provider is brevo and brevoApiKey is provided', () => {
+      const sender = createEmailSender({
+        provider: 'brevo',
+        brevoApiKey: 'xsmtpsib_test_key_123',
+        env: 'production',
+      });
+      expect(sender).toBeInstanceOf(BrevoEmailSender);
+    });
+
+    it('defaults to ResendEmailSender when both keys are provided but default provider is resend', () => {
+      const sender = createEmailSender({
+        provider: 'resend',
+        resendApiKey: 're_test_key',
+        brevoApiKey: 'xsmtpsib_key',
         env: 'production',
       });
       expect(sender).toBeInstanceOf(ResendEmailSender);
@@ -130,6 +150,86 @@ describe('Platform / Email Sender Abstraction', () => {
 
       const sender = new ResendEmailSender({
         apiKey: 're_secret_key',
+      });
+
+      await expect(
+        sender.send({
+          to: 'user@example.com',
+          subject: 'Network Failure',
+          text: 'Network error test',
+        }),
+      ).resolves.not.toThrow();
+    });
+  });
+
+  describe('BrevoEmailSender', () => {
+    it('sends email via Brevo v3 REST API with proper api-key header and payload', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 201,
+        json: async () => ({ messageId: '<email_brevo_123>' }),
+      });
+      global.fetch = mockFetch;
+
+      const sender = new BrevoEmailSender({
+        apiKey: 'xsmtpsib-test-key-123',
+        from: 'Tany <noreply@itqan.isroot.in>',
+      });
+
+      await sender.send({
+        to: 'merchant@store.eg',
+        subject: 'Reset Password',
+        text: 'Click here: https://tany.app/reset',
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://api.brevo.com/v3/smtp/email',
+        expect.objectContaining({
+          method: 'POST',
+          headers: {
+            'api-key': 'xsmtpsib-test-key-123',
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+        }),
+      );
+
+      const requestBody = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+      expect(requestBody.sender).toEqual({ name: 'Tany', email: 'noreply@itqan.isroot.in' });
+      expect(requestBody.to).toEqual([{ email: 'merchant@store.eg' }]);
+      expect(requestBody.subject).toBe('Reset Password');
+      expect(requestBody.textContent).toBe('Click here: https://tany.app/reset');
+      expect(requestBody.htmlContent).toContain('Click here: https://tany.app/reset');
+    });
+
+    it('handles HTTP error responses from Brevo gracefully without throwing', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async () => 'Invalid key',
+      });
+      global.fetch = mockFetch;
+
+      const sender = new BrevoEmailSender({
+        apiKey: 'invalid_key',
+      });
+
+      await expect(
+        sender.send({
+          to: 'user@example.com',
+          subject: 'Test Failure',
+          text: 'This should fail gracefully',
+        }),
+      ).resolves.not.toThrow();
+    });
+
+    it('handles network-level fetch rejections gracefully without throwing', async () => {
+      const mockFetch = vi.fn().mockRejectedValue(new Error('Connection reset'));
+      global.fetch = mockFetch;
+
+      const sender = new BrevoEmailSender({
+        apiKey: 'test_key',
       });
 
       await expect(

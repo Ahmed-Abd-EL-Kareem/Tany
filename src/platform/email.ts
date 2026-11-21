@@ -105,8 +105,72 @@ export class ResendEmailSender implements EmailSender {
   }
 }
 
+export interface BrevoSenderOptions {
+  apiKey: string;
+  from?: string;
+}
+
+/**
+ * Production email sender backed by Brevo (https://brevo.com)
+ */
+export class BrevoEmailSender implements EmailSender {
+  private apiKey: string;
+  private from: string;
+
+  constructor(options: BrevoSenderOptions) {
+    this.apiKey = options.apiKey;
+    this.from = options.from ?? config.EMAIL_FROM;
+  }
+
+  async send(options: SendEmailOptions): Promise<void> {
+    try {
+      const fromStr = options.from ?? this.from;
+      const match = fromStr.match(/^(?:([^<]+)\s*<)?([^>]+)>?$/);
+      const senderName = match?.[1]?.trim() || 'Tany';
+      const senderEmail = match?.[2]?.trim() || fromStr;
+
+      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': this.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: senderName, email: senderEmail },
+          to: [{ email: options.to }],
+          subject: options.subject,
+          textContent: options.text,
+          htmlContent: options.html ?? (options.text ? `<p>${options.text}</p>` : undefined),
+        }),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        logger.error(
+          {
+            status: response.status,
+            error: errorText,
+            to: options.to,
+          },
+          'Failed to send email via Brevo API',
+        );
+      }
+    } catch (error) {
+      logger.error(
+        {
+          err: error instanceof Error ? error.message : String(error),
+          to: options.to,
+        },
+        'Network error during Brevo email delivery',
+      );
+    }
+  }
+}
+
 export interface EmailSenderFactoryOptions {
   env?: string;
+  provider?: 'resend' | 'brevo' | 'console';
   resendApiKey?: string;
   brevoApiKey?: string;
   from?: string;
@@ -119,16 +183,23 @@ export function createEmailSender(
   options: EmailSenderFactoryOptions = {},
 ): EmailSender {
   const env = options.env ?? config.NODE_ENV;
-  const resendApiKey = options.resendApiKey ?? config.RESEND_API_KEY;
+  const provider = options.provider ?? config.EMAIL_PROVIDER ?? 'resend';
+  const resendApiKey = options.resendApiKey !== undefined ? options.resendApiKey : config.RESEND_API_KEY;
+  const brevoApiKey = options.brevoApiKey !== undefined ? options.brevoApiKey : (config.BREVO_API_KEY ?? config.BREVO_SMTP_KEY);
   const from = options.from ?? config.EMAIL_FROM;
 
   // In test environment, default to MemoryEmailSender to avoid sending live emails
-  if (env === 'test' && !options.resendApiKey) {
+  if (env === 'test' && !options.resendApiKey && !options.brevoApiKey) {
     return new MemoryEmailSender();
   }
 
-  // Use Resend if API key is provided
-  if (resendApiKey && resendApiKey.trim().length > 0) {
+  // If explicitly configured for Brevo
+  if (provider === 'brevo' && brevoApiKey && brevoApiKey.trim().length > 0) {
+    return new BrevoEmailSender({ apiKey: brevoApiKey, from });
+  }
+
+  // Default to Resend if provider is resend (or default) and API key is provided
+  if (provider === 'resend' && resendApiKey && resendApiKey.trim().length > 0) {
     return new ResendEmailSender({ apiKey: resendApiKey, from });
   }
 

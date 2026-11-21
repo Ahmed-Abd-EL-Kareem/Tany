@@ -30,6 +30,9 @@ describe('Config / env validation', () => {
     expect(env.RATE_LIMIT_AUTH_MAX).toBe(10);
     expect(env.STAMP_COOLDOWN_SECONDS).toBe(60);
     expect(env.MESSAGING_PROVIDER).toBe('console');
+    expect(env.EMAIL_PROVIDER).toBe('resend');
+    expect(env.BREVO_SMTP_HOST).toBe('smtp-relay.brevo.com');
+    expect(env.BREVO_SMTP_PORT).toBe(587);
     expect(env.SUPERADMIN_EMAIL).toBe('admin@tany.local');
   });
 
