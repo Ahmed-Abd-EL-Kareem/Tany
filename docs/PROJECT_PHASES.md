@@ -13,7 +13,7 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 | 4 | Stamps, redemptions, transactions | [phases/phase-4.md](phases/phase-4.md) | [x] |
 | 5 | Google Wallet integration | [phases/phase-5.md](phases/phase-5.md) | [x] |
 | 6 | Analytics | [phases/phase-6.md](phases/phase-6.md) | [x] |
-| 7 | Super admin and subscriptions | [phases/phase-7.md](phases/phase-7.md) | [ ] |
+| 7 | Super admin and subscriptions | [phases/phase-7.md](phases/phase-7.md) | [x] |
 | 8 | Messaging and campaigns | [phases/phase-8.md](phases/phase-8.md) | [ ] |
 | 9 | Compliance and hardening | [phases/phase-9.md](phases/phase-9.md) | [ ] |
 | 10 | Production deployment | [phases/phase-10.md](phases/phase-10.md) | [ ] |
