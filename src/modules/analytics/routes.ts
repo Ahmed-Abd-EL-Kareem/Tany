@@ -6,6 +6,7 @@ import {
   getInactiveCustomersHandler,
   getStaffPerformanceHandler,
   getRewardStatisticsHandler,
+  getBranchComparisonHandler,
 } from './controller.js';
 
 export const analyticsRouter = Router();
@@ -53,4 +54,13 @@ analyticsRouter.get(
   resolveTenantContext(),
   requireRole('owner', 'manager'),
   getRewardStatisticsHandler,
+);
+
+// Branch comparison (owner only)
+analyticsRouter.get(
+  '/analytics/branches',
+  requireAuth(),
+  resolveTenantContext(),
+  requireRole('owner'),
+  getBranchComparisonHandler,
 );

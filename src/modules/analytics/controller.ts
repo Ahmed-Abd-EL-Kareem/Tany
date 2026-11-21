@@ -12,6 +12,7 @@ import {
   inactiveCustomersQuerySchema,
   staffPerformanceQuerySchema,
   rewardStatisticsQuerySchema,
+  branchComparisonQuerySchema,
 } from './schemas.js';
 
 export function createGetOverviewHandler(
@@ -288,3 +289,39 @@ export function createGetRewardStatisticsHandler(
 }
 
 export const getRewardStatisticsHandler = createGetRewardStatisticsHandler();
+
+export function createGetBranchComparisonHandler(
+  service: AnalyticsService = defaultService,
+) {
+  return async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const parsed = branchComparisonQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new BadRequestError(
+          'Invalid query parameters',
+          parsed.error.flatten(),
+        );
+      }
+
+      const tenant = requireTenantContext();
+      const { period, startDate, endDate } = parsed.data;
+
+      const result = await service.getBranchComparison({
+        businessId: tenant.businessId,
+        period,
+        startDate,
+        endDate,
+      });
+
+      res.status(200).json({ data: result });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export const getBranchComparisonHandler = createGetBranchComparisonHandler();

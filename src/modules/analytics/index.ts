@@ -26,6 +26,15 @@ export {
   getStaffPerformanceHandler,
   createGetRewardStatisticsHandler,
   getRewardStatisticsHandler,
+  createGetBranchComparisonHandler,
+  getBranchComparisonHandler,
 } from './controller.js';
+export {
+  buildAnalyticsCacheKey,
+  getAnalyticsCache,
+  setAnalyticsCache,
+  invalidateAnalyticsCache,
+  registerAnalyticsCacheSubscribers,
+} from './cache.js';
 export * from './schemas.js';
 export * from './types.js';

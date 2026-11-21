@@ -11,6 +11,8 @@ import {
   staffPerformanceResponseSchema,
   rewardStatisticsQuerySchema,
   rewardStatisticsResponseSchema,
+  branchComparisonQuerySchema,
+  branchComparisonResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -247,6 +249,53 @@ registerRoute({
     },
     403: {
       description: 'Forbidden: insufficient role or unauthorized branch access',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+  },
+});
+
+registerRoute({
+  method: 'get',
+  path: '/api/v1/analytics/branches',
+  summary: 'Get Branch Performance Comparison',
+  description:
+    'Compares activity metrics (customers, visits, stamps issued, voids, net stamps, and redemptions) across all branches of the business. Restricted to store owners.',
+  tags: ['Analytics'],
+  security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  request: {
+    query: branchComparisonQuerySchema,
+  },
+  responses: {
+    200: {
+      description: 'Branch performance comparison metrics successfully retrieved',
+      content: {
+        'application/json': {
+          schema: branchComparisonResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid query parameters or date range',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    403: {
+      description: 'Forbidden: requires store owner role',
       content: {
         'application/json': {
           schema: errorResponseSchema,

@@ -239,3 +239,35 @@ export interface RawProgramRewardStats {
   visits: number;
 }
 
+export interface BranchPerformanceItem {
+  branchId: string;
+  name: string;
+  address: string | null;
+  isActive: boolean;
+  customers: number;
+  visits: number;
+  stampsIssued: number;
+  stampsVoided: number;
+  netStamps: number;
+  redemptions: number;
+}
+
+export interface BranchComparisonResponse {
+  period: {
+    type: PeriodType;
+    startDate: string;
+    endDate: string;
+  };
+  branches: BranchPerformanceItem[];
+}
+
+export interface GetBranchComparisonOptions {
+  businessId: string;
+  period?: PeriodType;
+  startDate?: string;
+  endDate?: string;
+  referenceDate?: Date;
+  bypassCache?: boolean;
+}
+
+

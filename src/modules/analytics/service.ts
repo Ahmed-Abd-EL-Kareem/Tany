@@ -1,9 +1,18 @@
+import type { Redis } from 'ioredis';
+import { getRedisClient } from '@/platform/redis.js';
 import {
   analyticsRepository as defaultRepo,
   type AnalyticsRepository,
 } from './repository.js';
+import {
+  buildAnalyticsCacheKey,
+  getAnalyticsCache,
+  setAnalyticsCache,
+} from './cache.js';
 import type {
+  BranchComparisonResponse,
   DateWindow,
+  GetBranchComparisonOptions,
   GetInactiveCustomersOptions,
   GetOverviewKpisOptions,
   GetRewardStatisticsOptions,
@@ -152,13 +161,16 @@ export function resolvePeriodWindows(
 
 export interface AnalyticsServiceDependencies {
   repo?: AnalyticsRepository;
+  redisClient?: Redis;
 }
 
 export class AnalyticsService {
   private repo: AnalyticsRepository;
+  private redisClient: Redis;
 
   constructor(deps: AnalyticsServiceDependencies = {}) {
     this.repo = deps.repo ?? defaultRepo;
+    this.redisClient = deps.redisClient ?? getRedisClient();
   }
 
   async getOverviewKpis(
@@ -588,6 +600,62 @@ export class AnalyticsService {
       summary,
       byProgram,
     };
+  }
+
+  async getBranchComparison(
+    options: GetBranchComparisonOptions,
+  ): Promise<BranchComparisonResponse> {
+    const {
+      businessId,
+      period = '30d',
+      startDate,
+      endDate,
+      referenceDate,
+      bypassCache = false,
+    } = options;
+
+    const cacheKey = buildAnalyticsCacheKey(businessId, 'branches', {
+      period,
+      startDate,
+      endDate,
+    });
+
+    if (!bypassCache) {
+      const cached = await getAnalyticsCache<BranchComparisonResponse>(
+        cacheKey,
+        this.redisClient,
+      );
+      if (cached) {
+        return cached;
+      }
+    }
+
+    const { current, periodType } = resolvePeriodWindows(
+      period,
+      startDate,
+      endDate,
+      referenceDate,
+    );
+
+    const branches = await this.repo.getBranchComparisonData(
+      businessId,
+      current,
+    );
+
+    const response: BranchComparisonResponse = {
+      period: {
+        type: periodType,
+        startDate: current.startDate.toISOString(),
+        endDate: current.endDate.toISOString(),
+      },
+      branches,
+    };
+
+    if (!bypassCache) {
+      await setAnalyticsCache(cacheKey, response, 60, this.redisClient);
+    }
+
+    return response;
   }
 }
 

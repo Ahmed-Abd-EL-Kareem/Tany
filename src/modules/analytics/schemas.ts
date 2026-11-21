@@ -410,3 +410,75 @@ export const rewardStatisticsResponseSchema = z.object({
     byProgram: z.array(rewardProgramStatsSchema),
   }),
 });
+
+export const branchComparisonQuerySchema = z
+  .object({
+    period: periodEnum.default('30d').openapi({
+      description: 'Aggregation period (today, 7d, 30d, 90d, custom)',
+      example: '30d',
+    }),
+    startDate: isoDateString.optional().openapi({
+      description: 'Start date for custom period (inclusive ISO 8601 string)',
+      example: '2026-10-01T00:00:00.000Z',
+    }),
+    endDate: isoDateString.optional().openapi({
+      description: 'End date for custom period (inclusive ISO 8601 string)',
+      example: '2026-10-31T23:59:59.999Z',
+    }),
+  })
+  .superRefine((data, ctx) => {
+    if (data.period === 'custom') {
+      if (!data.startDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['startDate'],
+          message: 'startDate is required when period is custom',
+        });
+      }
+    }
+    if (data.startDate && data.endDate) {
+      const start = new Date(data.startDate).getTime();
+      const end = new Date(data.endDate).getTime();
+      if (start > end) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['startDate'],
+          message: 'startDate cannot be after endDate',
+        });
+      }
+      const maxSpanMs = 366 * 24 * 60 * 60 * 1000;
+      if (end - start > maxSpanMs) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['endDate'],
+          message: 'Date range cannot exceed 366 days',
+        });
+      }
+    }
+  });
+
+export type BranchComparisonQueryInput = z.infer<typeof branchComparisonQuerySchema>;
+
+export const branchPerformanceItemSchema = z.object({
+  branchId: z.string().openapi({ example: 'br_cairo_nasr_city' }),
+  name: z.string().openapi({ example: 'Nasr City Branch' }),
+  address: z.string().nullable().openapi({ example: '12 Abbas El Akkad St' }),
+  isActive: z.boolean().openapi({ example: true }),
+  customers: z.number().int().openapi({ example: 120 }),
+  visits: z.number().int().openapi({ example: 450 }),
+  stampsIssued: z.number().int().openapi({ example: 600 }),
+  stampsVoided: z.number().int().openapi({ example: 10 }),
+  netStamps: z.number().int().openapi({ example: 590 }),
+  redemptions: z.number().int().openapi({ example: 35 }),
+});
+
+export const branchComparisonResponseSchema = z.object({
+  data: z.object({
+    period: z.object({
+      type: periodEnum.openapi({ example: '30d' }),
+      startDate: z.string().openapi({ example: '2026-10-22T12:00:00.000Z' }),
+      endDate: z.string().openapi({ example: '2026-11-21T12:00:00.000Z' }),
+    }),
+    branches: z.array(branchPerformanceItemSchema),
+  }),
+});

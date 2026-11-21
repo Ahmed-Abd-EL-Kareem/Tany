@@ -18,6 +18,7 @@ import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type {
+  BranchPerformanceItem,
   CustomerStats,
   DateWindow,
   InactiveCustomerItem,
@@ -529,6 +530,88 @@ export class AnalyticsRepository {
       txStats,
       outstandingStats,
     };
+  }
+
+  async getBranchComparisonData(
+    businessId: string,
+    window: DateWindow,
+  ): Promise<BranchPerformanceItem[]> {
+    const branchList = await this.db
+      .select({
+        id: schema.branches.id,
+        name: schema.branches.name,
+        address: schema.branches.address,
+        isActive: schema.branches.isActive,
+      })
+      .from(schema.branches)
+      .where(eq(schema.branches.businessId, businessId))
+      .orderBy(asc(schema.branches.createdAt));
+
+    const txConditions = [
+      eq(schema.transactions.businessId, businessId),
+      gte(schema.transactions.createdAt, window.startDate),
+      lte(schema.transactions.createdAt, window.endDate),
+    ];
+
+    const txRows = await this.db
+      .select({
+        branchId: schema.transactions.branchId,
+        customers: sql<number>`COALESCE(COUNT(DISTINCT ${schema.cards.customerId}), 0)::int`,
+        visits: sql<number>`COALESCE(COUNT(CASE WHEN ${schema.transactions.type} IN ('stamp', 'redeem') THEN 1 END), 0)::int`,
+        stampsIssued: sql<number>`COALESCE(SUM(CASE WHEN ${schema.transactions.type} = 'stamp' THEN ${schema.transactions.qty} ELSE 0 END), 0)::int`,
+        stampsVoided: sql<number>`COALESCE(SUM(CASE WHEN ${schema.transactions.type} = 'void' THEN ${schema.transactions.qty} ELSE 0 END), 0)::int`,
+        redemptions: sql<number>`COALESCE(SUM(CASE WHEN ${schema.transactions.type} = 'redeem' THEN ${schema.transactions.qty} ELSE 0 END), 0)::int`,
+      })
+      .from(schema.transactions)
+      .innerJoin(schema.cards, eq(schema.transactions.cardId, schema.cards.id))
+      .where(and(...txConditions))
+      .groupBy(schema.transactions.branchId);
+
+    const statsByBranch = new Map<
+      string,
+      {
+        customers: number;
+        visits: number;
+        stampsIssued: number;
+        stampsVoided: number;
+        redemptions: number;
+      }
+    >();
+
+    for (const r of txRows) {
+      statsByBranch.set(r.branchId, {
+        customers: Number(r.customers ?? 0),
+        visits: Number(r.visits ?? 0),
+        stampsIssued: Number(r.stampsIssued ?? 0),
+        stampsVoided: Number(r.stampsVoided ?? 0),
+        redemptions: Number(r.redemptions ?? 0),
+      });
+    }
+
+    return branchList.map((b) => {
+      const stats = statsByBranch.get(b.id) ?? {
+        customers: 0,
+        visits: 0,
+        stampsIssued: 0,
+        stampsVoided: 0,
+        redemptions: 0,
+      };
+
+      const netStamps = Math.max(0, stats.stampsIssued - stats.stampsVoided);
+
+      return {
+        branchId: b.id,
+        name: b.name,
+        address: b.address,
+        isActive: b.isActive,
+        customers: stats.customers,
+        visits: stats.visits,
+        stampsIssued: stats.stampsIssued,
+        stampsVoided: stats.stampsVoided,
+        netStamps,
+        redemptions: stats.redemptions,
+      };
+    });
   }
 }
 
