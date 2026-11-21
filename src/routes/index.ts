@@ -12,6 +12,8 @@ import { cardsRouter } from '@/modules/cards/index.js';
 import { stampsRouter } from '@/modules/stamps/index.js';
 import { walletRouter } from '@/modules/wallet/index.js';
 import { analyticsRouter } from '@/modules/analytics/index.js';
+import { subscriptionsRouter } from '@/modules/subscriptions/index.js';
+import { adminRouter } from '@/modules/admin/index.js';
 
 export const apiRouter = Router();
 
@@ -28,3 +30,5 @@ apiRouter.use(cardsRouter);
 apiRouter.use(stampsRouter);
 apiRouter.use(walletRouter);
 apiRouter.use(analyticsRouter);
+apiRouter.use(subscriptionsRouter);
+apiRouter.use(adminRouter);

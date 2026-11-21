@@ -3,6 +3,7 @@ import { config } from '@/config/env.js';
 import { logger } from '@/config/logger.js';
 import { registerAuditSubscribers } from '@/modules/audit/index.js';
 import { registerWalletSubscribers } from '@/modules/wallet/index.js';
+import { registerSubscriptionsSubscribers } from '@/modules/subscriptions/index.js';
 import { type Server } from 'node:http';
 
 let server: Server | null = null;
@@ -10,6 +11,7 @@ let server: Server | null = null;
 export function startServer(): Server {
   registerAuditSubscribers();
   registerWalletSubscribers();
+  registerSubscriptionsSubscribers();
 
   server = app.listen(config.PORT, () => {
     logger.info(
