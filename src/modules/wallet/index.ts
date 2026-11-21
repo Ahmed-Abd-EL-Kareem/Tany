@@ -10,6 +10,8 @@ export * from './config.js';
 export * from './mapper.js';
 export * from './schemas.js';
 export * from './controller.js';
+export * from './queue.js';
+export * from './subscribers.js';
 export { walletRouter } from './routes.js';
 export { WalletRepository, walletRepository, type WalletRepositoryDependencies } from './repository.js';
 export { WalletService, walletService, type WalletServiceDependencies } from './service.js';

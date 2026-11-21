@@ -110,6 +110,10 @@ export class CardsService {
     return this.repository.findByPublicId(publicId);
   }
 
+  async getCardById(cardId: string): Promise<Card | null> {
+    return this.repository.findById(cardId);
+  }
+
   async getCardByToken(businessId: string, plainToken: string): Promise<Card | null> {
     if (!plainToken || typeof plainToken !== 'string') {
       return null;

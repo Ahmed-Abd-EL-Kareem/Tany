@@ -184,6 +184,10 @@ describe('Wallet Object Mapping & Save Link', () => {
             if (publicId === sampleCard.publicId) return sampleCard;
             return null;
           }),
+          getCardById: vi.fn().mockImplementation(async (cardId: string) => {
+            if (cardId === sampleCard.id) return sampleCard;
+            return null;
+          }),
         },
         customersService: {
           getCustomerById: vi.fn().mockImplementation(async (businessId: string, id: string) => {

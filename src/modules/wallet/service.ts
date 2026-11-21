@@ -1,6 +1,9 @@
 import { NotFoundError } from '@/platform/errors.js';
 import { generateUuid } from '@/platform/ids.js';
-import { programsService as defaultProgramsService } from '@/modules/programs/index.js';
+import {
+  programsService as defaultProgramsService,
+  programsRepository as defaultProgramsRepository,
+} from '@/modules/programs/index.js';
 import { brandService as defaultBrandService } from '@/modules/brand/index.js';
 import { cardsService as defaultCardsService } from '@/modules/cards/index.js';
 import { customersService as defaultCustomersService } from '@/modules/customers/index.js';
@@ -14,7 +17,7 @@ import { WalletRepository, walletRepository as defaultRepository } from './repos
 import { getWalletClient } from './index.js';
 import { isWalletConfigured, parseWalletConfig } from './config.js';
 import { mapProgramAndBrandToWalletClass, mapCardToWalletObject } from './mapper.js';
-import type { WalletClient } from './types.js';
+import type { WalletClient, WalletObjectPayload } from './types.js';
 
 export interface WalletServiceDependencies {
   repository?: WalletRepository;
@@ -22,11 +25,15 @@ export interface WalletServiceDependencies {
   programsService?: {
     getProgramById(businessId: string, id: string): Promise<Program | null>;
   };
+  programsRepository?: {
+    list(businessId: string, filters: { page: number; limit: number }): Promise<{ items: Program[] }>;
+  };
   brandService?: {
     getBrand(explicitBusinessId?: string): Promise<BusinessBrand>;
   };
   cardsService?: {
     getCardByPublicId(publicId: string): Promise<Card | null>;
+    getCardById(cardId: string): Promise<Card | null>;
   };
   customersService?: {
     getCustomerById(businessId: string, id: string): Promise<Customer | null>;
@@ -42,11 +49,15 @@ export class WalletService {
   private programsService: {
     getProgramById(businessId: string, id: string): Promise<Program | null>;
   };
+  private programsRepository: {
+    list(businessId: string, filters: { page: number; limit: number }): Promise<{ items: Program[] }>;
+  };
   private brandService: {
     getBrand(explicitBusinessId?: string): Promise<BusinessBrand>;
   };
   private cardsService: {
     getCardByPublicId(publicId: string): Promise<Card | null>;
+    getCardById(cardId: string): Promise<Card | null>;
   };
   private customersService: {
     getCustomerById(businessId: string, id: string): Promise<Customer | null>;
@@ -59,6 +70,7 @@ export class WalletService {
     this.repository = deps.repository ?? defaultRepository;
     this.client = deps.client ?? null;
     this.programsService = deps.programsService ?? defaultProgramsService;
+    this.programsRepository = deps.programsRepository ?? defaultProgramsRepository;
     this.brandService = deps.brandService ?? defaultBrandService;
     this.cardsService = deps.cardsService ?? defaultCardsService;
     this.customersService = deps.customersService ?? defaultCustomersService;
@@ -195,6 +207,48 @@ export class WalletService {
     });
 
     return { saveUrl };
+  }
+
+  async patchCardWalletObject(businessId: string, cardId: string): Promise<void> {
+    const walletObject = await this.repository.findObjectByCardId(businessId, cardId);
+    if (!walletObject) {
+      // Pass was never saved to Google Wallet; skip network patch
+      return;
+    }
+
+    const card = await this.cardsService.getCardById(cardId);
+    if (!card || card.businessId !== businessId) {
+      return;
+    }
+
+    const patch: Partial<WalletObjectPayload> = {
+      loyaltyPoints: {
+        balance: card.stamps,
+        label: 'Stamps',
+      },
+      secondaryLoyaltyPoints: {
+        balance: card.rewardsAvailable,
+        label: 'Rewards',
+      },
+    };
+
+    const client = this.getClient();
+    await client.patchObject(walletObject.objectId, patch);
+
+    await this.repository.upsertObject({
+      ...walletObject,
+      lastSyncedAt: new Date(),
+    });
+  }
+
+  async syncBusinessClasses(businessId: string): Promise<void> {
+    const result = await this.programsRepository.list(businessId, { page: 1, limit: 100 });
+    for (const program of result.items) {
+      const existingClass = await this.repository.findByProgramId(businessId, program.id);
+      if (existingClass) {
+        await this.syncProgramClass(businessId, program.id);
+      }
+    }
   }
 
   async getObjectByCardId(businessId: string, cardId: string): Promise<WalletObject | null> {
