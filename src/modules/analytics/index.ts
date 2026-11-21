@@ -19,6 +19,8 @@ export {
   getOverviewHandler,
   createGetVisitsHandler,
   getVisitsHandler,
+  createGetInactiveCustomersHandler,
+  getInactiveCustomersHandler,
 } from './controller.js';
 export * from './schemas.js';
 export * from './types.js';

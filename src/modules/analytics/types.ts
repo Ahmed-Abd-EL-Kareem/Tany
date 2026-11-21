@@ -85,3 +85,47 @@ export interface GetVisitsOverTimeOptions {
   timezone?: string;
   referenceDate?: Date;
 }
+
+export interface InactiveCustomerItem {
+  customerId: string;
+  name: string;
+  phone: string;
+  marketingConsent: boolean;
+  cardId: string;
+  programId: string;
+  programName: string;
+  stamps: number;
+  stampsRequired: number;
+  stampsToReward: number;
+  rewardsAvailable: number;
+  lastVisitAt: string | null;
+  daysInactive: number;
+}
+
+export interface InactiveCustomersFilter {
+  inactiveDays: number;
+  stampsToReward?: number;
+  branchId?: string;
+  page: number;
+  limit: number;
+  sortBy: 'lastVisitAt' | 'stamps' | 'name';
+  sortOrder: 'asc' | 'desc';
+}
+
+export interface GetInactiveCustomersOptions {
+  businessId: string;
+  inactiveDays?: number;
+  stampsToReward?: number;
+  branchId?: string;
+  allowedBranchIds?: string[];
+  page?: number;
+  limit?: number;
+  sortBy?: 'lastVisitAt' | 'stamps' | 'name';
+  sortOrder?: 'asc' | 'desc';
+  referenceDate?: Date;
+}
+
+export interface PaginatedInactiveCustomersResponse {
+  items: InactiveCustomerItem[];
+  total: number;
+}

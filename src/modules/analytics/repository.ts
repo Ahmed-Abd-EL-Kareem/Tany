@@ -1,11 +1,29 @@
-import { eq, and, gte, lte, isNull, inArray, count, sql } from 'drizzle-orm';
+import {
+  eq,
+  and,
+  or,
+  gte,
+  lte,
+  gt,
+  isNull,
+  inArray,
+  count,
+  desc,
+  asc,
+  exists,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type {
   CustomerStats,
   DateWindow,
+  InactiveCustomerItem,
+  InactiveCustomersFilter,
   IntervalType,
+  PaginatedInactiveCustomersResponse,
   PeriodTransactionStats,
 } from './types.js';
 
@@ -184,6 +202,146 @@ export class AnalyticsRepository {
       stamps: Math.max(0, Number(r.stamps ?? 0)),
       redemptions: Number(r.redemptions ?? 0),
     }));
+  }
+
+  async getInactiveCustomers(
+    businessId: string,
+    filter: InactiveCustomersFilter,
+    branchIds?: string[],
+    referenceDate: Date = new Date(),
+  ): Promise<PaginatedInactiveCustomersResponse> {
+    if (branchIds && branchIds.length === 0) {
+      return { items: [], total: 0 };
+    }
+
+    const cutoffDate = new Date(
+      referenceDate.getTime() - filter.inactiveDays * 24 * 60 * 60 * 1000,
+    );
+
+    const conditions: SQL[] = [
+      eq(schema.customers.businessId, businessId),
+      isNull(schema.customers.deletedAt),
+      eq(schema.cards.businessId, businessId),
+      eq(schema.programs.businessId, businessId),
+      or(
+        lte(schema.cards.lastVisitAt, cutoffDate),
+        and(isNull(schema.cards.lastVisitAt), lte(schema.cards.createdAt, cutoffDate)),
+      )!,
+    ];
+
+    if (filter.stampsToReward !== undefined) {
+      conditions.push(
+        and(
+          lte(
+            sql`${schema.programs.stampsRequired} - ${schema.cards.stamps}`,
+            filter.stampsToReward,
+          ),
+          gt(
+            sql`${schema.programs.stampsRequired} - ${schema.cards.stamps}`,
+            0,
+          ),
+        )!,
+      );
+    }
+
+    if (branchIds && branchIds.length > 0) {
+      conditions.push(
+        exists(
+          this.db
+            .select({ one: sql`1` })
+            .from(schema.transactions)
+            .where(
+              and(
+                eq(schema.transactions.cardId, schema.cards.id),
+                inArray(schema.transactions.branchId, branchIds),
+              ),
+            ),
+        ),
+      );
+    }
+
+    const [countResult] = await this.db
+      .select({ count: count() })
+      .from(schema.cards)
+      .innerJoin(schema.customers, eq(schema.cards.customerId, schema.customers.id))
+      .innerJoin(schema.programs, eq(schema.cards.programId, schema.programs.id))
+      .where(and(...conditions));
+
+    const total = Number(countResult?.count ?? 0);
+    if (total === 0) {
+      return { items: [], total: 0 };
+    }
+
+    let orderBy: SQL;
+    if (filter.sortBy === 'stamps') {
+      orderBy =
+        filter.sortOrder === 'desc'
+          ? desc(schema.cards.stamps)
+          : asc(schema.cards.stamps);
+    } else if (filter.sortBy === 'name') {
+      orderBy =
+        filter.sortOrder === 'desc'
+          ? desc(schema.customers.name)
+          : asc(schema.customers.name);
+    } else {
+      const visitCoalesce = sql`COALESCE(${schema.cards.lastVisitAt}, ${schema.cards.createdAt})`;
+      orderBy =
+        filter.sortOrder === 'desc'
+          ? desc(visitCoalesce)
+          : asc(visitCoalesce);
+    }
+
+    const offset = (filter.page - 1) * filter.limit;
+
+    const rows = await this.db
+      .select({
+        customerId: schema.customers.id,
+        name: schema.customers.name,
+        phone: schema.customers.phone,
+        marketingConsent: schema.customers.marketingConsent,
+        cardId: schema.cards.id,
+        programId: schema.programs.id,
+        programName: schema.programs.name,
+        stamps: schema.cards.stamps,
+        stampsRequired: schema.programs.stampsRequired,
+        rewardsAvailable: schema.cards.rewardsAvailable,
+        lastVisitAt: schema.cards.lastVisitAt,
+        cardCreatedAt: schema.cards.createdAt,
+      })
+      .from(schema.cards)
+      .innerJoin(schema.customers, eq(schema.cards.customerId, schema.customers.id))
+      .innerJoin(schema.programs, eq(schema.cards.programId, schema.programs.id))
+      .where(and(...conditions))
+      .orderBy(orderBy)
+      .limit(filter.limit)
+      .offset(offset);
+
+    const items: InactiveCustomerItem[] = rows.map((r) => {
+      const lastActive = r.lastVisitAt ? new Date(r.lastVisitAt) : new Date(r.cardCreatedAt);
+      const daysInactive = Math.max(
+        0,
+        Math.floor((referenceDate.getTime() - lastActive.getTime()) / (24 * 60 * 60 * 1000)),
+      );
+      const stampsToReward = Math.max(0, r.stampsRequired - r.stamps);
+
+      return {
+        customerId: r.customerId,
+        name: r.name,
+        phone: r.phone,
+        marketingConsent: r.marketingConsent,
+        cardId: r.cardId,
+        programId: r.programId,
+        programName: r.programName,
+        stamps: r.stamps,
+        stampsRequired: r.stampsRequired,
+        stampsToReward,
+        rewardsAvailable: r.rewardsAvailable,
+        lastVisitAt: r.lastVisitAt ? r.lastVisitAt.toISOString() : null,
+        daysInactive,
+      };
+    });
+
+    return { items, total };
   }
 }
 

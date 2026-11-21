@@ -5,6 +5,8 @@ import {
   overviewKpisResponseSchema,
   visitsQuerySchema,
   visitsOverTimeResponseSchema,
+  inactiveCustomersQuerySchema,
+  inactiveCustomersResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -84,6 +86,53 @@ registerRoute({
     },
     400: {
       description: 'Invalid query parameters, interval, or date range',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+    403: {
+      description: 'Forbidden: insufficient role or unauthorized branch access',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
+  },
+});
+
+registerRoute({
+  method: 'get',
+  path: '/api/v1/analytics/inactive-customers',
+  summary: 'Get Inactive & Near-Reward Customers (Win-Back List)',
+  description:
+    'Returns a paginated list of customers who have been inactive for N days, with optional filtering for customers within X stamps of earning a reward.',
+  tags: ['Analytics'],
+  security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  request: {
+    query: inactiveCustomersQuerySchema,
+  },
+  responses: {
+    200: {
+      description: 'Inactive customers successfully retrieved',
+      content: {
+        'application/json': {
+          schema: inactiveCustomersResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid query parameters or pagination arguments',
       content: {
         'application/json': {
           schema: errorResponseSchema,

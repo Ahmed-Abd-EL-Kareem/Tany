@@ -4,10 +4,12 @@ import {
 } from './repository.js';
 import type {
   DateWindow,
+  GetInactiveCustomersOptions,
   GetOverviewKpisOptions,
   GetVisitsOverTimeOptions,
   MetricComparison,
   OverviewKpisResponse,
+  PaginatedInactiveCustomersResponse,
   PeriodType,
   VisitsBucket,
   VisitsOverTimeResponse,
@@ -339,6 +341,45 @@ export class AnalyticsService {
       totalVisits,
       buckets,
     };
+  }
+
+  async getInactiveCustomers(
+    options: GetInactiveCustomersOptions,
+  ): Promise<PaginatedInactiveCustomersResponse> {
+    const {
+      businessId,
+      inactiveDays = 30,
+      stampsToReward,
+      branchId,
+      allowedBranchIds,
+      page = 1,
+      limit = 20,
+      sortBy = 'lastVisitAt',
+      sortOrder = 'asc',
+      referenceDate = new Date(),
+    } = options;
+
+    let branchFilter: string[] | undefined;
+    if (branchId) {
+      branchFilter = [branchId];
+    } else if (allowedBranchIds) {
+      branchFilter = allowedBranchIds;
+    }
+
+    return this.repo.getInactiveCustomers(
+      businessId,
+      {
+        inactiveDays,
+        stampsToReward,
+        branchId,
+        page,
+        limit,
+        sortBy,
+        sortOrder,
+      },
+      branchFilter,
+      referenceDate,
+    );
   }
 }
 

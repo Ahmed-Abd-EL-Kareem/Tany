@@ -1,11 +1,16 @@
 import { type Request, type Response, type NextFunction } from 'express';
 import { BadRequestError, ForbiddenError } from '@/platform/errors.js';
+import { buildPaginationMeta } from '@/platform/pagination.js';
 import { requireTenantContext } from '@/platform/tenant-context.js';
 import {
   analyticsService as defaultService,
   type AnalyticsService,
 } from './service.js';
-import { overviewQuerySchema, visitsQuerySchema } from './schemas.js';
+import {
+  overviewQuerySchema,
+  visitsQuerySchema,
+  inactiveCustomersQuerySchema,
+} from './schemas.js';
 
 export function createGetOverviewHandler(
   service: AnalyticsService = defaultService,
@@ -113,3 +118,67 @@ export function createGetVisitsHandler(
 }
 
 export const getVisitsHandler = createGetVisitsHandler();
+
+export function createGetInactiveCustomersHandler(
+  service: AnalyticsService = defaultService,
+) {
+  return async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const parsed = inactiveCustomersQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new BadRequestError(
+          'Invalid query parameters',
+          parsed.error.flatten(),
+        );
+      }
+
+      const tenant = requireTenantContext();
+      const {
+        inactiveDays,
+        stampsToReward,
+        branchId,
+        page,
+        limit,
+        sortBy,
+        sortOrder,
+      } = parsed.data;
+
+      // Enforce branch access rules
+      if (tenant.role === 'manager') {
+        if (branchId) {
+          if (!tenant.branchIds.includes(branchId)) {
+            throw new ForbiddenError(
+              'You do not have access to view analytics for this branch',
+            );
+          }
+        }
+      }
+
+      const { items, total } = await service.getInactiveCustomers({
+        businessId: tenant.businessId,
+        inactiveDays,
+        stampsToReward,
+        branchId,
+        allowedBranchIds:
+          tenant.role === 'manager' && !branchId
+            ? tenant.branchIds
+            : undefined,
+        page,
+        limit,
+        sortBy,
+        sortOrder,
+      });
+
+      const meta = buildPaginationMeta(total, { page, limit });
+      res.status(200).json({ data: items, meta });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export const getInactiveCustomersHandler = createGetInactiveCustomersHandler();

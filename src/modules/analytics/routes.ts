@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { requireAuth, resolveTenantContext, requireRole } from '@/middleware/auth.js';
-import { getOverviewHandler, getVisitsHandler } from './controller.js';
+import {
+  getOverviewHandler,
+  getVisitsHandler,
+  getInactiveCustomersHandler,
+} from './controller.js';
 
 export const analyticsRouter = Router();
 
@@ -20,4 +24,13 @@ analyticsRouter.get(
   resolveTenantContext(),
   requireRole('owner', 'manager'),
   getVisitsHandler,
+);
+
+// Inactive and near-reward customers win-back list (owner, manager)
+analyticsRouter.get(
+  '/analytics/inactive-customers',
+  requireAuth(),
+  resolveTenantContext(),
+  requireRole('owner', 'manager'),
+  getInactiveCustomersHandler,
 );

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import '@/platform/openapi.js';
+import { paginationMetaSchema } from '@/platform/pagination.js';
 
 export const periodEnum = z.enum([
   'today',
@@ -187,4 +188,52 @@ export const visitsOverTimeResponseSchema = z.object({
     totalVisits: z.number().int().openapi({ example: 350 }),
     buckets: z.array(visitsBucketSchema),
   }),
+});
+
+export const inactiveCustomersQuerySchema = z.object({
+  inactiveDays: z.coerce.number().int().min(1).default(30).openapi({
+    description: 'Minimum days of inactivity (no visits)',
+    example: 30,
+  }),
+  stampsToReward: z.coerce.number().int().min(1).optional().openapi({
+    description: 'Filter customers within X stamps of earning a reward',
+    example: 2,
+  }),
+  branchId: z.string().min(1).optional().openapi({
+    description: 'Optional branch ID filter',
+    example: 'br_cairo_main',
+  }),
+  page: z.coerce.number().int().min(1).default(1).openapi({ example: 1 }),
+  limit: z.coerce.number().int().min(1).max(100).default(20).openapi({ example: 20 }),
+  sortBy: z.enum(['lastVisitAt', 'stamps', 'name']).default('lastVisitAt').openapi({
+    description: 'Sort field',
+    example: 'lastVisitAt',
+  }),
+  sortOrder: z.enum(['asc', 'desc']).default('asc').openapi({
+    description: 'Sort order: asc or desc',
+    example: 'asc',
+  }),
+});
+
+export type InactiveCustomersQueryInput = z.infer<typeof inactiveCustomersQuerySchema>;
+
+export const inactiveCustomerItemSchema = z.object({
+  customerId: z.string().openapi({ example: 'cst_123' }),
+  name: z.string().openapi({ example: 'Omar Ali' }),
+  phone: z.string().openapi({ example: '+201012345678' }),
+  marketingConsent: z.boolean().openapi({ example: true }),
+  cardId: z.string().openapi({ example: 'crd_456' }),
+  programId: z.string().openapi({ example: 'prg_789' }),
+  programName: z.string().openapi({ example: 'Coffee Stamp Card' }),
+  stamps: z.number().int().openapi({ example: 8 }),
+  stampsRequired: z.number().int().openapi({ example: 10 }),
+  stampsToReward: z.number().int().openapi({ example: 2 }),
+  rewardsAvailable: z.number().int().openapi({ example: 0 }),
+  lastVisitAt: z.string().nullable().openapi({ example: '2026-10-15T14:30:00.000Z' }),
+  daysInactive: z.number().int().openapi({ example: 37 }),
+});
+
+export const inactiveCustomersResponseSchema = z.object({
+  data: z.array(inactiveCustomerItemSchema),
+  meta: paginationMetaSchema,
 });
