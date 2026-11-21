@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, resolveTenantContext, requireRole } from '@/middleware/auth.js';
-import { getPlansHandler } from './controller.js';
+import { getPlansHandler, getCurrentSubscriptionHandler } from './controller.js';
 
 export const subscriptionsRouter = Router();
 
@@ -11,4 +11,13 @@ subscriptionsRouter.get(
   resolveTenantContext(),
   requireRole('owner'),
   getPlansHandler,
+);
+
+// Merchant Owner view of current subscription & plan limits
+subscriptionsRouter.get(
+  '/subscription',
+  requireAuth(),
+  resolveTenantContext(),
+  requireRole('owner'),
+  getCurrentSubscriptionHandler,
 );

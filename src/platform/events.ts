@@ -88,6 +88,22 @@ export interface StaffLimitBreachedPayload {
   countToday: number;
 }
 
+export interface SubscriptionChangedPayload {
+  businessId: string;
+  subscriptionId: string;
+  planId: string;
+  previousStatus: string;
+  newStatus: string;
+  expiresAt: string | null;
+}
+
+export interface SubscriptionExpiredPayload {
+  businessId: string;
+  subscriptionId: string;
+  planId: string;
+  expiredAt: string;
+}
+
 export interface DomainEventMap {
   'business.registered': BusinessRegisteredPayload;
   'business.updated': BusinessUpdatedPayload;
@@ -100,6 +116,8 @@ export interface DomainEventMap {
   'card.redeemed': CardRedeemedPayload;
   'stamp.voided': StampVoidedPayload;
   'staff.limit_breached': StaffLimitBreachedPayload;
+  'subscription.changed': SubscriptionChangedPayload;
+  'subscription.expired': SubscriptionExpiredPayload;
   [key: string]: unknown;
 }
 

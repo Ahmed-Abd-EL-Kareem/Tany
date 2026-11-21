@@ -5,6 +5,10 @@ import {
   planResponseSchema,
   createPlanBodySchema,
   updatePlanBodySchema,
+  subscriptionResponseSchema,
+  activateSubscriptionBodySchema,
+  cancelSubscriptionBodySchema,
+  businessIdParamSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -48,6 +52,37 @@ registerRoute({
     },
     403: {
       description: 'Forbidden: only owners may view subscription plans',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+// Merchant Owner - Current Subscription
+registerRoute({
+  method: 'get',
+  path: '/api/v1/subscription',
+  summary: 'Get Current Subscription',
+  description: 'Retrieves the current subscription and active plan limits for the active business.',
+  tags: ['Subscriptions'],
+  responses: {
+    200: {
+      description: 'Current subscription and plan details',
+      content: {
+        'application/json': {
+          schema: subscriptionResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    403: {
+      description: 'Forbidden: only owners may view business subscription',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'Subscription not found for this business',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
   },
@@ -243,6 +278,130 @@ registerRoute({
     },
     409: {
       description: 'Conflict: plan cannot be deleted because subscriptions reference it',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+// Admin - Activate/Extend Business Subscription
+registerRoute({
+  method: 'post',
+  path: '/api/v1/admin/businesses/{id}/subscription',
+  summary: 'Admin: Activate or Extend Subscription',
+  description: 'Manually activates or extends a business subscription after offline payment (InstaPay/bank transfer).',
+  tags: ['Admin'],
+  request: {
+    params: businessIdParamSchema,
+    body: {
+      content: {
+        'application/json': {
+          schema: activateSubscriptionBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Subscription updated successfully',
+      content: {
+        'application/json': {
+          schema: subscriptionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Validation error',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    401: {
+      description: 'Authentication required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    403: {
+      description: 'Forbidden: superadmin access required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'Business or plan not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+// Admin - Get Business Subscription
+registerRoute({
+  method: 'get',
+  path: '/api/v1/admin/businesses/{id}/subscription',
+  summary: 'Admin: Get Business Subscription',
+  description: 'Inspects subscription and plan details for a specific business.',
+  tags: ['Admin'],
+  request: {
+    params: businessIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: 'Business subscription details',
+      content: {
+        'application/json': {
+          schema: subscriptionResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    403: {
+      description: 'Forbidden: superadmin access required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'Business or subscription not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+// Admin - Cancel Business Subscription
+registerRoute({
+  method: 'post',
+  path: '/api/v1/admin/businesses/{id}/subscription/cancel',
+  summary: 'Admin: Cancel Business Subscription',
+  description: 'Cancels a subscription for a specific business.',
+  tags: ['Admin'],
+  request: {
+    params: businessIdParamSchema,
+    body: {
+      content: {
+        'application/json': {
+          schema: cancelSubscriptionBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Subscription cancelled successfully',
+      content: {
+        'application/json': {
+          schema: subscriptionResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    403: {
+      description: 'Forbidden: superadmin access required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'Business or subscription not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    409: {
+      description: 'Conflict: subscription is already cancelled',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
   },
