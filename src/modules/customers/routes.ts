@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, resolveTenantContext, requireRole } from '@/middleware/auth.js';
+import { requireFeature } from '@/modules/subscriptions/index.js';
 import { validateBody } from '@/middleware/validate.js';
 import { updateCustomerBodySchema } from './schemas.js';
 import {
@@ -26,6 +27,7 @@ customersRouter.get(
   requireAuth(),
   resolveTenantContext(),
   requireRole('owner'),
+  requireFeature('export'),
   exportCustomersHandler,
 );
 

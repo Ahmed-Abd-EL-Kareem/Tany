@@ -94,6 +94,17 @@ export class ProgramsRepository {
     return res ? Number(res.total) : 0;
   }
 
+  async countNonArchived(businessId: string): Promise<number> {
+    const [res] = await this.db
+      .select({ total: count() })
+      .from(schema.programs)
+      .where(
+        and(eq(schema.programs.businessId, businessId), ne(schema.programs.status, 'archived')),
+      );
+
+    return res ? Number(res.total) : 0;
+  }
+
   async list(
     businessId: string,
     filters: ListProgramsFilter,

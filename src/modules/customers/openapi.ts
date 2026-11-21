@@ -75,7 +75,8 @@ registerRoute({
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     403: {
-      description: 'Forbidden: strictly owner only',
+      description:
+        'Forbidden: strictly owner only, or feature not included in current plan (FEATURE_NOT_INCLUDED)',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
   },

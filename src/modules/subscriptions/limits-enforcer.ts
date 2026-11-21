@@ -1,0 +1,155 @@
+import { PlanLimitExceededError, FeatureNotIncludedError } from '@/platform/errors.js';
+import {
+  SubscriptionsRepository,
+  subscriptionsRepository as defaultSubsRepo,
+} from './repository.js';
+import {
+  SubscriptionsService,
+  subscriptionsService as defaultSubsService,
+} from './service.js';
+import {
+  BranchesRepository,
+  branchesRepository as defaultBranchesRepo,
+} from '@/modules/branches/repository.js';
+import {
+  StaffRepository,
+  staffRepository as defaultStaffRepo,
+} from '@/modules/staff/repository.js';
+import {
+  ProgramsRepository,
+  programsRepository as defaultProgramsRepo,
+} from '@/modules/programs/repository.js';
+import type { BranchPlanLimitChecker } from '@/modules/branches/limits.js';
+import type { StaffPlanLimitChecker } from '@/modules/staff/limits.js';
+import type { ProgramPlanLimitChecker } from '@/modules/programs/limits.js';
+import type { Plan } from '@/db/schema/subscriptions.js';
+
+export interface PlanLimitCheckerDependencies {
+  subsRepo?: SubscriptionsRepository;
+  subsService?: SubscriptionsService;
+  branchesRepo?: BranchesRepository;
+  staffRepo?: StaffRepository;
+  programsRepo?: ProgramsRepository;
+}
+
+export class SubscriptionPlanLimitChecker
+  implements BranchPlanLimitChecker, StaffPlanLimitChecker, ProgramPlanLimitChecker
+{
+  private subsRepo: SubscriptionsRepository;
+  private subsService: SubscriptionsService;
+  private branchesRepo: BranchesRepository;
+  private staffRepo: StaffRepository;
+  private programsRepo: ProgramsRepository;
+
+  constructor(deps: PlanLimitCheckerDependencies = {}) {
+    this.subsRepo = deps.subsRepo ?? defaultSubsRepo;
+    this.subsService = deps.subsService ?? defaultSubsService;
+    this.branchesRepo = deps.branchesRepo ?? defaultBranchesRepo;
+    this.staffRepo = deps.staffRepo ?? defaultStaffRepo;
+    this.programsRepo = deps.programsRepo ?? defaultProgramsRepo;
+  }
+
+  async getEffectivePlan(businessId: string): Promise<Plan> {
+    const sub = await this.subsRepo.findSubscriptionWithPlanByBusinessId(businessId);
+    if (sub?.plan) {
+      return sub.plan;
+    }
+
+    try {
+      const trialSub = await this.subsService.assignDefaultTrialPlan(businessId);
+      if (trialSub) {
+        const fresh = await this.subsRepo.findSubscriptionWithPlanByBusinessId(businessId);
+        if (fresh?.plan) {
+          return fresh.plan;
+        }
+      }
+    } catch {
+      // Ignore assignment failure in mocked/transient environments
+    }
+
+    const defaultPlan = await this.subsRepo.findDefaultTrialPlan();
+    if (defaultPlan) {
+      return defaultPlan;
+    }
+
+    return {
+      id: 'fallback-trial',
+      name: 'Free Trial',
+      slug: 'trial',
+      description: 'Default trial fallback',
+      priceEgp: 0,
+      billingPeriod: 'monthly',
+      limits: {
+        maxBranches: 5,
+        maxStaff: 10,
+        maxPrograms: 5,
+        features: { export: true, analytics: true, customBranding: true },
+      },
+      isTrial: true,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+  }
+
+  async checkBranchLimit(businessId: string): Promise<void> {
+    const plan = await this.getEffectivePlan(businessId);
+    const limit = plan.limits?.maxBranches ?? 1;
+    if (limit === -1) {
+      return; // Unlimited branches
+    }
+
+    const current = await this.branchesRepo.countActive(businessId);
+    if (current >= limit) {
+      throw new PlanLimitExceededError(
+        `Plan limit for branches reached (${current}/${limit})`,
+        { resource: 'branches', limit, current },
+      );
+    }
+  }
+
+  async checkStaffLimit(businessId: string): Promise<void> {
+    const plan = await this.getEffectivePlan(businessId);
+    const limit = plan.limits?.maxStaff ?? 2;
+    if (limit === -1) {
+      return; // Unlimited staff
+    }
+
+    const current = await this.staffRepo.countActive(businessId);
+    if (current >= limit) {
+      throw new PlanLimitExceededError(
+        `Plan limit for staff reached (${current}/${limit})`,
+        { resource: 'staff', limit, current },
+      );
+    }
+  }
+
+  async checkProgramLimit(businessId: string): Promise<void> {
+    const plan = await this.getEffectivePlan(businessId);
+    const limit = plan.limits?.maxPrograms ?? 1;
+    if (limit === -1) {
+      return; // Unlimited programs
+    }
+
+    const current = await this.programsRepo.countNonArchived(businessId);
+    if (current >= limit) {
+      throw new PlanLimitExceededError(
+        `Plan limit for programs reached (${current}/${limit})`,
+        { resource: 'programs', limit, current },
+      );
+    }
+  }
+
+  async checkFeature(businessId: string, feature: string): Promise<void> {
+    const plan = await this.getEffectivePlan(businessId);
+    const hasFeature = Boolean(plan.limits?.features?.[feature]);
+    if (!hasFeature) {
+      throw new FeatureNotIncludedError(
+        `Feature '${feature}' is not included in current plan`,
+        { feature },
+      );
+    }
+  }
+}
+
+export const subscriptionPlanLimitChecker = new SubscriptionPlanLimitChecker();

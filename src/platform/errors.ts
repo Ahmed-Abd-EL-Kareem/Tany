@@ -52,6 +52,24 @@ export class TooManyRequestsError extends AppError {
   }
 }
 
+export class PlanLimitExceededError extends AppError {
+  constructor(
+    message = 'Plan limit exceeded',
+    details?: { resource: string; limit: number; current: number },
+  ) {
+    super(403, 'PLAN_LIMIT_EXCEEDED', message, details);
+  }
+}
+
+export class FeatureNotIncludedError extends AppError {
+  constructor(
+    message = 'Feature not included in current plan',
+    details?: { feature: string },
+  ) {
+    super(403, 'FEATURE_NOT_INCLUDED', message, details);
+  }
+}
+
 export class InternalServerError extends AppError {
   constructor(message = 'Internal Server Error', details?: unknown) {
     super(500, 'INTERNAL_SERVER_ERROR', message, details);

@@ -1,16 +1,16 @@
+import { subscriptionPlanLimitChecker } from '@/modules/subscriptions/limits-enforcer.js';
+
 export interface ProgramPlanLimitChecker {
   checkProgramLimit(businessId: string): Promise<void>;
 }
 
 /**
- * Permissive plan limit checker used until Phase 7 (Subscriptions) enforces tier limits.
+ * Permissive plan limit checker used as fallback or in isolated test fixtures.
  */
 export class PermissiveProgramPlanLimitChecker implements ProgramPlanLimitChecker {
   async checkProgramLimit(_businessId: string): Promise<void> {
-    // Permissive in Phase 3
     return Promise.resolve();
   }
 }
 
-export const programPlanLimitChecker: ProgramPlanLimitChecker =
-  new PermissiveProgramPlanLimitChecker();
+export const programPlanLimitChecker: ProgramPlanLimitChecker = subscriptionPlanLimitChecker;

@@ -71,7 +71,8 @@ registerRoute({
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     403: {
-      description: 'Forbidden: role hierarchy or branch scope violation',
+      description:
+        'Forbidden: role hierarchy/branch scope violation or subscription plan limit exceeded (PLAN_LIMIT_EXCEEDED)',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     409: {
@@ -138,7 +139,8 @@ registerRoute({
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     403: {
-      description: 'Forbidden: role hierarchy or branch scope violation',
+      description:
+        'Forbidden: role hierarchy/branch scope violation or subscription plan limit exceeded (PLAN_LIMIT_EXCEEDED)',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     404: {

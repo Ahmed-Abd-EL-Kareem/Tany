@@ -403,13 +403,13 @@ export class SubscriptionsService {
           priceEgp: 0,
           billingPeriod: 'monthly',
           limits: {
-            maxBranches: 1,
-            maxStaff: 2,
-            maxPrograms: 1,
+            maxBranches: 5,
+            maxStaff: 10,
+            maxPrograms: 5,
             features: {
               analytics: true,
-              export: false,
-              customBranding: false,
+              export: true,
+              customBranding: true,
             },
           },
           isTrial: true,

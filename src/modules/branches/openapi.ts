@@ -81,7 +81,8 @@ registerRoute({
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     403: {
-      description: 'Forbidden: only owners and managers can create branches',
+      description:
+        'Forbidden: insufficient role permissions or subscription plan limit exceeded (PLAN_LIMIT_EXCEEDED)',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     409: {

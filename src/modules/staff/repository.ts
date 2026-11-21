@@ -259,6 +259,17 @@ export class StaffRepository {
     await this.db.delete(schema.session).where(eq(schema.session.userId, userId));
   }
 
+  async countActive(businessId: string): Promise<number> {
+    const [res] = await this.db
+      .select({ total: count() })
+      .from(schema.staffProfiles)
+      .where(
+        and(eq(schema.staffProfiles.businessId, businessId), eq(schema.staffProfiles.isActive, true)),
+      );
+
+    return res ? Number(res.total) : 0;
+  }
+
   async list(
     businessId: string,
     filters: ListStaffFilter,
