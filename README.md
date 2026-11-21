@@ -54,6 +54,34 @@ Copy `.env.example` to `.env` and configure required variables:
    - Stamping, redemption, and void operations enqueue background updates (`WalletQueue`) with exponential backoff and retry limits, completely decoupled from Postgres stamping transactions.
    - If Google Wallet APIs are offline or unreachable, stamping and web cards function with 100% availability.
 
+## Analytics & Reporting (Phase 6)
+
+The Analytics module provides retention, loyalty engagement, and operational performance insights for business owners and store managers.
+
+### Metric Definitions
+
+- **Total Customers**: Count of active customers holding loyalty cards under the business up to the end of the query period. When filtered by branch, counts distinct customers who transacted at that branch.
+- **New Customers**: Count of customers whose first card / registration was created within the selected period window.
+- **Visits**: Total customer engagement events (`stamp` or `redeem` transactions) during the window.
+- **Net Stamps**: Total stamps issued minus stamps voided (`stampsIssued - stampsVoided`) within the period.
+- **Redemptions**: Total reward redemptions completed within the period.
+- **Period Comparison**: Every overview KPI returns `current`, `previous` (an identically-sized preceding period window), and `changePercentage` (with `null` on zero baseline).
+- **Inactive Customers**: Win-back list targeting customers with no visits for `inactiveDays` (default: 30 days) or within `stampsToReward` of earning their next reward.
+- **Staff Performance & Anomalies**: Aggregates stamps, voids, and redemptions per staff member with automated anomaly detection for rapid stamping (>10 stamps in 5 minutes) or high void rates (>10% with at least 5 voids).
+- **Reward Statistics & Liability**: Tracks rewards issued, redeemed, and outstanding liability (unredeemed rewards currently held by customers), along with average visits required to earn a reward.
+- **Branch Comparison & Caching**: Owner-only comparison of visits, net stamps, redemptions, and active customers across branches. Cached in Redis with a 60-second TTL and automatically invalidated upon any `card.stamped`, `card.redeemed`, or `stamp.voided` event.
+
+### Available Analytics Endpoints
+
+| Method | Path | Auth Role | Description |
+|---|---|---|---|
+| `GET` | `/api/v1/analytics/overview` | `owner`, `manager` | Aggregate KPIs with period comparison |
+| `GET` | `/api/v1/analytics/visits` | `owner`, `manager` | Time-series visit & stamp buckets (day/week) |
+| `GET` | `/api/v1/analytics/inactive-customers` | `owner`, `manager` | Win-back customer list with days inactive |
+| `GET` | `/api/v1/analytics/staff` | `owner`, `manager` | Per-staff performance and anomaly flags |
+| `GET` | `/api/v1/analytics/rewards` | `owner`, `manager` | Reward issuance, redemption, and liability stats |
+| `GET` | `/api/v1/analytics/branches` | `owner` | Cross-branch performance comparison (cached) |
+
 ## Interactive Documentation
 
 - **Swagger UI**: `http://localhost:4000/docs`

@@ -1,6 +1,6 @@
 # Phase 6 - Analytics
 
-**Status:** [ ] not started | **Depends on:** Phase 4 (data) | **Modules:** analytics (read-only)
+**Status:** [x] complete | **Depends on:** Phase 4 (data) | **Modules:** analytics (read-only)
 
 **Goal:** retention insights for owners and managers.
 

@@ -184,7 +184,8 @@ export class AnalyticsRepository {
       conditions.push(inArray(schema.transactions.branchId, branchIds));
     }
 
-    const dateTruncSql = sql<string>`to_char(date_trunc(${sql.raw(`'${interval}'`)}, ${schema.transactions.createdAt} AT TIME ZONE ${timezone}), 'YYYY-MM-DD')`;
+    const safeTimezone = timezone.replace(/'/g, "''");
+    const dateTruncSql = sql<string>`to_char(date_trunc(${sql.raw(`'${interval}'`)}, ${schema.transactions.createdAt} AT TIME ZONE ${sql.raw(`'${safeTimezone}'`)}), 'YYYY-MM-DD')`;
 
     const rows = await this.db
       .select({
@@ -195,8 +196,8 @@ export class AnalyticsRepository {
       })
       .from(schema.transactions)
       .where(and(...conditions))
-      .groupBy(dateTruncSql)
-      .orderBy(dateTruncSql);
+      .groupBy(sql`1`)
+      .orderBy(sql`1`);
 
     return rows.map((r) => ({
       bucketDate: r.bucketDate,
