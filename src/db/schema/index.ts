@@ -10,6 +10,7 @@ export * from './programs.js';
 export * from './customers.js';
 export * from './cards.js';
 export * from './transactions.js';
+export * from './wallet.js';
 
 // Baseline platform system table
 export const systemSettings = pgTable('system_settings', {

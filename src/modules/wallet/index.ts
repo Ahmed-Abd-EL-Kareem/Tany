@@ -7,6 +7,9 @@ import { isWalletConfigured, parseWalletConfig } from './config.js';
 
 export * from './types.js';
 export * from './config.js';
+export * from './mapper.js';
+export { WalletRepository, walletRepository, type WalletRepositoryDependencies } from './repository.js';
+export { WalletService, walletService, type WalletServiceDependencies } from './service.js';
 export { FakeWalletClient } from './clients/fake-wallet.client.js';
 export { GoogleWalletClient } from './clients/google-wallet.client.js';
 
