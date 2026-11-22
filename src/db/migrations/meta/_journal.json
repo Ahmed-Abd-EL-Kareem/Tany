@@ -127,6 +127,13 @@
       "when": 1795267779526,
       "tag": "0017_lyrical_madame_masque",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795324717843,
+      "tag": "0018_brown_hammerhead",
+      "breakpoints": true
     }
   ]
 }

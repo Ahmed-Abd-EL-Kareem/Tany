@@ -206,6 +206,43 @@ export class PublicJoinService {
       },
     };
   }
+
+  async updateCardConsent(
+    publicId: string,
+    input: {
+      marketingConsent: boolean;
+      source?: string;
+      ipAddress?: string;
+      userAgent?: string;
+    },
+  ): Promise<{ success: boolean; marketingConsent: boolean; consentAt: Date | null }> {
+    const card = await this.cardsService.getCardByPublicId(publicId);
+    if (!card) {
+      throw new NotFoundError('Card not found');
+    }
+
+    const business = await this.businessRepository.findById(card.businessId);
+    if (business && business.status === 'suspended') {
+      throw new BusinessSuspendedError();
+    }
+
+    const updated = await this.customersService.updateConsent(
+      card.businessId,
+      card.customerId,
+      {
+        marketingConsent: input.marketingConsent,
+        source: input.source ?? 'card_page',
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+      },
+    );
+
+    return {
+      success: true,
+      marketingConsent: updated.marketingConsent,
+      consentAt: updated.consentAt,
+    };
+  }
 }
 
 export const publicJoinService = new PublicJoinService();

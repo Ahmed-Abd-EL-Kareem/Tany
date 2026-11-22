@@ -55,6 +55,7 @@ describe('Customers Controller & Routes', () => {
     notes: 'عميل دائم',
     marketingConsent: true,
     consentAt: new Date('2026-11-19T10:00:00.000Z'),
+    consentSource: 'public_join',
     deletedAt: null,
     createdAt: new Date('2026-11-19T09:00:00.000Z'),
     updatedAt: new Date('2026-11-19T09:00:00.000Z'),

@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { validateBody } from '@/middleware/validate.js';
-import { publicJoinBodySchema } from './schemas.js';
+import { publicJoinBodySchema, updateConsentBodySchema } from './schemas.js';
 import {
   getPublicJoinProgramHandler,
   publicJoinHandler,
   getPublicCardHandler,
+  updatePublicCardConsentHandler,
 } from './controller.js';
 import { joinIpRateLimiter, joinPhoneRateLimiter } from './rate-limit.js';
 
@@ -19,3 +20,9 @@ publicRouter.post(
   publicJoinHandler,
 );
 publicRouter.get('/public/cards/:publicId', getPublicCardHandler);
+publicRouter.patch(
+  '/public/cards/:publicId/consent',
+  joinIpRateLimiter,
+  validateBody(updateConsentBodySchema),
+  updatePublicCardConsentHandler,
+);

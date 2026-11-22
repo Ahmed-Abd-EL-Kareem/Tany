@@ -55,3 +55,26 @@ export function createGetPublicCardHandler(service: PublicJoinService = defaultS
 export const getPublicJoinProgramHandler = createGetPublicJoinProgramHandler();
 export const publicJoinHandler = createPublicJoinHandler();
 export const getPublicCardHandler = createGetPublicCardHandler();
+
+export function createUpdatePublicCardConsentHandler(service: PublicJoinService = defaultService) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = publicCardParamSchema.safeParse(req.params);
+      if (!parsed.success) {
+        throw new BadRequestError('Invalid card ID format', parsed.error.flatten());
+      }
+      const { publicId } = parsed.data;
+      const result = await service.updateCardConsent(publicId, {
+        marketingConsent: req.body.marketingConsent,
+        source: req.body.source,
+        ipAddress: req.ip || undefined,
+        userAgent: req.headers['user-agent'],
+      });
+      res.status(200).json({ data: result });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export const updatePublicCardConsentHandler = createUpdatePublicCardConsentHandler();

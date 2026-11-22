@@ -7,18 +7,28 @@ import {
   type ListCustomersFilter,
 } from './repository.js';
 import { generateCustomersCsv } from './csv.js';
-import type { Customer } from '@/db/schema/customers.js';
+import type { Customer, ConsentHistoryEntry } from '@/db/schema/customers.js';
 
 export interface FindOrCreateCustomerInput {
   businessId: string;
   name: string;
   phone: string;
   marketingConsent?: boolean;
+  consentSource?: string;
+  ipAddress?: string;
+  userAgent?: string;
 }
 
 export interface UpdateCustomerInput {
   name?: string;
   notes?: string | null;
+}
+
+export interface UpdateConsentInput {
+  marketingConsent: boolean;
+  source?: string;
+  ipAddress?: string;
+  userAgent?: string;
 }
 
 export interface CustomersServiceDependencies {
@@ -46,18 +56,37 @@ export class CustomersService {
     );
 
     if (existing) {
-      // If customer previously didn't consent but now consented, record consent timestamp
-      if (input.marketingConsent && !existing.marketingConsent) {
+      // If marketing consent is provided and changed from current state
+      if (
+        input.marketingConsent !== undefined &&
+        input.marketingConsent !== existing.marketingConsent
+      ) {
+        const consentSource = input.consentSource ?? 'public_join';
+        const now = new Date();
         const updated = await this.repository.update(input.businessId, existing.id, {
-          marketingConsent: true,
-          consentAt: new Date(),
+          marketingConsent: input.marketingConsent,
+          consentAt: now,
+          consentSource,
         });
+
+        await this.repository.recordConsentHistory({
+          id: `cns_${this.idGenerator()}`,
+          businessId: input.businessId,
+          customerId: existing.id,
+          consent: input.marketingConsent,
+          source: consentSource,
+          ipAddress: input.ipAddress ?? null,
+          userAgent: input.userAgent ?? null,
+        });
+
         return { customer: updated ?? existing, isNew: false };
       }
       return { customer: existing, isNew: false };
     }
 
     const consentGiven = Boolean(input.marketingConsent);
+    const consentSource = input.consentSource ?? 'public_join';
+    const now = new Date();
     const customer = await this.repository.create({
       id: this.idGenerator(),
       businessId: input.businessId,
@@ -65,7 +94,18 @@ export class CustomersService {
       phone: normalizedPhone,
       notes: null,
       marketingConsent: consentGiven,
-      consentAt: consentGiven ? new Date() : null,
+      consentAt: consentGiven ? now : null,
+      consentSource,
+    });
+
+    await this.repository.recordConsentHistory({
+      id: `cns_${this.idGenerator()}`,
+      businessId: input.businessId,
+      customerId: customer.id,
+      consent: consentGiven,
+      source: consentSource,
+      ipAddress: input.ipAddress ?? null,
+      userAgent: input.userAgent ?? null,
     });
 
     return { customer, isNew: true };
@@ -125,6 +165,60 @@ export class CustomersService {
     }
 
     return updated;
+  }
+
+  async updateConsent(
+    businessId: string,
+    customerId: string,
+    input: UpdateConsentInput,
+  ): Promise<Customer> {
+    const existing = await this.repository.findById(businessId, customerId);
+    if (!existing || existing.deletedAt) {
+      throw new NotFoundError('Customer not found');
+    }
+
+    const consentSource = input.source ?? 'card_page';
+    const now = new Date();
+
+    const updated = await this.repository.update(businessId, customerId, {
+      marketingConsent: input.marketingConsent,
+      consentAt: now,
+      consentSource,
+    });
+
+    if (!updated) {
+      throw new NotFoundError('Customer not found');
+    }
+
+    await this.repository.recordConsentHistory({
+      id: `cns_${this.idGenerator()}`,
+      businessId,
+      customerId,
+      consent: input.marketingConsent,
+      source: consentSource,
+      ipAddress: input.ipAddress ?? null,
+      userAgent: input.userAgent ?? null,
+    });
+
+    return updated;
+  }
+
+  async getConsentHistory(
+    businessId: string,
+    customerId: string,
+  ): Promise<ConsentHistoryEntry[]> {
+    const existing = await this.repository.findById(businessId, customerId);
+    if (!existing) {
+      throw new NotFoundError('Customer not found');
+    }
+    return this.repository.getConsentHistory(businessId, customerId);
+  }
+
+  async getConsentingCustomers(
+    businessId: string,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<Customer[]> {
+    return this.repository.findConsentingCustomers(businessId, options);
   }
 
   async exportCustomersCsv(businessId: string): Promise<string> {

@@ -1,7 +1,12 @@
-import { eq, and, or, ilike, desc, count, type SQL } from 'drizzle-orm';
+import { eq, and, or, ilike, desc, count, isNull, type SQL } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
-import type { Customer, NewCustomer } from '@/db/schema/customers.js';
+import type {
+  Customer,
+  NewCustomer,
+  ConsentHistoryEntry,
+  NewConsentHistoryEntry,
+} from '@/db/schema/customers.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
 export interface ListCustomersFilter {
@@ -87,7 +92,7 @@ export class CustomersRepository {
     businessId: string,
     id: string,
     data: Partial<
-      Pick<Customer, 'name' | 'notes' | 'marketingConsent' | 'consentAt' | 'deletedAt'>
+      Pick<Customer, 'name' | 'notes' | 'marketingConsent' | 'consentAt' | 'consentSource' | 'deletedAt'>
     >,
   ): Promise<Customer | null> {
     const [updated] = await this.db
@@ -100,6 +105,50 @@ export class CustomersRepository {
       .returning();
 
     return updated ?? null;
+  }
+
+  async recordConsentHistory(entry: NewConsentHistoryEntry): Promise<ConsentHistoryEntry> {
+    const [created] = await this.db.insert(schema.consentHistory).values(entry).returning();
+    return created;
+  }
+
+  async getConsentHistory(businessId: string, customerId: string): Promise<ConsentHistoryEntry[]> {
+    return this.db
+      .select()
+      .from(schema.consentHistory)
+      .where(
+        and(
+          eq(schema.consentHistory.businessId, businessId),
+          eq(schema.consentHistory.customerId, customerId),
+        ),
+      )
+      .orderBy(desc(schema.consentHistory.createdAt));
+  }
+
+  async findConsentingCustomers(
+    businessId: string,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<Customer[]> {
+    let query = this.db
+      .select()
+      .from(schema.customers)
+      .where(
+        and(
+          eq(schema.customers.businessId, businessId),
+          eq(schema.customers.marketingConsent, true),
+          isNull(schema.customers.deletedAt),
+        ),
+      )
+      .orderBy(desc(schema.customers.createdAt));
+
+    if (options.limit !== undefined) {
+      query = query.limit(options.limit) as typeof query;
+    }
+    if (options.offset !== undefined) {
+      query = query.offset(options.offset) as typeof query;
+    }
+
+    return query;
   }
 }
 

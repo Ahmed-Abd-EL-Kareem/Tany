@@ -7,6 +7,8 @@ import {
   publicJoinResultResponseSchema,
   publicCardParamSchema,
   publicCardResponseSchema,
+  updateConsentBodySchema,
+  updateConsentResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -113,6 +115,47 @@ registerRoute({
     },
     404: {
       description: 'Card, program, or customer not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+registerRoute({
+  method: 'patch',
+  path: '/api/v1/public/cards/{publicId}/consent',
+  summary: 'Update Customer Marketing Consent (Opt In / Opt Out)',
+  description:
+    'Public endpoint allowing card holders to update their marketing consent preferences directly using their unguessable card public ID.',
+  tags: ['Public'],
+  request: {
+    params: publicCardParamSchema,
+    body: {
+      content: {
+        'application/json': {
+          schema: updateConsentBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Consent updated successfully',
+      content: {
+        'application/json': {
+          schema: updateConsentResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid input or card public ID format',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'Card or customer not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    429: {
+      description: 'Too many requests from this IP address',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
   },

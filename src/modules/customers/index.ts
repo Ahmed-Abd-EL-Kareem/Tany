@@ -11,7 +11,9 @@ export {
   type CustomersServiceDependencies,
   type FindOrCreateCustomerInput,
   type UpdateCustomerInput,
+  type UpdateConsentInput,
 } from './service.js';
+export { isCustomerEligibleForMarketing } from './eligibility.js';
 export {
   createListCustomersHandler,
   createGetCustomerHandler,

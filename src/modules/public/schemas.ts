@@ -103,3 +103,24 @@ export type PublicJoinBody = z.input<typeof publicJoinBodySchema>;
 export type PublicJoinResultDto = z.infer<typeof publicJoinResultResponseSchema>;
 export type PublicCardParam = z.infer<typeof publicCardParamSchema>;
 export type PublicCardResponseDto = z.infer<typeof publicCardResponseSchema>;
+
+export const updateConsentBodySchema = z
+  .object({
+    marketingConsent: z.boolean({
+      error: 'marketingConsent is required and must be a boolean',
+    }).openapi({ example: true }),
+    source: z.string().trim().max(50).optional().openapi({ example: 'card_page' }),
+  })
+  .strict();
+
+export const updateConsentResponseSchema = z.object({
+  data: z.object({
+    success: z.boolean().openapi({ example: true }),
+    marketingConsent: z.boolean().openapi({ example: true }),
+    consentAt: z.string().datetime().nullable().openapi({ example: '2026-11-22T07:00:00.000Z' }),
+  }),
+});
+
+export type UpdateConsentBody = z.infer<typeof updateConsentBodySchema>;
+export type UpdateConsentResponseDto = z.infer<typeof updateConsentResponseSchema>;
+

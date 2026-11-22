@@ -44,6 +44,7 @@ describe('Cards Lookup (Step 4.1)', () => {
     notes: 'عميل مميز',
     marketingConsent: true,
     consentAt: new Date('2026-11-19T00:00:00.000Z'),
+    consentSource: 'public_join',
     deletedAt: null,
     createdAt: new Date('2026-11-19T00:00:00.000Z'),
     updatedAt: new Date('2026-11-19T00:00:00.000Z'),

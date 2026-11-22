@@ -36,6 +36,7 @@ describe('Wallet Object Mapping & Save Link', () => {
     notes: null,
     marketingConsent: true,
     consentAt: new Date(),
+    consentSource: 'public_join',
     deletedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
