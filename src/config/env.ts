@@ -32,6 +32,10 @@ export const envSchema = z.object({
   STAMP_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(60),
 
   MESSAGING_PROVIDER: z.enum(['console', 'baileys', 'cloudapi', 'manual']).default('console'),
+  WHATSAPP_CLOUD_API_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WAHA_BASE_URL: z.string().optional(),
+  WAHA_API_KEY: z.string().optional(),
 
   GOOGLE_WALLET_ISSUER_ID: z.string().optional(),
   GOOGLE_WALLET_SA_EMAIL: z.string().optional(),

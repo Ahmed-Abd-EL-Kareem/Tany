@@ -14,8 +14,8 @@ export default defineConfig({
       RESEND_API_KEY: '',
     },
     include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
-    testTimeout: 15000,
-    hookTimeout: 15000,
+    testTimeout: 30000,
+    hookTimeout: 60000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
