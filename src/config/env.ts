@@ -37,6 +37,13 @@ export const envSchema = z.object({
   WAHA_BASE_URL: z.string().optional(),
   WAHA_API_KEY: z.string().optional(),
 
+  PHONE_OTP_ENABLED: z
+    .preprocess((val) => val === 'true' || val === true, z.boolean())
+    .default(false),
+  OTP_EXPIRY_SECONDS: z.coerce.number().int().positive().default(300),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(3),
+  OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().positive().default(60),
+
   GOOGLE_WALLET_ISSUER_ID: z.string().optional(),
   GOOGLE_WALLET_SA_EMAIL: z.string().optional(),
   GOOGLE_WALLET_PRIVATE_KEY: z.string().optional(),

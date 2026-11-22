@@ -11,9 +11,11 @@ import {
   type CustomersService,
 } from '@/modules/customers/index.js';
 import { cardsService as defaultCardsService, type CardsService } from '@/modules/cards/index.js';
+import { otpService as defaultOtpService, type OtpService } from '@/modules/messaging/index.js';
+import { config } from '@/config/env.js';
 import type { Program } from '@/db/schema/programs.js';
 import type { BusinessBrand } from '@/db/schema/brand.js';
-import type { PublicJoinBody } from './schemas.js';
+import type { PublicJoinBody, RequestOtpBody, VerifyOtpBody } from './schemas.js';
 
 export interface PublicJoinResult {
   card: {
@@ -59,6 +61,8 @@ export interface PublicJoinServiceDependencies {
   customersService?: CustomersService;
   cardsService?: CardsService;
   businessRepository?: BusinessRepository;
+  otpService?: OtpService;
+  phoneOtpEnabled?: boolean;
 }
 
 export class PublicJoinService {
@@ -67,6 +71,8 @@ export class PublicJoinService {
   private customersService: CustomersService;
   private cardsService: CardsService;
   private businessRepository: BusinessRepository;
+  private otpService: OtpService;
+  private phoneOtpEnabled?: boolean;
 
   constructor(deps: PublicJoinServiceDependencies = {}) {
     this.programsRepository = deps.programsRepository ?? programsRepository;
@@ -74,6 +80,8 @@ export class PublicJoinService {
     this.customersService = deps.customersService ?? defaultCustomersService;
     this.cardsService = deps.cardsService ?? defaultCardsService;
     this.businessRepository = deps.businessRepository ?? defaultBusinessRepository;
+    this.otpService = deps.otpService ?? defaultOtpService;
+    this.phoneOtpEnabled = deps.phoneOtpEnabled;
   }
 
   async getProgramJoinInfo(programSlug: string): Promise<{
@@ -123,6 +131,30 @@ export class PublicJoinService {
 
     // 3. Normalize Egyptian phone number
     const normalizedPhone = normalizeEgyptianPhone(input.phone);
+
+    // Optional Phone OTP Verification (feature-flagged)
+    const isOtpRequired =
+      this.phoneOtpEnabled !== undefined ? this.phoneOtpEnabled : config.PHONE_OTP_ENABLED;
+    if (isOtpRequired) {
+      let isVerified = false;
+
+      if (input.verificationToken) {
+        isVerified = await this.otpService.consumeVerification(
+          normalizedPhone,
+          'join',
+          input.verificationToken,
+        );
+      } else if (input.otpCode) {
+        const result = await this.otpService.verifyOtp(normalizedPhone, input.otpCode, 'join');
+        isVerified = result.valid;
+      }
+
+      if (!isVerified) {
+        throw new BadRequestError(
+          'Phone verification is required. Please verify your phone number via OTP.',
+        );
+      }
+    }
 
     // 4. Find or create customer record (deduplicated by business + phone)
     const { customer } = await this.customersService.findOrCreateCustomer({
@@ -242,6 +274,26 @@ export class PublicJoinService {
       marketingConsent: updated.marketingConsent,
       consentAt: updated.consentAt,
     };
+  }
+
+  async sendJoinOtp(input: RequestOtpBody): Promise<{
+    success: boolean;
+    phone: string;
+    expiresInSeconds: number;
+    cooldownSeconds: number;
+  }> {
+    if (input.website && input.website.trim().length > 0) {
+      throw new BadRequestError('Bot submission detected');
+    }
+    return this.otpService.sendOtp(input.phone, input.purpose ?? 'join');
+  }
+
+  async verifyJoinOtp(input: VerifyOtpBody): Promise<{
+    valid: boolean;
+    verificationToken: string;
+    phone: string;
+  }> {
+    return this.otpService.verifyOtp(input.phone, input.code, input.purpose ?? 'join');
   }
 }
 

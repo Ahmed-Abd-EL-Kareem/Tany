@@ -1,15 +1,37 @@
 import { Router } from 'express';
 import { validateBody } from '@/middleware/validate.js';
-import { publicJoinBodySchema, updateConsentBodySchema } from './schemas.js';
+import {
+  publicJoinBodySchema,
+  updateConsentBodySchema,
+  requestOtpBodySchema,
+  verifyOtpBodySchema,
+} from './schemas.js';
 import {
   getPublicJoinProgramHandler,
   publicJoinHandler,
   getPublicCardHandler,
   updatePublicCardConsentHandler,
+  requestPublicOtpHandler,
+  verifyPublicOtpHandler,
 } from './controller.js';
 import { joinIpRateLimiter, joinPhoneRateLimiter } from './rate-limit.js';
 
 export const publicRouter = Router();
+
+publicRouter.post(
+  '/public/otp/send',
+  joinIpRateLimiter,
+  validateBody(requestOtpBodySchema),
+  joinPhoneRateLimiter,
+  requestPublicOtpHandler,
+);
+
+publicRouter.post(
+  '/public/otp/verify',
+  joinIpRateLimiter,
+  validateBody(verifyOtpBodySchema),
+  verifyPublicOtpHandler,
+);
 
 publicRouter.get('/public/join/:programSlug', getPublicJoinProgramHandler);
 publicRouter.post(

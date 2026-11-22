@@ -9,6 +9,10 @@ import {
   publicCardResponseSchema,
   updateConsentBodySchema,
   updateConsentResponseSchema,
+  requestOtpBodySchema,
+  requestOtpResponseSchema,
+  verifyOtpBodySchema,
+  verifyOtpResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -156,6 +160,78 @@ registerRoute({
     },
     429: {
       description: 'Too many requests from this IP address',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+registerRoute({
+  method: 'post',
+  path: '/api/v1/public/otp/send',
+  summary: 'Request Phone Verification OTP Code',
+  description:
+    'Public endpoint to generate and send a 6-digit verification OTP code via WhatsApp/SMS. Rate limited and enforced with a resend cooldown.',
+  tags: ['Public'],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: requestOtpBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'OTP code dispatched successfully',
+      content: {
+        'application/json': {
+          schema: requestOtpResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid phone number or bot submission',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    429: {
+      description: 'Resend cooldown active or too many attempts',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+registerRoute({
+  method: 'post',
+  path: '/api/v1/public/otp/verify',
+  summary: 'Verify Phone OTP Code',
+  description:
+    'Public endpoint to verify an OTP code against its HMAC-SHA256 hash. Enforces a maximum attempt limit (3 attempts) before code invalidation and issues a short-lived verification token.',
+  tags: ['Public'],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: verifyOtpBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'OTP verified successfully and verification token issued',
+      content: {
+        'application/json': {
+          schema: verifyOtpResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid code, expired code, or maximum attempts exceeded',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    429: {
+      description: 'Too many verification attempts',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
   },

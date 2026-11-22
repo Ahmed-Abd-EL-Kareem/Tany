@@ -34,6 +34,24 @@ describe('Config / env validation', () => {
     expect(env.BREVO_SMTP_HOST).toBe('smtp-relay.brevo.com');
     expect(env.BREVO_SMTP_PORT).toBe(587);
     expect(env.SUPERADMIN_EMAIL).toBe('admin@tany.local');
+    expect(env.PHONE_OTP_ENABLED).toBe(false);
+    expect(env.OTP_EXPIRY_SECONDS).toBe(300);
+    expect(env.OTP_MAX_ATTEMPTS).toBe(3);
+    expect(env.OTP_RESEND_COOLDOWN_SECONDS).toBe(60);
+  });
+
+  it('correctly parses PHONE_OTP_ENABLED boolean flag', () => {
+    const envTrue = parseEnv({
+      ...validBaseEnv,
+      PHONE_OTP_ENABLED: 'true',
+    });
+    expect(envTrue.PHONE_OTP_ENABLED).toBe(true);
+
+    const envFalse = parseEnv({
+      ...validBaseEnv,
+      PHONE_OTP_ENABLED: 'false',
+    });
+    expect(envFalse.PHONE_OTP_ENABLED).toBe(false);
   });
 
   it('coerces string port to number', () => {

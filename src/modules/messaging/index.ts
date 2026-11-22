@@ -8,5 +8,6 @@ export * from './providers/memory.js';
 export * from './providers/baileys.js';
 export * from './providers/cloudapi.js';
 export * from './providers/manual.js';
+export * from './otp.js';
 
 export const messagingProvider = createMessagingProvider();

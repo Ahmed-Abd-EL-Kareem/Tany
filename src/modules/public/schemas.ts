@@ -28,12 +28,77 @@ export const publicJoinBodySchema = z
       .max(30, 'Phone number cannot exceed 30 characters')
       .openapi({ example: '01012345678' }),
     marketingConsent: z.boolean().optional().default(false).openapi({ example: true }),
+    otpCode: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, 'OTP code must be 6 digits')
+      .optional()
+      .openapi({ example: '123456', description: '6-digit OTP code (required when phone OTP is enabled)' }),
+    verificationToken: z
+      .string()
+      .trim()
+      .optional()
+      .openapi({ example: 'token_123', description: 'Verification token from /public/otp/verify' }),
     website: z
       .string()
       .optional()
       .openapi({ example: '', description: 'Anti-bot honeypot field. Must be left blank.' }),
   })
   .strict();
+
+export const requestOtpBodySchema = z
+  .object({
+    phone: z
+      .string()
+      .trim()
+      .min(8, 'Phone number is required')
+      .max(30, 'Phone number cannot exceed 30 characters')
+      .openapi({ example: '01012345678' }),
+    purpose: z.string().trim().optional().default('join').openapi({ example: 'join' }),
+    website: z
+      .string()
+      .optional()
+      .openapi({ example: '', description: 'Anti-bot honeypot field. Must be left blank.' }),
+  })
+  .strict();
+
+export type RequestOtpBody = z.infer<typeof requestOtpBodySchema>;
+
+export const verifyOtpBodySchema = z
+  .object({
+    phone: z
+      .string()
+      .trim()
+      .min(8, 'Phone number is required')
+      .max(30, 'Phone number cannot exceed 30 characters')
+      .openapi({ example: '01012345678' }),
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, 'Verification code must be 6 digits')
+      .openapi({ example: '123456' }),
+    purpose: z.string().trim().optional().default('join').openapi({ example: 'join' }),
+  })
+  .strict();
+
+export type VerifyOtpBody = z.infer<typeof verifyOtpBodySchema>;
+
+export const requestOtpResponseSchema = z.object({
+  data: z.object({
+    success: z.boolean().openapi({ example: true }),
+    phone: z.string().openapi({ example: '+201012345678' }),
+    expiresInSeconds: z.number().openapi({ example: 300 }),
+    cooldownSeconds: z.number().openapi({ example: 60 }),
+  }),
+});
+
+export const verifyOtpResponseSchema = z.object({
+  data: z.object({
+    valid: z.boolean().openapi({ example: true }),
+    verificationToken: z.string().openapi({ example: 'abc123token' }),
+    phone: z.string().openapi({ example: '+201012345678' }),
+  }),
+});
 
 export const publicJoinProgramInfoResponseSchema = z.object({
   data: z.object({

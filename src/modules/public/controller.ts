@@ -78,3 +78,28 @@ export function createUpdatePublicCardConsentHandler(service: PublicJoinService 
 }
 
 export const updatePublicCardConsentHandler = createUpdatePublicCardConsentHandler();
+
+export function createRequestPublicOtpHandler(service: PublicJoinService = defaultService) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const result = await service.sendJoinOtp(req.body);
+      res.status(200).json({ data: result });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function createVerifyPublicOtpHandler(service: PublicJoinService = defaultService) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const result = await service.verifyJoinOtp(req.body);
+      res.status(200).json({ data: result });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export const requestPublicOtpHandler = createRequestPublicOtpHandler();
+export const verifyPublicOtpHandler = createVerifyPublicOtpHandler();
