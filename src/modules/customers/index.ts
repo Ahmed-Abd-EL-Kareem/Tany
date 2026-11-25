@@ -26,6 +26,7 @@ export {
   exportCustomersHandler,
 } from './controller.js';
 export {
+  policyVersionSchema,
   listCustomersQuerySchema,
   customerParamSchema,
   updateCustomerBodySchema,

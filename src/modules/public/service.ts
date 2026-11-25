@@ -63,6 +63,8 @@ export interface PublicJoinServiceDependencies {
   businessRepository?: BusinessRepository;
   otpService?: OtpService;
   phoneOtpEnabled?: boolean;
+  defaultPrivacyPolicyVersion?: string;
+  defaultConsentTextVersion?: string;
 }
 
 export class PublicJoinService {
@@ -73,6 +75,8 @@ export class PublicJoinService {
   private businessRepository: BusinessRepository;
   private otpService: OtpService;
   private phoneOtpEnabled?: boolean;
+  private defaultPrivacyPolicyVersion: string;
+  private defaultConsentTextVersion: string;
 
   constructor(deps: PublicJoinServiceDependencies = {}) {
     this.programsRepository = deps.programsRepository ?? programsRepository;
@@ -82,11 +86,19 @@ export class PublicJoinService {
     this.businessRepository = deps.businessRepository ?? defaultBusinessRepository;
     this.otpService = deps.otpService ?? defaultOtpService;
     this.phoneOtpEnabled = deps.phoneOtpEnabled;
+    this.defaultPrivacyPolicyVersion =
+      deps.defaultPrivacyPolicyVersion ?? config.PRIVACY_POLICY_VERSION;
+    this.defaultConsentTextVersion =
+      deps.defaultConsentTextVersion ?? config.CONSENT_TEXT_VERSION;
   }
 
   async getProgramJoinInfo(programSlug: string): Promise<{
     program: Program;
     brand: BusinessBrand;
+    policy: {
+      privacyPolicyVersion: string;
+      consentTextVersion: string;
+    };
   }> {
     const program = await this.programsRepository.findBySlug(programSlug);
 
@@ -105,10 +117,21 @@ export class PublicJoinService {
 
     const brand = await this.brandService.getBrand(program.businessId);
 
-    return { program, brand };
+    return {
+      program,
+      brand,
+      policy: {
+        privacyPolicyVersion: this.defaultPrivacyPolicyVersion,
+        consentTextVersion: this.defaultConsentTextVersion,
+      },
+    };
   }
 
-  async joinProgram(programSlug: string, input: PublicJoinBody): Promise<PublicJoinResult> {
+  async joinProgram(
+    programSlug: string,
+    input: PublicJoinBody,
+    meta: { ipAddress?: string; userAgent?: string } = {},
+  ): Promise<PublicJoinResult> {
     // 1. Honeypot bot protection
     if (input.website && input.website.trim().length > 0) {
       throw new BadRequestError('Bot submission detected');
@@ -162,6 +185,10 @@ export class PublicJoinService {
       name: input.name,
       phone: normalizedPhone,
       marketingConsent: input.marketingConsent,
+      privacyPolicyVersion: input.privacyPolicyVersion,
+      consentTextVersion: input.consentTextVersion,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
     });
 
     // 5. Issue or retrieve existing card
@@ -244,10 +271,18 @@ export class PublicJoinService {
     input: {
       marketingConsent: boolean;
       source?: string;
+      privacyPolicyVersion?: string;
+      consentTextVersion?: string;
       ipAddress?: string;
       userAgent?: string;
     },
-  ): Promise<{ success: boolean; marketingConsent: boolean; consentAt: Date | null }> {
+  ): Promise<{
+    success: boolean;
+    marketingConsent: boolean;
+    consentAt: Date | null;
+    privacyPolicyVersion: string | null;
+    consentTextVersion: string | null;
+  }> {
     const card = await this.cardsService.getCardByPublicId(publicId);
     if (!card) {
       throw new NotFoundError('Card not found');
@@ -264,6 +299,8 @@ export class PublicJoinService {
       {
         marketingConsent: input.marketingConsent,
         source: input.source ?? 'card_page',
+        privacyPolicyVersion: input.privacyPolicyVersion,
+        consentTextVersion: input.consentTextVersion,
         ipAddress: input.ipAddress,
         userAgent: input.userAgent,
       },
@@ -273,6 +310,8 @@ export class PublicJoinService {
       success: true,
       marketingConsent: updated.marketingConsent,
       consentAt: updated.consentAt,
+      privacyPolicyVersion: updated.privacyPolicyVersion,
+      consentTextVersion: updated.consentTextVersion,
     };
   }
 

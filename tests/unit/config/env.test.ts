@@ -38,6 +38,8 @@ describe('Config / env validation', () => {
     expect(env.OTP_EXPIRY_SECONDS).toBe(300);
     expect(env.OTP_MAX_ATTEMPTS).toBe(3);
     expect(env.OTP_RESEND_COOLDOWN_SECONDS).toBe(60);
+    expect(env.PRIVACY_POLICY_VERSION).toBe('2026-11-v1');
+    expect(env.CONSENT_TEXT_VERSION).toBe('2026-11-v1');
   });
 
   it('correctly parses PHONE_OTP_ENABLED boolean flag', () => {
@@ -85,5 +87,21 @@ describe('Config / env validation', () => {
         NODE_ENV: 'invalid_env',
       }),
     ).toThrowError(/NODE_ENV/);
+  });
+
+  it('throws when PRIVACY_POLICY_VERSION or CONSENT_TEXT_VERSION has invalid characters', () => {
+    expect(() =>
+      parseEnv({
+        ...validBaseEnv,
+        PRIVACY_POLICY_VERSION: 'invalid version!',
+      }),
+    ).toThrowError(/PRIVACY_POLICY_VERSION/);
+
+    expect(() =>
+      parseEnv({
+        ...validBaseEnv,
+        CONSENT_TEXT_VERSION: 'invalid version!',
+      }),
+    ).toThrowError(/CONSENT_TEXT_VERSION/);
   });
 });

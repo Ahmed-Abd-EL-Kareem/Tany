@@ -31,6 +31,8 @@ describe('ComplianceService (Step 9.1)', () => {
     marketingConsent: true,
     consentAt: new Date('2026-11-01T10:00:00.000Z'),
     consentSource: 'public_join',
+    privacyPolicyVersion: '2026-11-v1',
+    consentTextVersion: '2026-11-v1',
     deletedAt: null,
     createdAt: new Date('2026-11-01T10:00:00.000Z'),
     updatedAt: new Date('2026-11-01T10:00:00.000Z'),
@@ -56,6 +58,8 @@ describe('ComplianceService (Step 9.1)', () => {
     customerId: 'cst_1',
     consent: true,
     source: 'public_join',
+    privacyPolicyVersion: '2026-11-v1',
+    consentTextVersion: '2026-11-v1',
     ipAddress: '197.1.2.3',
     userAgent: 'Mozilla/5.0',
     createdAt: new Date('2026-11-01T10:00:00.000Z'),
@@ -135,6 +139,8 @@ describe('ComplianceService (Step 9.1)', () => {
         marketingConsent: false,
         consentAt: null,
         consentSource: null,
+        privacyPolicyVersion: null,
+        consentTextVersion: null,
         deletedAt: fixedNow,
       }),
     };
@@ -229,11 +235,15 @@ describe('ComplianceService (Step 9.1)', () => {
       expect(exported.cards).toHaveLength(1);
       expect(exported.cards[0].publicId).toBe(cardPublicId);
       expect('cardTokenHash' in exported.cards[0]).toBe(false);
+      expect(exported.customer.privacyPolicyVersion).toBe('2026-11-v1');
+      expect(exported.customer.consentTextVersion).toBe('2026-11-v1');
       expect(exported.consentHistory).toEqual([
         {
           id: 'cns_1',
           consent: true,
           source: 'public_join',
+          privacyPolicyVersion: '2026-11-v1',
+          consentTextVersion: '2026-11-v1',
           createdAt: mockConsentEntry.createdAt,
         },
       ]);

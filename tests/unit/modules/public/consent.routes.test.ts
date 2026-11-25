@@ -30,6 +30,8 @@ describe('Public Card Consent Route (PATCH /api/v1/public/cards/:publicId/consen
         success: true,
         marketingConsent: true,
         consentAt: new Date('2026-11-22T07:00:00.000Z'),
+        privacyPolicyVersion: '2026-11-v1',
+        consentTextVersion: '2026-11-v1',
       }),
     };
 
@@ -58,6 +60,8 @@ describe('Public Card Consent Route (PATCH /api/v1/public/cards/:publicId/consen
         success: true,
         marketingConsent: false,
         consentAt: new Date('2026-11-22T07:00:00.000Z'),
+        privacyPolicyVersion: '2026-11-v1',
+        consentTextVersion: '2026-11-v1',
       }),
     };
 
@@ -155,5 +159,46 @@ describe('Public Card Consent Route (PATCH /api/v1/public/cards/:publicId/consen
     expect(endpoint?.responses?.['200']).toBeDefined();
     expect(endpoint?.responses?.['400']).toBeDefined();
     expect(endpoint?.responses?.['404']).toBeDefined();
+  });
+
+  it('forwards explicit privacyPolicyVersion & consentTextVersion and rejects invalid formats (400)', async () => {
+    const mockService = {
+      updateCardConsent: vi.fn().mockResolvedValue({
+        success: true,
+        marketingConsent: true,
+        consentAt: new Date('2026-11-22T07:00:00.000Z'),
+        privacyPolicyVersion: '2026-12-v2',
+        consentTextVersion: '2026-12-v2',
+      }),
+    };
+
+    const app = createTestApp(mockService);
+
+    const okRes = await request(app)
+      .patch(`/api/v1/public/cards/${validPublicId}/consent`)
+      .send({
+        marketingConsent: true,
+        privacyPolicyVersion: '2026-12-v2',
+        consentTextVersion: '2026-12-v2',
+      })
+      .expect(200);
+
+    expect(okRes.body.data.privacyPolicyVersion).toBe('2026-12-v2');
+    expect(okRes.body.data.consentTextVersion).toBe('2026-12-v2');
+    expect(mockService.updateCardConsent).toHaveBeenCalledWith(
+      validPublicId,
+      expect.objectContaining({
+        privacyPolicyVersion: '2026-12-v2',
+        consentTextVersion: '2026-12-v2',
+      }),
+    );
+
+    await request(app)
+      .patch(`/api/v1/public/cards/${validPublicId}/consent`)
+      .send({
+        marketingConsent: true,
+        privacyPolicyVersion: 'invalid version with spaces!',
+      })
+      .expect(400);
   });
 });

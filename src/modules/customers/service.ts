@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { config } from '@/config/env.js';
 import { generateUuid } from '@/platform/ids.js';
 import { normalizeEgyptianPhone } from '@/platform/phone.js';
 import { NotFoundError, ConflictError } from '@/platform/errors.js';
@@ -17,6 +18,8 @@ export interface FindOrCreateCustomerInput {
   phone: string;
   marketingConsent?: boolean;
   consentSource?: string;
+  privacyPolicyVersion?: string;
+  consentTextVersion?: string;
   ipAddress?: string;
   userAgent?: string;
 }
@@ -29,6 +32,8 @@ export interface UpdateCustomerInput {
 export interface UpdateConsentInput {
   marketingConsent: boolean;
   source?: string;
+  privacyPolicyVersion?: string;
+  consentTextVersion?: string;
   ipAddress?: string;
   userAgent?: string;
 }
@@ -36,15 +41,23 @@ export interface UpdateConsentInput {
 export interface CustomersServiceDependencies {
   repository?: CustomersRepository;
   idGenerator?: () => string;
+  defaultPrivacyPolicyVersion?: string;
+  defaultConsentTextVersion?: string;
 }
 
 export class CustomersService {
   private repository: CustomersRepository;
   private idGenerator: () => string;
+  private defaultPrivacyPolicyVersion: string;
+  private defaultConsentTextVersion: string;
 
   constructor(deps: CustomersServiceDependencies = {}) {
     this.repository = deps.repository ?? customersRepository;
     this.idGenerator = deps.idGenerator ?? generateUuid;
+    this.defaultPrivacyPolicyVersion =
+      deps.defaultPrivacyPolicyVersion ?? config.PRIVACY_POLICY_VERSION;
+    this.defaultConsentTextVersion =
+      deps.defaultConsentTextVersion ?? config.CONSENT_TEXT_VERSION;
   }
 
   async findOrCreateCustomer(input: FindOrCreateCustomerInput): Promise<{
@@ -57,28 +70,54 @@ export class CustomersService {
       normalizedPhone,
     );
 
-    if (existing) {
-      // If marketing consent is provided and changed from current state
-      if (
-        input.marketingConsent !== undefined &&
-        input.marketingConsent !== existing.marketingConsent
-      ) {
-        const consentSource = input.consentSource ?? 'public_join';
-        const now = new Date();
-        const updated = await this.repository.update(input.businessId, existing.id, {
-          marketingConsent: input.marketingConsent,
-          consentAt: now,
-          consentSource,
-        });
+    const privacyPolicyVersion =
+      input.privacyPolicyVersion ?? this.defaultPrivacyPolicyVersion;
+    const consentTextVersion = input.consentTextVersion ?? this.defaultConsentTextVersion;
 
-        await this.repository.recordConsentHistory({
-          id: `cns_${this.idGenerator()}`,
-          businessId: input.businessId,
-          customerId: existing.id,
-          consent: input.marketingConsent,
-          source: consentSource,
-          ipAddress: input.ipAddress ?? null,
-          userAgent: input.userAgent ?? null,
+    if (existing) {
+      const consentChanged =
+        input.marketingConsent !== undefined &&
+        input.marketingConsent !== existing.marketingConsent;
+      const policyVersionChanged = privacyPolicyVersion !== existing.privacyPolicyVersion;
+      const consentVersionChanged = consentTextVersion !== existing.consentTextVersion;
+
+      if (consentChanged || policyVersionChanged || consentVersionChanged) {
+        const consentSource = input.consentSource ?? 'public_join';
+        const effectiveConsent = input.marketingConsent ?? existing.marketingConsent;
+        const now = new Date();
+        const nextConsentAt =
+          consentChanged || (effectiveConsent && !existing.consentAt) ? now : existing.consentAt;
+
+        const updated = await this.repository.runInTransaction(async (tx) => {
+          const saved = await this.repository.update(
+            input.businessId,
+            existing.id,
+            {
+              marketingConsent: effectiveConsent,
+              consentAt: nextConsentAt,
+              consentSource,
+              privacyPolicyVersion,
+              consentTextVersion,
+            },
+            tx,
+          );
+
+          await this.repository.recordConsentHistory(
+            {
+              id: `cns_${this.idGenerator()}`,
+              businessId: input.businessId,
+              customerId: existing.id,
+              consent: effectiveConsent,
+              source: consentSource,
+              privacyPolicyVersion,
+              consentTextVersion,
+              ipAddress: input.ipAddress ?? null,
+              userAgent: input.userAgent ?? null,
+            },
+            tx,
+          );
+
+          return saved;
         });
 
         return { customer: updated ?? existing, isNew: false };
@@ -89,25 +128,39 @@ export class CustomersService {
     const consentGiven = Boolean(input.marketingConsent);
     const consentSource = input.consentSource ?? 'public_join';
     const now = new Date();
-    const customer = await this.repository.create({
-      id: this.idGenerator(),
-      businessId: input.businessId,
-      name: input.name.trim(),
-      phone: normalizedPhone,
-      notes: null,
-      marketingConsent: consentGiven,
-      consentAt: consentGiven ? now : null,
-      consentSource,
-    });
+    const customer = await this.repository.runInTransaction(async (tx) => {
+      const created = await this.repository.create(
+        {
+          id: this.idGenerator(),
+          businessId: input.businessId,
+          name: input.name.trim(),
+          phone: normalizedPhone,
+          notes: null,
+          marketingConsent: consentGiven,
+          consentAt: consentGiven ? now : null,
+          consentSource,
+          privacyPolicyVersion,
+          consentTextVersion,
+        },
+        tx,
+      );
 
-    await this.repository.recordConsentHistory({
-      id: `cns_${this.idGenerator()}`,
-      businessId: input.businessId,
-      customerId: customer.id,
-      consent: consentGiven,
-      source: consentSource,
-      ipAddress: input.ipAddress ?? null,
-      userAgent: input.userAgent ?? null,
+      await this.repository.recordConsentHistory(
+        {
+          id: `cns_${this.idGenerator()}`,
+          businessId: input.businessId,
+          customerId: created.id,
+          consent: consentGiven,
+          source: consentSource,
+          privacyPolicyVersion,
+          consentTextVersion,
+          ipAddress: input.ipAddress ?? null,
+          userAgent: input.userAgent ?? null,
+        },
+        tx,
+      );
+
+      return created;
     });
 
     return { customer, isNew: true };
@@ -180,26 +233,45 @@ export class CustomersService {
     }
 
     const consentSource = input.source ?? 'card_page';
+    const privacyPolicyVersion =
+      input.privacyPolicyVersion ?? this.defaultPrivacyPolicyVersion;
+    const consentTextVersion = input.consentTextVersion ?? this.defaultConsentTextVersion;
     const now = new Date();
 
-    const updated = await this.repository.update(businessId, customerId, {
-      marketingConsent: input.marketingConsent,
-      consentAt: now,
-      consentSource,
-    });
+    const updated = await this.repository.runInTransaction(async (tx) => {
+      const saved = await this.repository.update(
+        businessId,
+        customerId,
+        {
+          marketingConsent: input.marketingConsent,
+          consentAt: now,
+          consentSource,
+          privacyPolicyVersion,
+          consentTextVersion,
+        },
+        tx,
+      );
 
-    if (!updated) {
-      throw new NotFoundError('Customer not found');
-    }
+      if (!saved) {
+        throw new NotFoundError('Customer not found');
+      }
 
-    await this.repository.recordConsentHistory({
-      id: `cns_${this.idGenerator()}`,
-      businessId,
-      customerId,
-      consent: input.marketingConsent,
-      source: consentSource,
-      ipAddress: input.ipAddress ?? null,
-      userAgent: input.userAgent ?? null,
+      await this.repository.recordConsentHistory(
+        {
+          id: `cns_${this.idGenerator()}`,
+          businessId,
+          customerId,
+          consent: input.marketingConsent,
+          source: consentSource,
+          privacyPolicyVersion,
+          consentTextVersion,
+          ipAddress: input.ipAddress ?? null,
+          userAgent: input.userAgent ?? null,
+        },
+        tx,
+      );
+
+      return saved;
     });
 
     return updated;

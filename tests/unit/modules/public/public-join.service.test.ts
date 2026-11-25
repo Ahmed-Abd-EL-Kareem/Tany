@@ -65,6 +65,8 @@ describe('PublicJoinService', () => {
     marketingConsent: true,
     consentAt: new Date(),
     consentSource: 'public_join',
+    privacyPolicyVersion: '2026-11-v1',
+    consentTextVersion: '2026-11-v1',
     deletedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -97,6 +99,8 @@ describe('PublicJoinService', () => {
       const service = new PublicJoinService({
         programsRepository: mockProgramsRepo,
         brandService: mockBrandService,
+        defaultPrivacyPolicyVersion: '2026-11-v1',
+        defaultConsentTextVersion: '2026-11-v1',
       });
 
       const result = await service.getProgramJoinInfo('morning-coffee');
@@ -105,6 +109,10 @@ describe('PublicJoinService', () => {
       expect(mockBrandService.getBrand).toHaveBeenCalledWith('biz_cafe_1');
       expect(result.program.id).toBe('prg_pub_1');
       expect(result.brand.businessId).toBe('biz_cafe_1');
+      expect(result.policy).toEqual({
+        privacyPolicyVersion: '2026-11-v1',
+        consentTextVersion: '2026-11-v1',
+      });
     });
 
     it('throws NotFoundError if program slug does not exist', async () => {
@@ -359,6 +367,95 @@ describe('PublicJoinService', () => {
       });
 
       await expect(service.getPublicCard('crd_pub_random_123')).rejects.toThrow(NotFoundError);
+    });
+  });
+
+  describe('joinProgram & updateCardConsent policy versioning (Step 9.2)', () => {
+    it('forwards privacyPolicyVersion and consentTextVersion on public join', async () => {
+      const mockProgramsRepo = {
+        findBySlug: vi.fn().mockResolvedValue(mockPublishedProgram),
+      } as unknown as ProgramsRepository;
+
+      const mockCustomersService = {
+        findOrCreateCustomer: vi.fn().mockResolvedValue({ customer: mockCustomer, isNew: true }),
+      } as unknown as CustomersService;
+
+      const mockCardsService = {
+        issueOrGetCard: vi.fn().mockResolvedValue({ card: mockCard, isNew: true, plainToken: 'tok' }),
+      } as unknown as CardsService;
+
+      const mockBrandService = {
+        getBrand: vi.fn().mockResolvedValue(mockBrand),
+      } as unknown as BrandService;
+
+      const service = new PublicJoinService({
+        programsRepository: mockProgramsRepo,
+        customersService: mockCustomersService,
+        cardsService: mockCardsService,
+        brandService: mockBrandService,
+        phoneOtpEnabled: false,
+      });
+
+      await service.joinProgram(
+        'morning-coffee',
+        {
+          name: 'أحمد محمود',
+          phone: '01012345678',
+          marketingConsent: true,
+          privacyPolicyVersion: '2026-11-v2',
+          consentTextVersion: '2026-11-v2',
+        },
+        { ipAddress: '197.1.2.3', userAgent: 'Mozilla/5.0' },
+      );
+
+      expect(mockCustomersService.findOrCreateCustomer).toHaveBeenCalledWith({
+        businessId: 'biz_cafe_1',
+        name: 'أحمد محمود',
+        phone: '+201012345678',
+        marketingConsent: true,
+        privacyPolicyVersion: '2026-11-v2',
+        consentTextVersion: '2026-11-v2',
+        ipAddress: '197.1.2.3',
+        userAgent: 'Mozilla/5.0',
+      });
+    });
+
+    it('forwards and returns privacyPolicyVersion and consentTextVersion on updateCardConsent', async () => {
+      const mockCardsService = {
+        getCardByPublicId: vi.fn().mockResolvedValue(mockCard),
+      } as unknown as CardsService;
+
+      const mockCustomersService = {
+        updateConsent: vi.fn().mockResolvedValue({
+          ...mockCustomer,
+          marketingConsent: false,
+          privacyPolicyVersion: '2026-12-v3',
+          consentTextVersion: '2026-12-v3',
+        }),
+      } as unknown as CustomersService;
+
+      const service = new PublicJoinService({
+        cardsService: mockCardsService,
+        customersService: mockCustomersService,
+      });
+
+      const res = await service.updateCardConsent('crd_pub_random_123', {
+        marketingConsent: false,
+        source: 'card_page',
+        privacyPolicyVersion: '2026-12-v3',
+        consentTextVersion: '2026-12-v3',
+      });
+
+      expect(mockCustomersService.updateConsent).toHaveBeenCalledWith('biz_cafe_1', 'cst_1', {
+        marketingConsent: false,
+        source: 'card_page',
+        privacyPolicyVersion: '2026-12-v3',
+        consentTextVersion: '2026-12-v3',
+        ipAddress: undefined,
+        userAgent: undefined,
+      });
+      expect(res.privacyPolicyVersion).toBe('2026-12-v3');
+      expect(res.consentTextVersion).toBe('2026-12-v3');
     });
   });
 });

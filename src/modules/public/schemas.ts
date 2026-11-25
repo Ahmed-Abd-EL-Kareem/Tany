@@ -2,6 +2,7 @@ import { z } from 'zod';
 import '@/platform/openapi.js';
 import { programSchema, programDesignSchema } from '@/modules/programs/schemas.js';
 import { brandProfileSchema } from '@/modules/brand/schemas.js';
+import { policyVersionSchema } from '@/modules/customers/index.js';
 
 export const publicJoinParamSchema = z
   .object({
@@ -28,6 +29,14 @@ export const publicJoinBodySchema = z
       .max(30, 'Phone number cannot exceed 30 characters')
       .openapi({ example: '01012345678' }),
     marketingConsent: z.boolean().optional().default(false).openapi({ example: true }),
+    privacyPolicyVersion: policyVersionSchema.optional().openapi({
+      example: '2026-11-v1',
+      description: 'Version of the privacy policy accepted by the customer',
+    }),
+    consentTextVersion: policyVersionSchema.optional().openapi({
+      example: '2026-11-v1',
+      description: 'Version of the marketing consent text shown to the customer',
+    }),
     otpCode: z
       .string()
       .trim()
@@ -104,6 +113,10 @@ export const publicJoinProgramInfoResponseSchema = z.object({
   data: z.object({
     program: programSchema,
     brand: brandProfileSchema,
+    policy: z.object({
+      privacyPolicyVersion: z.string().openapi({ example: '2026-11-v1' }),
+      consentTextVersion: z.string().openapi({ example: '2026-11-v1' }),
+    }),
   }),
 });
 
@@ -174,7 +187,9 @@ export const updateConsentBodySchema = z
     marketingConsent: z.boolean({
       error: 'marketingConsent is required and must be a boolean',
     }).openapi({ example: true }),
-    source: z.string().trim().max(50).optional().openapi({ example: 'card_page' }),
+    source: z.string().trim().min(1).max(50).optional().openapi({ example: 'card_page' }),
+    privacyPolicyVersion: policyVersionSchema.optional(),
+    consentTextVersion: policyVersionSchema.optional(),
   })
   .strict();
 
@@ -183,6 +198,8 @@ export const updateConsentResponseSchema = z.object({
     success: z.boolean().openapi({ example: true }),
     marketingConsent: z.boolean().openapi({ example: true }),
     consentAt: z.string().datetime().nullable().openapi({ example: '2026-11-22T07:00:00.000Z' }),
+    privacyPolicyVersion: z.string().nullable().openapi({ example: '2026-11-v1' }),
+    consentTextVersion: z.string().nullable().openapi({ example: '2026-11-v1' }),
   }),
 });
 

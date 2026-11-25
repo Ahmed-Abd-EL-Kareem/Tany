@@ -63,6 +63,17 @@ export const envSchema = z.object({
   EMAIL_FROM: z.string().default('Tany <noreply@itqan.isroot.in>'),
 
   SENTRY_DSN: z.string().optional(),
+
+  PRIVACY_POLICY_VERSION: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9._-]{1,40}$/, 'PRIVACY_POLICY_VERSION must match ^[a-zA-Z0-9._-]{1,40}$')
+    .default('2026-11-v1'),
+  CONSENT_TEXT_VERSION: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9._-]{1,40}$/, 'CONSENT_TEXT_VERSION must match ^[a-zA-Z0-9._-]{1,40}$')
+    .default('2026-11-v1'),
 });
 
 export type Env = z.infer<typeof envSchema>;

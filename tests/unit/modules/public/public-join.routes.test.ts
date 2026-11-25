@@ -83,11 +83,15 @@ describe('Public Join Controller & Routes', () => {
   }
 
   describe('GET /api/v1/public/join/:programSlug', () => {
-    it('returns 200 with program details and brand', async () => {
+    it('returns 200 with program details, brand, and active policy versions', async () => {
       const mockService = {
         getProgramJoinInfo: vi.fn().mockResolvedValue({
           program: mockProgram,
           brand: mockBrand,
+          policy: {
+            privacyPolicyVersion: '2026-11-v1',
+            consentTextVersion: '2026-11-v1',
+          },
         }),
       } as unknown as PublicJoinService;
 
@@ -97,6 +101,10 @@ describe('Public Join Controller & Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.data.program.id).toBe('prg_pub_1');
       expect(res.body.data.brand.businessId).toBe('biz_cafe_1');
+      expect(res.body.data.policy).toEqual({
+        privacyPolicyVersion: '2026-11-v1',
+        consentTextVersion: '2026-11-v1',
+      });
     });
 
     it('returns 404 when program does not exist', async () => {
@@ -123,6 +131,43 @@ describe('Public Join Controller & Routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('BAD_REQUEST');
+    });
+
+    it('forwards valid policy versions on join and rejects invalid version formats with 400', async () => {
+      const mockService = {
+        joinProgram: vi.fn().mockResolvedValue(mockJoinResult),
+      } as unknown as PublicJoinService;
+
+      const app = createTestApp(mockService);
+
+      await request(app)
+        .post('/api/v1/public/join/morning-coffee')
+        .send({
+          name: 'أحمد محمود',
+          phone: '01012345678',
+          marketingConsent: true,
+          privacyPolicyVersion: '2026-11-v2',
+          consentTextVersion: '2026-11-v2',
+        })
+        .expect(201);
+
+      expect(mockService.joinProgram).toHaveBeenCalledWith(
+        'morning-coffee',
+        expect.objectContaining({
+          privacyPolicyVersion: '2026-11-v2',
+          consentTextVersion: '2026-11-v2',
+        }),
+        expect.any(Object),
+      );
+
+      await request(app)
+        .post('/api/v1/public/join/morning-coffee')
+        .send({
+          name: 'أحمد محمود',
+          phone: '01012345678',
+          privacyPolicyVersion: 'bad version!',
+        })
+        .expect(400);
     });
   });
 
@@ -172,6 +217,43 @@ describe('Public Join Controller & Routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('BAD_REQUEST');
+    });
+
+    it('forwards valid policy versions on join and rejects invalid version formats with 400', async () => {
+      const mockService = {
+        joinProgram: vi.fn().mockResolvedValue(mockJoinResult),
+      } as unknown as PublicJoinService;
+
+      const app = createTestApp(mockService);
+
+      await request(app)
+        .post('/api/v1/public/join/morning-coffee')
+        .send({
+          name: 'أحمد محمود',
+          phone: '01012345678',
+          marketingConsent: true,
+          privacyPolicyVersion: '2026-11-v2',
+          consentTextVersion: '2026-11-v2',
+        })
+        .expect(201);
+
+      expect(mockService.joinProgram).toHaveBeenCalledWith(
+        'morning-coffee',
+        expect.objectContaining({
+          privacyPolicyVersion: '2026-11-v2',
+          consentTextVersion: '2026-11-v2',
+        }),
+        expect.any(Object),
+      );
+
+      await request(app)
+        .post('/api/v1/public/join/morning-coffee')
+        .send({
+          name: 'أحمد محمود',
+          phone: '01012345678',
+          privacyPolicyVersion: 'bad version!',
+        })
+        .expect(400);
     });
   });
 

@@ -176,6 +176,8 @@ export class ComplianceService {
         marketingConsent: customer.marketingConsent,
         consentAt: customer.consentAt,
         consentSource: customer.consentSource,
+        privacyPolicyVersion: customer.privacyPolicyVersion,
+        consentTextVersion: customer.consentTextVersion,
         createdAt: customer.createdAt,
         updatedAt: customer.updatedAt,
       },
@@ -193,6 +195,8 @@ export class ComplianceService {
         id: entry.id,
         consent: entry.consent,
         source: entry.source,
+        privacyPolicyVersion: entry.privacyPolicyVersion,
+        consentTextVersion: entry.consentTextVersion,
         createdAt: entry.createdAt,
       })),
       privacyRequests: privacyRequests.map((req) => ({

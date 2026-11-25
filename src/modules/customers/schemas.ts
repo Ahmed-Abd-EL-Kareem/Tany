@@ -2,6 +2,12 @@ import { z } from 'zod';
 import '@/platform/openapi.js';
 import { paginationQuerySchema, paginationMetaSchema } from '@/platform/pagination.js';
 
+export const policyVersionSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9._-]{1,40}$/, 'Invalid policy version format')
+  .openapi({ example: '2026-11-v1' });
+
 export const listCustomersQuerySchema = paginationQuerySchema.extend({
   search: z
     .string()
@@ -46,6 +52,8 @@ export const customerSchema = z.object({
     .union([z.string(), z.date()])
     .nullable()
     .openapi({ example: '2026-11-19T10:00:00.000Z' }),
+  privacyPolicyVersion: z.string().nullable().openapi({ example: '2026-11-v1' }),
+  consentTextVersion: z.string().nullable().openapi({ example: '2026-11-v1' }),
   createdAt: z.union([z.string(), z.date()]).openapi({ example: '2026-11-19T06:00:00.000Z' }),
   updatedAt: z.union([z.string(), z.date()]).openapi({ example: '2026-11-19T06:30:00.000Z' }),
 });

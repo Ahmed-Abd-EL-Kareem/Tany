@@ -31,6 +31,10 @@ export class CustomersRepository {
     this.db = deps.db ?? defaultDb;
   }
 
+  async runInTransaction<T>(fn: (tx: CustomersDbExecutor) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (tx) => fn(tx));
+  }
+
   async findByBusinessAndPhone(businessId: string, phone: string): Promise<Customer | null> {
     const [customer] = await this.db
       .select()
@@ -91,8 +95,9 @@ export class CustomersRepository {
       .orderBy(desc(schema.customers.createdAt));
   }
 
-  async create(data: NewCustomer): Promise<Customer> {
-    const [created] = await this.db.insert(schema.customers).values(data).returning();
+  async create(data: NewCustomer, txExecutor?: CustomersDbExecutor): Promise<Customer> {
+    const executor = txExecutor ?? this.db;
+    const [created] = await executor.insert(schema.customers).values(data).returning();
     return created;
   }
 
@@ -100,10 +105,22 @@ export class CustomersRepository {
     businessId: string,
     id: string,
     data: Partial<
-      Pick<Customer, 'name' | 'notes' | 'marketingConsent' | 'consentAt' | 'consentSource' | 'deletedAt'>
+      Pick<
+        Customer,
+        | 'name'
+        | 'notes'
+        | 'marketingConsent'
+        | 'consentAt'
+        | 'consentSource'
+        | 'privacyPolicyVersion'
+        | 'consentTextVersion'
+        | 'deletedAt'
+      >
     >,
+    txExecutor?: CustomersDbExecutor,
   ): Promise<Customer | null> {
-    const [updated] = await this.db
+    const executor = txExecutor ?? this.db;
+    const [updated] = await executor
       .update(schema.customers)
       .set({
         ...data,
@@ -132,6 +149,8 @@ export class CustomersRepository {
           marketingConsent: false,
           consentAt: null,
           consentSource: null,
+          privacyPolicyVersion: null,
+          consentTextVersion: null,
           deletedAt: now,
           updatedAt: now,
         })
@@ -172,8 +191,12 @@ export class CustomersRepository {
     return this.db.transaction(async (tx) => execute(tx));
   }
 
-  async recordConsentHistory(entry: NewConsentHistoryEntry): Promise<ConsentHistoryEntry> {
-    const [created] = await this.db.insert(schema.consentHistory).values(entry).returning();
+  async recordConsentHistory(
+    entry: NewConsentHistoryEntry,
+    txExecutor?: CustomersDbExecutor,
+  ): Promise<ConsentHistoryEntry> {
+    const executor = txExecutor ?? this.db;
+    const [created] = await executor.insert(schema.consentHistory).values(entry).returning();
     return created;
   }
 

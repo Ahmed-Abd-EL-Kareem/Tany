@@ -27,7 +27,10 @@ export function createPublicJoinHandler(service: PublicJoinService = defaultServ
         throw new BadRequestError('Invalid program slug', parsed.error.flatten());
       }
       const { programSlug } = parsed.data;
-      const result = await service.joinProgram(programSlug, req.body);
+      const result = await service.joinProgram(programSlug, req.body, {
+        ipAddress: req.ip || undefined,
+        userAgent: req.headers['user-agent'],
+      });
       res.status(201).json({ data: result });
     } catch (error) {
       next(error);
@@ -67,6 +70,8 @@ export function createUpdatePublicCardConsentHandler(service: PublicJoinService 
       const result = await service.updateCardConsent(publicId, {
         marketingConsent: req.body.marketingConsent,
         source: req.body.source,
+        privacyPolicyVersion: req.body.privacyPolicyVersion,
+        consentTextVersion: req.body.consentTextVersion,
         ipAddress: req.ip || undefined,
         userAgent: req.headers['user-agent'],
       });

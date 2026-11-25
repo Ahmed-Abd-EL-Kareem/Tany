@@ -45,6 +45,8 @@ describe('Cards Lookup (Step 4.1)', () => {
     marketingConsent: true,
     consentAt: new Date('2026-11-19T00:00:00.000Z'),
     consentSource: 'public_join',
+    privacyPolicyVersion: null,
+    consentTextVersion: null,
     deletedAt: null,
     createdAt: new Date('2026-11-19T00:00:00.000Z'),
     updatedAt: new Date('2026-11-19T00:00:00.000Z'),
