@@ -1,4 +1,4 @@
-import { eq, and, or, ilike, desc, count, isNull, type SQL } from 'drizzle-orm';
+import { eq, and, or, ilike, desc, count, isNull, notInArray, type SQL } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type {
@@ -237,6 +237,28 @@ export class CustomersRepository {
     }
 
     return query;
+  }
+
+  async listActiveCreatedDates(
+    businessId: string,
+    excludeCustomerIds: string[] = [],
+  ): Promise<Array<{ id: string; createdAt: Date }>> {
+    const conditions: SQL[] = [
+      eq(schema.customers.businessId, businessId),
+      isNull(schema.customers.deletedAt),
+    ];
+
+    if (excludeCustomerIds.length > 0) {
+      conditions.push(notInArray(schema.customers.id, excludeCustomerIds));
+    }
+
+    return this.db
+      .select({
+        id: schema.customers.id,
+        createdAt: schema.customers.createdAt,
+      })
+      .from(schema.customers)
+      .where(and(...conditions));
   }
 }
 

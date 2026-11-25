@@ -51,7 +51,7 @@ export class AuditService {
 
     const entry = {
       id: this.idGenerator(),
-      actorId: resolvedActorId ?? 'system',
+      actorId: resolvedActorId === undefined ? 'system' : resolvedActorId,
       businessId: resolvedBusinessId ?? null,
       action: params.action,
       target: params.target,
@@ -60,6 +60,14 @@ export class AuditService {
     };
 
     return this.repository.insert(entry);
+  }
+
+  async purgeExpiredLogs(
+    businessId: string,
+    cutoffDate: Date,
+    options: { excludeTargets?: string[]; limit?: number } = {},
+  ): Promise<number> {
+    return this.repository.purgeOlderThan(businessId, cutoffDate, options);
   }
 }
 

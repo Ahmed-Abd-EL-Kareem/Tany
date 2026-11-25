@@ -40,6 +40,11 @@ describe('Config / env validation', () => {
     expect(env.OTP_RESEND_COOLDOWN_SECONDS).toBe(60);
     expect(env.PRIVACY_POLICY_VERSION).toBe('2026-11-v1');
     expect(env.CONSENT_TEXT_VERSION).toBe('2026-11-v1');
+    expect(env.RETENTION_INACTIVE_CUSTOMER_DAYS).toBe(730);
+    expect(env.RETENTION_AUDIT_LOG_DAYS).toBe(365);
+    expect(env.RETENTION_MESSAGE_LOG_DAYS).toBe(180);
+    expect(env.RETENTION_JOB_INTERVAL_MS).toBe(86400000);
+    expect(env.RETENTION_BATCH_SIZE).toBe(100);
   });
 
   it('correctly parses PHONE_OTP_ENABLED boolean flag', () => {
@@ -103,5 +108,21 @@ describe('Config / env validation', () => {
         CONSENT_TEXT_VERSION: 'invalid version!',
       }),
     ).toThrowError(/CONSENT_TEXT_VERSION/);
+  });
+
+  it('throws when retention configuration values are out of allowed bounds', () => {
+    expect(() =>
+      parseEnv({
+        ...validBaseEnv,
+        RETENTION_INACTIVE_CUSTOMER_DAYS: '10',
+      }),
+    ).toThrowError(/RETENTION_INACTIVE_CUSTOMER_DAYS/);
+
+    expect(() =>
+      parseEnv({
+        ...validBaseEnv,
+        RETENTION_BATCH_SIZE: '5000',
+      }),
+    ).toThrowError(/RETENTION_BATCH_SIZE/);
   });
 });

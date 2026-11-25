@@ -120,7 +120,7 @@ export interface CustomerDeletedPayload {
   customerId: string;
   cardIds: string[];
   requestId?: string;
-  actorId?: string;
+  actorId?: string | null;
   deletedAt: string;
 }
 

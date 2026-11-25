@@ -14,6 +14,17 @@ export {
   type DeleteCustomerDataOptions,
 } from './service.js';
 export {
+  MAX_RETENTION_DAYS,
+  calculateRetentionCutoff,
+  RetentionService,
+  retentionService,
+  type EffectiveRetentionPolicy,
+  type BusinessRetentionResult,
+  type RetentionRunSummary,
+  type MessageLogPurger,
+  type RetentionServiceDependencies,
+} from './retention.js';
+export {
   createPublicDataRequestHandler,
   createListPrivacyRequestsHandler,
   createHandlePrivacyRequestHandler,

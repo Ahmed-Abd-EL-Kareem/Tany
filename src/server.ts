@@ -5,6 +5,7 @@ import { registerAuditSubscribers } from '@/modules/audit/index.js';
 import { registerCardsSubscribers } from '@/modules/cards/index.js';
 import { registerWalletSubscribers } from '@/modules/wallet/index.js';
 import { registerSubscriptionsSubscribers } from '@/modules/subscriptions/index.js';
+import { startRetentionScheduler, stopRetentionScheduler } from '@/jobs/retention.js';
 import { type Server } from 'node:http';
 
 let server: Server | null = null;
@@ -14,6 +15,7 @@ export function startServer(): Server {
   registerCardsSubscribers();
   registerWalletSubscribers();
   registerSubscriptionsSubscribers();
+  startRetentionScheduler();
 
   server = app.listen(config.PORT, () => {
     logger.info(
@@ -30,6 +32,7 @@ export function startServer(): Server {
 }
 
 export function stopServer(): Promise<void> {
+  stopRetentionScheduler();
   return new Promise((resolve, reject) => {
     if (!server) {
       resolve();

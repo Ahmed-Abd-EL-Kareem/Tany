@@ -83,6 +83,13 @@ export class BusinessRepository {
 
     return deleted.length;
   }
+
+  async listAllIds(): Promise<string[]> {
+    const rows = await this.db
+      .select({ id: schema.businesses.id })
+      .from(schema.businesses);
+    return rows.map((r) => r.id);
+  }
 }
 
 export const businessRepository = new BusinessRepository();

@@ -84,6 +84,28 @@ describe('Audit Module / AuditService', () => {
     expect(result.action).toBe('system.cron_job');
   });
 
+  it('preserves explicit actorId: null without falling back to "system"', async () => {
+    const mockRepo = {
+      insert: vi.fn().mockImplementation((val) => Promise.resolve(val)),
+    } as unknown as AuditRepository;
+
+    const service = new AuditService({
+      repository: mockRepo,
+      getTenantContext: () => null,
+      idGenerator: () => 'aud_null_actor',
+    });
+
+    const result = await service.record({
+      action: 'retention.cleanup_completed',
+      target: 'biz_cafe_1',
+      actorId: null,
+      businessId: 'biz_cafe_1',
+    });
+
+    expect(result.actorId).toBeNull();
+    expect(result.businessId).toBe('biz_cafe_1');
+  });
+
   describe('registerAuditSubscribers', () => {
     it('records audit log when brand.updated event is emitted', async () => {
       const mockAuditService = {

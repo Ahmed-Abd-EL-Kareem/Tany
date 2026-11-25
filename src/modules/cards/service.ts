@@ -172,6 +172,10 @@ export class CardsService {
     return this.repository.revokeTokensByCustomer(businessId, customerId);
   }
 
+  async getLatestActivityByCustomer(businessId: string): Promise<Map<string, Date>> {
+    return this.repository.getLatestActivityByCustomer(businessId);
+  }
+
   async lookupCard(context: TenantContext, input: LookupCardInput): Promise<CardLookupResult> {
     const businessId = context.businessId;
 

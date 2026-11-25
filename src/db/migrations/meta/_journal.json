@@ -162,6 +162,13 @@
       "when": 1795622056057,
       "tag": "0022_volatile_randall",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795622914003,
+      "tag": "0023_bored_tomorrow_man",
+      "breakpoints": true
     }
   ]
 }

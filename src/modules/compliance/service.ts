@@ -37,7 +37,7 @@ export interface ComplianceServiceDependencies {
 
 export interface DeleteCustomerDataOptions {
   requestId?: string;
-  actorId?: string;
+  actorId?: string | null;
   completeExistingRequest?: {
     id: string;
     reason: string | null;

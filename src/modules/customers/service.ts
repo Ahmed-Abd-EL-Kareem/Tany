@@ -295,6 +295,13 @@ export class CustomersService {
     return this.repository.findConsentingCustomers(businessId, options);
   }
 
+  async listActiveCustomerCreatedDates(
+    businessId: string,
+    excludeCustomerIds: string[] = [],
+  ): Promise<Array<{ id: string; createdAt: Date }>> {
+    return this.repository.listActiveCreatedDates(businessId, excludeCustomerIds);
+  }
+
   async exportCustomersCsv(businessId: string): Promise<string> {
     const customers = await this.repository.listAllForExport(businessId);
     return generateCustomersCsv(customers);

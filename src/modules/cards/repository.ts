@@ -1,4 +1,4 @@
-import { eq, and, desc } from 'drizzle-orm';
+import { eq, and, desc, sql } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import { generateUuid } from '@/platform/ids.js';
@@ -135,6 +135,25 @@ export class CardsRepository {
 
       return customerCards.length;
     });
+  }
+
+  async getLatestActivityByCustomer(businessId: string): Promise<Map<string, Date>> {
+    const rows = await this.db
+      .select({
+        customerId: schema.cards.customerId,
+        lastActivity: sql<Date | string>`MAX(COALESCE(${schema.cards.lastVisitAt}, ${schema.cards.createdAt}))`,
+      })
+      .from(schema.cards)
+      .where(eq(schema.cards.businessId, businessId))
+      .groupBy(schema.cards.customerId);
+
+    const result = new Map<string, Date>();
+    for (const row of rows) {
+      if (row.lastActivity) {
+        result.set(row.customerId, new Date(row.lastActivity));
+      }
+    }
+    return result;
   }
 }
 

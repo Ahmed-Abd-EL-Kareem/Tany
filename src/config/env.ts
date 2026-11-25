@@ -74,6 +74,12 @@ export const envSchema = z.object({
     .trim()
     .regex(/^[a-zA-Z0-9._-]{1,40}$/, 'CONSENT_TEXT_VERSION must match ^[a-zA-Z0-9._-]{1,40}$')
     .default('2026-11-v1'),
+
+  RETENTION_INACTIVE_CUSTOMER_DAYS: z.coerce.number().int().min(30).max(36500).default(730),
+  RETENTION_AUDIT_LOG_DAYS: z.coerce.number().int().min(30).max(36500).default(365),
+  RETENTION_MESSAGE_LOG_DAYS: z.coerce.number().int().min(7).max(36500).default(180),
+  RETENTION_JOB_INTERVAL_MS: z.coerce.number().int().min(0).max(2147483647).default(86400000),
+  RETENTION_BATCH_SIZE: z.coerce.number().int().min(1).max(1000).default(100),
 });
 
 export type Env = z.infer<typeof envSchema>;

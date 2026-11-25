@@ -1,4 +1,4 @@
-import { eq, and, gte, count } from 'drizzle-orm';
+import { eq, and, or, gte, lte, asc, isNull, inArray, notInArray, count, type SQL } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type { MessageLog, NewMessageLog } from '@/db/schema/messaging.js';
@@ -35,6 +35,52 @@ export class MessageLogsRepository {
       );
 
     return res ? Number(res.total) : 0;
+  }
+
+  async purgeOlderThan(
+    businessId: string,
+    cutoffDate: Date,
+    options: { excludeCustomerIds?: string[]; limit?: number } = {},
+  ): Promise<number> {
+    const conditions: SQL[] = [
+      eq(schema.messageLogs.businessId, businessId),
+      lte(schema.messageLogs.createdAt, cutoffDate),
+    ];
+
+    if (options.excludeCustomerIds && options.excludeCustomerIds.length > 0) {
+      conditions.push(
+        or(
+          isNull(schema.messageLogs.customerId),
+          notInArray(schema.messageLogs.customerId, options.excludeCustomerIds),
+        )!,
+      );
+    }
+
+    const idsToDelete = await this.db
+      .select({ id: schema.messageLogs.id })
+      .from(schema.messageLogs)
+      .where(and(...conditions))
+      .orderBy(asc(schema.messageLogs.createdAt))
+      .limit(options.limit ?? 100);
+
+    if (idsToDelete.length === 0) {
+      return 0;
+    }
+
+    const deleted = await this.db
+      .delete(schema.messageLogs)
+      .where(
+        and(
+          eq(schema.messageLogs.businessId, businessId),
+          inArray(
+            schema.messageLogs.id,
+            idsToDelete.map((r) => r.id),
+          ),
+        ),
+      )
+      .returning({ id: schema.messageLogs.id });
+
+    return deleted.length;
   }
 }
 

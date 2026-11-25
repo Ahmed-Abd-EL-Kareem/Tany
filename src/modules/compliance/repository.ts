@@ -1,4 +1,4 @@
-import { eq, and, desc, count, inArray, type SQL } from 'drizzle-orm';
+import { eq, and, desc, count, isNull, inArray, type SQL } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type {
@@ -6,6 +6,10 @@ import type {
   NewPrivacyRequest,
   PrivacyRequestStatus,
   PrivacyRequestType,
+  RetentionPolicy,
+  NewRetentionPolicy,
+  LegalHold,
+  NewLegalHold,
 } from '@/db/schema/compliance.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
@@ -171,6 +175,85 @@ export class ComplianceRepository {
           eq(schema.privacyRequests.customerId, customerId),
         ),
       );
+  }
+
+  async listCustomerIdsWithPendingExport(businessId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ customerId: schema.privacyRequests.customerId })
+      .from(schema.privacyRequests)
+      .where(
+        and(
+          eq(schema.privacyRequests.businessId, businessId),
+          eq(schema.privacyRequests.type, 'export'),
+          inArray(schema.privacyRequests.status, ['pending', 'processing']),
+        ),
+      );
+
+    return Array.from(new Set(rows.map((r) => r.customerId)));
+  }
+
+  async getRetentionPolicy(businessId: string): Promise<RetentionPolicy | null> {
+    const [policy] = await this.db
+      .select()
+      .from(schema.retentionPolicies)
+      .where(eq(schema.retentionPolicies.businessId, businessId))
+      .limit(1);
+
+    return policy ?? null;
+  }
+
+  async upsertRetentionPolicy(data: NewRetentionPolicy): Promise<RetentionPolicy> {
+    const now = new Date();
+    const [policy] = await this.db
+      .insert(schema.retentionPolicies)
+      .values(data)
+      .onConflictDoUpdate({
+        target: schema.retentionPolicies.businessId,
+        set: {
+          inactiveCustomerDays: data.inactiveCustomerDays,
+          auditLogDays: data.auditLogDays,
+          messageLogDays: data.messageLogDays,
+          updatedBy: data.updatedBy ?? null,
+          updatedAt: now,
+        },
+      })
+      .returning();
+
+    return policy;
+  }
+
+  async listActiveLegalHolds(businessId: string): Promise<LegalHold[]> {
+    return this.db
+      .select()
+      .from(schema.legalHolds)
+      .where(
+        and(eq(schema.legalHolds.businessId, businessId), isNull(schema.legalHolds.releasedAt)),
+      )
+      .orderBy(desc(schema.legalHolds.createdAt));
+  }
+
+  async createLegalHold(data: NewLegalHold): Promise<LegalHold> {
+    const [created] = await this.db.insert(schema.legalHolds).values(data).returning();
+    return created;
+  }
+
+  async releaseLegalHold(businessId: string, id: string): Promise<LegalHold | null> {
+    const [updated] = await this.db
+      .update(schema.legalHolds)
+      .set({
+        releasedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(schema.legalHolds.businessId, businessId),
+          eq(schema.legalHolds.id, id),
+          isNull(schema.legalHolds.releasedAt),
+        ),
+      )
+      .returning();
+
+    return updated ?? null;
   }
 }
 
