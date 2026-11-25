@@ -168,6 +168,10 @@ export class WalletService {
       customer = null;
     }
 
+    if (customer && customer.deletedAt) {
+      throw new NotFoundError(`Card with public ID '${publicId}' not found`);
+    }
+
     const { issuerId, classPrefix } = this.getIssuerAndPrefix();
     const objectPayload = mapCardToWalletObject({
       card,
@@ -215,8 +219,8 @@ export class WalletService {
 
   async patchCardWalletObject(businessId: string, cardId: string): Promise<void> {
     const walletObject = await this.repository.findObjectByCardId(businessId, cardId);
-    if (!walletObject) {
-      // Pass was never saved to Google Wallet; skip network patch
+    if (!walletObject || walletObject.state === 'INACTIVE') {
+      // Pass was never saved to Google Wallet or has been deactivated; skip network patch
       return;
     }
 
@@ -329,6 +333,55 @@ export class WalletService {
       pushed: true,
       objectIds: pushedObjectIds,
     };
+  }
+
+  async deactivateCustomerWalletObjects(
+    businessId: string,
+    customerId: string,
+    cardIds?: string[],
+  ): Promise<number> {
+    let targetCardIds = cardIds && cardIds.length > 0 ? cardIds : [];
+    if (targetCardIds.length === 0 && this.cardsService.getCardsByCustomer) {
+      const cards = await this.cardsService.getCardsByCustomer(businessId, customerId);
+      targetCardIds = cards.map((c) => c.id);
+    }
+
+    if (targetCardIds.length === 0) {
+      return 0;
+    }
+
+    const deactivated = await this.repository.deactivateObjectsByCardIds(
+      businessId,
+      targetCardIds,
+    );
+    if (deactivated.length === 0) {
+      return 0;
+    }
+
+    const client = this.getClient();
+    const patchErrors: Error[] = [];
+
+    for (const obj of deactivated) {
+      try {
+        await client.patchObject(obj.objectId, { state: 'INACTIVE' });
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error(String(err));
+        patchErrors.push(error);
+        logger.warn(
+          { err: error, objectId: obj.objectId, businessId, customerId },
+          'Failed to patch remote Google Wallet object to INACTIVE during customer deletion',
+        );
+      }
+    }
+
+    if (patchErrors.length > 0) {
+      throw new AggregateError(
+        patchErrors,
+        `Failed to deactivate ${patchErrors.length} remote Google Wallet object(s) for customer '${customerId}'`,
+      );
+    }
+
+    return deactivated.length;
   }
 }
 

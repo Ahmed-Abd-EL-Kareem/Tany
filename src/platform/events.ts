@@ -115,6 +115,15 @@ export interface BusinessReactivatedPayload {
   reactivatedAt: string;
 }
 
+export interface CustomerDeletedPayload {
+  businessId: string;
+  customerId: string;
+  cardIds: string[];
+  requestId?: string;
+  actorId?: string;
+  deletedAt: string;
+}
+
 export interface DomainEventMap {
   'business.registered': BusinessRegisteredPayload;
   'business.updated': BusinessUpdatedPayload;
@@ -131,6 +140,7 @@ export interface DomainEventMap {
   'staff.limit_breached': StaffLimitBreachedPayload;
   'subscription.changed': SubscriptionChangedPayload;
   'subscription.expired': SubscriptionExpiredPayload;
+  'customer.deleted': CustomerDeletedPayload;
   [key: string]: unknown;
 }
 

@@ -9,6 +9,11 @@ import type {
 } from '@/db/schema/customers.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
+export type CustomersDbExecutor = Pick<
+  PostgresJsDatabase<typeof schema>,
+  'select' | 'insert' | 'update' | 'delete'
+>;
+
 export interface ListCustomersFilter {
   search?: string;
   page: number;
@@ -50,7 +55,10 @@ export class CustomersRepository {
     businessId: string,
     filter: ListCustomersFilter,
   ): Promise<{ items: Customer[]; total: number }> {
-    const conditions: SQL[] = [eq(schema.customers.businessId, businessId)];
+    const conditions: SQL[] = [
+      eq(schema.customers.businessId, businessId),
+      isNull(schema.customers.deletedAt),
+    ];
 
     if (filter.search && filter.search.trim().length > 0) {
       const term = `%${filter.search.trim()}%`;
@@ -79,7 +87,7 @@ export class CustomersRepository {
     return this.db
       .select()
       .from(schema.customers)
-      .where(eq(schema.customers.businessId, businessId))
+      .where(and(eq(schema.customers.businessId, businessId), isNull(schema.customers.deletedAt)))
       .orderBy(desc(schema.customers.createdAt));
   }
 
@@ -105,6 +113,63 @@ export class CustomersRepository {
       .returning();
 
     return updated ?? null;
+  }
+
+  async anonymize(
+    businessId: string,
+    id: string,
+    anonymizedPhone: string,
+    txExecutor?: CustomersDbExecutor,
+  ): Promise<Customer | null> {
+    const execute = async (executor: CustomersDbExecutor): Promise<Customer | null> => {
+      const now = new Date();
+      const [anonymized] = await executor
+        .update(schema.customers)
+        .set({
+          name: 'Deleted Customer',
+          phone: anonymizedPhone,
+          notes: null,
+          marketingConsent: false,
+          consentAt: null,
+          consentSource: null,
+          deletedAt: now,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(schema.customers.businessId, businessId),
+            eq(schema.customers.id, id),
+            isNull(schema.customers.deletedAt),
+          ),
+        )
+        .returning();
+
+      if (!anonymized) {
+        return null;
+      }
+
+      // Scrub request metadata PII from consent history while retaining compliance timestamps
+      await executor
+        .update(schema.consentHistory)
+        .set({
+          ipAddress: null,
+          userAgent: null,
+        })
+        .where(
+          and(
+            eq(schema.consentHistory.businessId, businessId),
+            eq(schema.consentHistory.customerId, id),
+          ),
+        );
+
+      return anonymized;
+    };
+
+    if (txExecutor) {
+      return execute(txExecutor);
+    }
+
+    return this.db.transaction(async (tx) => execute(tx));
   }
 
   async recordConsentHistory(entry: NewConsentHistoryEntry): Promise<ConsentHistoryEntry> {

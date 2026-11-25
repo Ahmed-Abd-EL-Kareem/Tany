@@ -1,7 +1,10 @@
 import { generateUuid } from '@/platform/ids.js';
 import { logger } from '@/config/logger.js';
 
-export type WalletJobType = 'update_card_object' | 'update_business_classes';
+export type WalletJobType =
+  | 'update_card_object'
+  | 'update_business_classes'
+  | 'deactivate_customer_passes';
 
 export interface WalletJob<T = Record<string, unknown>> {
   id: string;

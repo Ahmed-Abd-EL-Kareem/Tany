@@ -212,7 +212,7 @@ export class PublicJoinService {
       throw new NotFoundError('Program not found');
     }
 
-    if (!customer) {
+    if (!customer || customer.deletedAt) {
       throw new NotFoundError('Customer not found');
     }
 

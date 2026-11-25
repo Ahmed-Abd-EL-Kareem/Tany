@@ -64,6 +64,7 @@ describe('Wallet Event Subscribers & Background Sync (Step 5.4)', () => {
       findObjectByObjectId: vi.fn(),
       createObject: vi.fn(),
       upsertObject: vi.fn().mockResolvedValue(sampleWalletObject),
+      deactivateObjectsByCardIds: vi.fn().mockResolvedValue([sampleWalletObject]),
     } as unknown as WalletRepository;
 
     mockService = new WalletService({
@@ -163,6 +164,52 @@ describe('Wallet Event Subscribers & Background Sync (Step 5.4)', () => {
       expect(enqueueSpy).toHaveBeenCalledWith('update_business_classes', {
         businessId: 'biz-1',
       });
+    });
+
+    it('enqueues a deactivate_customer_passes job on customer.deleted event', async () => {
+      const enqueueSpy = vi.spyOn(queue, 'enqueue');
+      registerWalletSubscribers(bus, queue, mockService);
+
+      await bus.emit('customer.deleted', {
+        businessId: 'biz-1',
+        customerId: 'cust-1',
+        cardIds: ['card-1'],
+        requestId: 'prv-1',
+        deletedAt: '2026-11-25T15:00:00.000Z',
+      });
+
+      expect(enqueueSpy).toHaveBeenCalledWith('deactivate_customer_passes', {
+        businessId: 'biz-1',
+        customerId: 'cust-1',
+        cardIds: ['card-1'],
+      });
+    });
+  });
+
+  describe('deactivateCustomerWalletObjects execution', () => {
+    it('deactivates wallet objects in DB and patches remote pass state to INACTIVE', async () => {
+      await fakeClient.createOrUpdateObject({
+        id: sampleWalletObject.objectId,
+        classId: sampleWalletObject.classId,
+        state: 'ACTIVE',
+        barcodeValue: sampleCard.publicId,
+        loyaltyPoints: { balance: 7, label: 'Stamps' },
+      });
+
+      const count = await mockService.deactivateCustomerWalletObjects('biz-1', 'cust-1', ['card-1']);
+
+      expect(count).toBe(1);
+      expect(mockRepository.deactivateObjectsByCardIds).toHaveBeenCalledWith('biz-1', ['card-1']);
+      const updated = await fakeClient.getObject(sampleWalletObject.objectId);
+      expect(updated?.state).toBe('INACTIVE');
+    });
+
+    it('throws AggregateError when remote wallet patch fails so WalletQueue can retry', async () => {
+      fakeClient.simulateFailure(true);
+
+      await expect(
+        mockService.deactivateCustomerWalletObjects('biz-1', 'cust-1', ['card-1']),
+      ).rejects.toThrow(AggregateError);
     });
   });
 

@@ -5,6 +5,7 @@ import {
   type CardRedeemedPayload,
   type StampVoidedPayload,
   type BrandUpdatedPayload,
+  type CustomerDeletedPayload,
 } from '@/platform/events.js';
 import { walletQueue as defaultWalletQueue, type WalletQueue } from './queue.js';
 import { walletService as defaultWalletService, type WalletService } from './service.js';
@@ -23,6 +24,17 @@ export function registerWalletSubscribers(
   queue.registerHandler('update_business_classes', async (payload: { businessId: string }) => {
     await service.syncBusinessClasses(payload.businessId);
   });
+
+  queue.registerHandler(
+    'deactivate_customer_passes',
+    async (payload: { businessId: string; customerId: string; cardIds: string[] }) => {
+      await service.deactivateCustomerWalletObjects(
+        payload.businessId,
+        payload.customerId,
+        payload.cardIds,
+      );
+    },
+  );
 
   // 2. Domain event listeners (enqueue jobs)
   const onCardStamped = async (payload: CardStampedPayload) => {
@@ -68,15 +80,29 @@ export function registerWalletSubscribers(
     }
   };
 
+  const onCustomerDeleted = async (payload: CustomerDeletedPayload) => {
+    try {
+      await queue.enqueue('deactivate_customer_passes', {
+        businessId: payload.businessId,
+        customerId: payload.customerId,
+        cardIds: payload.cardIds,
+      });
+    } catch (err) {
+      logger.error({ err, payload }, 'Failed to enqueue wallet deactivation for customer.deleted');
+    }
+  };
+
   const unsubStamped = bus.on('card.stamped', onCardStamped);
   const unsubRedeemed = bus.on('card.redeemed', onCardRedeemed);
   const unsubVoided = bus.on('stamp.voided', onStampVoided);
   const unsubBrand = bus.on('brand.updated', onBrandUpdated);
+  const unsubCustomerDeleted = bus.on('customer.deleted', onCustomerDeleted);
 
   return () => {
     unsubStamped();
     unsubRedeemed();
     unsubVoided();
     unsubBrand();
+    unsubCustomerDeleted();
   };
 }

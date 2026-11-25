@@ -26,6 +26,7 @@ export {
   createCardsLookupHandler,
   cardsLookupHandler,
 } from './controller.js';
+export { registerCardsSubscribers } from './subscribers.js';
 export {
   cardsLookupQuerySchema,
   cardLookupResponseSchema,

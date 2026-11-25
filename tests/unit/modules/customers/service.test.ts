@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CustomersService } from '@/modules/customers/service.js';
-import { NotFoundError } from '@/platform/errors.js';
+import { NotFoundError, ConflictError } from '@/platform/errors.js';
 import type { Customer } from '@/db/schema/customers.js';
 import type { CustomersRepository } from '@/modules/customers/repository.js';
 
@@ -26,6 +26,7 @@ describe('CustomersService', () => {
     listAllForExport: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
+    anonymize: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -36,6 +37,7 @@ describe('CustomersService', () => {
       listAllForExport: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      anonymize: vi.fn(),
     };
   });
 
@@ -147,6 +149,61 @@ describe('CustomersService', () => {
       expect(csv).toContain('ID,Name,Phone,Notes,Marketing Consent,Consent Date,Created At');
       expect(csv).toContain('cst_1');
       expect(csv).toContain('أحمد محمود');
+    });
+  });
+
+  describe('anonymizeCustomer', () => {
+    it('anonymizes customer with an irreversible random anon_ phone placeholder', async () => {
+      mockRepo.findById.mockResolvedValue(mockCustomer1);
+      mockRepo.anonymize.mockImplementation(async (_biz, _id, anonPhone) => ({
+        ...mockCustomer1,
+        name: 'Deleted Customer',
+        phone: anonPhone,
+        notes: null,
+        marketingConsent: false,
+        consentAt: null,
+        consentSource: null,
+        deletedAt: new Date(),
+      }));
+
+      const service = new CustomersService({
+        repository: mockRepo as unknown as CustomersRepository,
+      });
+
+      const first = await service.anonymizeCustomer('biz_cafe_1', 'cst_1');
+      const second = await service.anonymizeCustomer('biz_cafe_1', 'cst_1');
+
+      expect(first.name).toBe('Deleted Customer');
+      expect(first.phone).toMatch(/^anon_[0-9a-f]{32}$/);
+      expect(second.phone).toMatch(/^anon_[0-9a-f]{32}$/);
+      expect(first.phone).not.toBe(second.phone);
+      expect(first.deletedAt).toBeInstanceOf(Date);
+    });
+
+    it('throws NotFoundError when customer does not exist and ConflictError when already deleted', async () => {
+      const service = new CustomersService({
+        repository: mockRepo as unknown as CustomersRepository,
+      });
+
+      mockRepo.findById.mockResolvedValue(null);
+      await expect(service.anonymizeCustomer('biz_cafe_1', 'cst_missing')).rejects.toThrow(
+        NotFoundError,
+      );
+
+      mockRepo.findById.mockResolvedValue({ ...mockCustomer1, deletedAt: new Date() });
+      await expect(service.anonymizeCustomer('biz_cafe_1', 'cst_1')).rejects.toThrow(ConflictError);
+    });
+
+    it('rejects deleted customers in getCustomer and updateCustomer', async () => {
+      mockRepo.findById.mockResolvedValue({ ...mockCustomer1, deletedAt: new Date() });
+      const service = new CustomersService({
+        repository: mockRepo as unknown as CustomersRepository,
+      });
+
+      await expect(service.getCustomer('biz_cafe_1', 'cst_1')).rejects.toThrow(NotFoundError);
+      await expect(
+        service.updateCustomer('biz_cafe_1', 'cst_1', { name: 'New' }),
+      ).rejects.toThrow(NotFoundError);
     });
   });
 });

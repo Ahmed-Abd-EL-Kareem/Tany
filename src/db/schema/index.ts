@@ -14,6 +14,7 @@ export * from './wallet.js';
 export * from './subscriptions.js';
 export * from './campaigns.js';
 export * from './messaging.js';
+export * from './compliance.js';
 
 // Baseline platform system table
 export const systemSettings = pgTable('system_settings', {

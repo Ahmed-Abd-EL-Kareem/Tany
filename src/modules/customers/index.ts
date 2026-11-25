@@ -3,6 +3,7 @@ export {
   CustomersRepository,
   customersRepository,
   type CustomersRepositoryDependencies,
+  type CustomersDbExecutor,
   type ListCustomersFilter,
 } from './repository.js';
 export {

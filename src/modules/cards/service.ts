@@ -168,6 +168,10 @@ export class CardsService {
     return { card: updated, newPlainToken };
   }
 
+  async revokeCustomerCards(businessId: string, customerId: string): Promise<number> {
+    return this.repository.revokeTokensByCustomer(businessId, customerId);
+  }
+
   async lookupCard(context: TenantContext, input: LookupCardInput): Promise<CardLookupResult> {
     const businessId = context.businessId;
 
@@ -205,7 +209,7 @@ export class CardsService {
       const normalizedPhone = normalizeEgyptianPhone(input.phone);
       const customer = await this.customersService.getCustomerByPhone(businessId, normalizedPhone);
 
-      if (!customer) {
+      if (!customer || customer.deletedAt) {
         throw new NotFoundError('Customer not found');
       }
 
@@ -243,7 +247,7 @@ export class CardsService {
 
     // 3. Resolve Customer details
     const customer = await this.customersService.getCustomerById(businessId, card.customerId);
-    if (!customer) {
+    if (!customer || customer.deletedAt) {
       throw new NotFoundError('Customer not found');
     }
 

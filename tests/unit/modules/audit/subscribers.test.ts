@@ -108,4 +108,36 @@ describe('Audit Subscribers (Step 4.6)', () => {
 
     expect(mockAudit.record).not.toHaveBeenCalled();
   });
+
+  it('subscribes to customer.deleted and records a PII-free audit log', async () => {
+    const bus = new TypedEventBus();
+    const mockAudit = {
+      record: vi.fn().mockResolvedValue({}),
+    } as unknown as AuditService;
+
+    const cleanup = registerAuditSubscribers(bus, mockAudit);
+
+    await bus.emit('customer.deleted', {
+      businessId: 'biz_cafe_1',
+      customerId: 'cst_1',
+      cardIds: ['crd_1'],
+      requestId: 'prv_1',
+      actorId: 'usr_owner_1',
+      deletedAt: '2026-11-25T15:00:00.000Z',
+    });
+
+    expect(mockAudit.record).toHaveBeenCalledWith({
+      action: 'customer.deleted',
+      target: 'cst_1',
+      actorId: 'usr_owner_1',
+      businessId: 'biz_cafe_1',
+      metadata: {
+        cardIds: ['crd_1'],
+        requestId: 'prv_1',
+        deletedAt: '2026-11-25T15:00:00.000Z',
+      },
+    });
+
+    cleanup();
+  });
 });

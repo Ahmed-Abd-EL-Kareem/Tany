@@ -3,6 +3,7 @@ import {
   type TypedEventBus,
   type StampVoidedPayload,
   type StaffLimitBreachedPayload,
+  type CustomerDeletedPayload,
 } from '@/platform/events.js';
 import { auditService as defaultAuditService, type AuditService } from './service.js';
 import { logger } from '@/config/logger.js';
@@ -74,14 +75,34 @@ export function registerAuditSubscribers(
     }
   };
 
+  const onCustomerDeleted = async (payload: CustomerDeletedPayload) => {
+    try {
+      await audit.record({
+        action: 'customer.deleted',
+        target: payload.customerId,
+        actorId: payload.actorId,
+        businessId: payload.businessId,
+        metadata: {
+          cardIds: payload.cardIds,
+          requestId: payload.requestId,
+          deletedAt: payload.deletedAt,
+        },
+      });
+    } catch (error) {
+      logger.warn({ error, payload }, 'Failed to record audit log for customer.deleted event');
+    }
+  };
+
   bus.on('brand.updated', onBrandUpdated);
   bus.on('stamp.voided', onStampVoided);
   bus.on('staff.limit_breached', onStaffLimitBreached);
+  bus.on('customer.deleted', onCustomerDeleted);
 
   // Return unsubscribe cleanup function
   return () => {
     bus.off('brand.updated', onBrandUpdated);
     bus.off('stamp.voided', onStampVoided);
     bus.off('staff.limit_breached', onStaffLimitBreached);
+    bus.off('customer.deleted', onCustomerDeleted);
   };
 }

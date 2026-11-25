@@ -189,6 +189,30 @@ export class WalletRepository {
         ),
       );
   }
+
+  async deactivateObjectsByCardIds(
+    businessId: string,
+    cardIds: string[],
+  ): Promise<WalletObject[]> {
+    if (cardIds.length === 0) {
+      return [];
+    }
+
+    return this.db
+      .update(schema.walletObjects)
+      .set({
+        state: 'INACTIVE',
+        googleSaveUrl: null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(schema.walletObjects.businessId, businessId),
+          inArray(schema.walletObjects.cardId, cardIds),
+        ),
+      )
+      .returning();
+  }
 }
 
 export const walletRepository = new WalletRepository();

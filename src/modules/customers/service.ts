@@ -1,9 +1,11 @@
+import crypto from 'node:crypto';
 import { generateUuid } from '@/platform/ids.js';
 import { normalizeEgyptianPhone } from '@/platform/phone.js';
-import { NotFoundError } from '@/platform/errors.js';
+import { NotFoundError, ConflictError } from '@/platform/errors.js';
 import {
   customersRepository,
   type CustomersRepository,
+  type CustomersDbExecutor,
   type ListCustomersFilter,
 } from './repository.js';
 import { generateCustomersCsv } from './csv.js';
@@ -122,7 +124,7 @@ export class CustomersService {
 
   async getCustomer(businessId: string, id: string): Promise<Customer> {
     const customer = await this.repository.findById(businessId, id);
-    if (!customer) {
+    if (!customer || customer.deletedAt) {
       throw new NotFoundError('Customer not found');
     }
     return customer;
@@ -147,7 +149,7 @@ export class CustomersService {
     input: UpdateCustomerInput,
   ): Promise<Customer> {
     const existing = await this.repository.findById(businessId, id);
-    if (!existing) {
+    if (!existing || existing.deletedAt) {
       throw new NotFoundError('Customer not found');
     }
 
@@ -224,6 +226,35 @@ export class CustomersService {
   async exportCustomersCsv(businessId: string): Promise<string> {
     const customers = await this.repository.listAllForExport(businessId);
     return generateCustomersCsv(customers);
+  }
+
+  async anonymizeCustomer(
+    businessId: string,
+    customerId: string,
+    txExecutor?: CustomersDbExecutor,
+  ): Promise<Customer> {
+    const existing = await this.repository.findById(businessId, customerId);
+    if (!existing) {
+      throw new NotFoundError('Customer not found');
+    }
+    if (existing.deletedAt) {
+      throw new ConflictError('Customer is already deleted');
+    }
+
+    // Cryptographically random placeholder ensures phone cannot be reversed via rainbow table
+    // and frees the original phone number for the (business_id, phone) unique constraint
+    const anonymizedPhone = `anon_${crypto.randomBytes(16).toString('hex')}`;
+    const anonymized = await this.repository.anonymize(
+      businessId,
+      customerId,
+      anonymizedPhone,
+      txExecutor,
+    );
+    if (!anonymized) {
+      throw new ConflictError('Customer is already deleted');
+    }
+
+    return anonymized;
   }
 }
 
