@@ -136,6 +136,43 @@ In the Egyptian market, B2B SaaS subscriptions often rely on offline bank transf
 | `POST` | `/api/v1/admin/impersonate/:userId` | `superadmin` | Start audited support impersonation session |
 | `POST` | `/api/v1/admin/impersonate/stop` | Authenticated | Terminate active impersonation session |
 
+## Messaging, Consent & Campaigns (Phase 8)
+
+Phase 8 delivers consent-based customer communication behind a swappable `MessagingProvider` abstraction, with free Google Wallet pass push notifications as the default zero-cost channel.
+
+### Messaging Providers Setup
+
+Configure the outbound messaging backend via `MESSAGING_PROVIDER` in `.env`:
+
+- **`console`** (Default in `development` / `test`): Prints formatted outbound messages directly to structured logs without making external network calls.
+- **`memory`**: In-memory test spy capturing sent messages for deterministic unit tests.
+- **`baileys` (Development Only — WAHA / Baileys Adapter)**: Dispatches messages through a self-hosted WAHA HTTP bridge (`WAHA_BASE_URL`, `WAHA_API_KEY`) using a dedicated spare SIM.
+  > **PRODUCTION WARNING:** Unofficial WhatsApp automation libraries (Baileys / WAHA) violate Meta's Terms of Service and carry severe SIM/number ban risk. `BaileysMessagingProvider` and `createMessagingProvider()` are **hard-disabled and throw immediately whenever `NODE_ENV=production`**.
+- **`cloudapi`** (Production): Official Meta WhatsApp Cloud API (`WHATSAPP_CLOUD_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`).
+- **`manual`** (Production Zero-Cost Fallback): Generates pre-filled `https://wa.me/<phone>?text=...` links so staff can send approved messages manually for free.
+- **`wallet` (Free Channel)**: Pushes `TEXT_AND_NOTIFY` notifications directly to customers' saved Google Wallet loyalty passes via Google Wallet `addMessage` API (skipping customers who have not saved a Wallet pass).
+
+### Marketing Consent Policy & Optional Phone OTP
+
+- **Explicit Opt-In & Audit Trail**: Marketing consent (`marketing_consent`, `consent_at`, `consent_source`) is recorded at enrollment and updated via `PATCH /api/v1/public/cards/:publicId/consent`. Every transition is immutably logged to `consent_history`.
+- **Zero-Exception Opt-Out**: Segment previews and `CampaignSendingWorker` both enforce `isCustomerEligibleForMarketing` (consent active, non-deleted, valid Egyptian phone). If a customer opts out between scheduling and execution, the worker excludes them immediately.
+- **Optional Phone OTP (`PHONE_OTP_ENABLED=false` by default)**: When enabled, public joins require a 6-digit verification code sent via `MessagingProvider`, hashed with HMAC-SHA256 in Redis with 5-minute expiry, 60-second resend cooldown, and 3-attempt lockout.
+
+### Available Phase 8 Endpoints
+
+| Method | Path | Auth Role | Description |
+|---|---|---|---|
+| `GET` / `POST` | `/api/v1/campaigns` | `owner`, `manager` | List paginated campaigns / create draft campaign |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/campaigns/:id` | `owner`, `manager` | View, update (draft), or delete (draft/cancelled) campaign |
+| `POST` | `/api/v1/campaigns/:id/schedule` | `owner`, `manager` | Schedule campaign for future ISO 8601 datetime |
+| `POST` | `/api/v1/campaigns/:id/cancel` | `owner`, `manager` | Cancel draft or scheduled campaign |
+| `GET` | `/api/v1/campaigns/:id/preview` | `owner`, `manager` | Preview eligible audience count and sample recipients |
+| `POST` | `/api/v1/campaigns/:id/send` | `owner`, `manager` | Check monthly plan quota and queue campaign dispatch (`202`) |
+| `GET` | `/api/v1/campaigns/:id/sends` | `owner`, `manager` | View paginated per-recipient delivery log |
+| `PATCH` | `/api/v1/public/cards/:publicId/consent` | Public (unguessable ID) | Customer self-service opt-in / opt-out |
+| `POST` | `/api/v1/public/otp/send` | Public (rate limited) | Request optional 6-digit phone verification OTP |
+| `POST` | `/api/v1/public/otp/verify` | Public (rate limited) | Verify OTP and issue temporary verification token |
+
 ## Interactive Documentation
 
 - **Swagger UI**: `http://localhost:4000/docs`

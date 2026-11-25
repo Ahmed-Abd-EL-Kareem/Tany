@@ -1,6 +1,6 @@
 # Phase 8 - Messaging and campaigns
 
-**Status:** [ ] not started | **Depends on:** Phases 4, 5, 7 | **Modules:** messaging, campaigns, customers (consent), wallet (message push), jobs
+**Status:** [x] done | **Depends on:** Phases 4, 5, 7 | **Modules:** messaging, campaigns, customers (consent), wallet (message push), jobs
 
 **Goal:** consent-based communication behind a swappable provider, with free wallet messages as the default channel.
 
