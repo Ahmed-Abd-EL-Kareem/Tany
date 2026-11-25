@@ -3,6 +3,7 @@ import { registerRoute } from '@/platform/openapi.js';
 import {
   campaignIdParamSchema,
   listCampaignsQuerySchema,
+  listCampaignSendsQuerySchema,
   campaignPreviewQuerySchema,
   createCampaignSchema,
   updateCampaignSchema,
@@ -10,6 +11,7 @@ import {
   campaignResponseSchema,
   listCampaignsResponseSchema,
   campaignPreviewResponseSchema,
+  listCampaignSendsResponseSchema,
 } from './schemas.js';
 
 const errorResponseSchema = z.object({
@@ -307,6 +309,79 @@ registerRoute({
     },
     403: {
       description: 'Forbidden: only owners and managers may preview campaign audiences',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'Campaign not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+registerRoute({
+  method: 'post',
+  path: '/api/v1/campaigns/{id}/send',
+  summary: 'Send Campaign Immediately',
+  description:
+    'Validates monthly plan message quota, resolves eligible consenting recipients, creates idempotent send records, and enqueues asynchronous campaign dispatch.',
+  tags: ['Campaigns'],
+  request: {
+    params: campaignIdParamSchema,
+  },
+  responses: {
+    202: {
+      description: 'Campaign queued for background dispatch',
+      content: {
+        'application/json': {
+          schema: campaignResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: 'Invalid campaign state or zero eligible recipients',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    401: {
+      description: 'Authentication required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    403: {
+      description: 'Forbidden: insufficient role permissions or monthly message quota exceeded',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    404: {
+      description: 'Campaign not found',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+  },
+});
+
+registerRoute({
+  method: 'get',
+  path: '/api/v1/campaigns/{id}/sends',
+  summary: 'List Campaign Delivery Log',
+  description:
+    'Retrieves the paginated per-recipient delivery log (pending, sent, failed) for a specific campaign.',
+  tags: ['Campaigns'],
+  request: {
+    params: campaignIdParamSchema,
+    query: listCampaignSendsQuerySchema,
+  },
+  responses: {
+    200: {
+      description: 'Paginated delivery log entries',
+      content: {
+        'application/json': {
+          schema: listCampaignSendsResponseSchema,
+        },
+      },
+    },
+    401: {
+      description: 'Authentication required',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
+    403: {
+      description: 'Forbidden: only owners and managers may view campaign delivery logs',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     404: {

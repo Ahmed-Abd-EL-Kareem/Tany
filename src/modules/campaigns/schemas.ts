@@ -162,9 +162,40 @@ export const campaignPreviewResponseSchema = z.object({
   }),
 });
 
+export const campaignSendStatusSchema = z.enum(['pending', 'sent', 'failed']);
+
+export const campaignSendSchema = z.object({
+  id: z.string().openapi({ example: 'snd_01hy4abc123' }),
+  businessId: z.string().openapi({ example: 'biz_01hy4abc123' }),
+  campaignId: z.string().openapi({ example: 'cmp_01hy4abc123' }),
+  customerId: z.string().openapi({ example: 'cst_01hy4abc123' }),
+  phone: z.string().openapi({ example: '+201012345678' }),
+  channel: campaignChannelSchema.openapi({ example: 'whatsapp' }),
+  status: campaignSendStatusSchema.openapi({ example: 'sent' }),
+  externalId: z.string().nullable().openapi({ example: 'msg_ext_123' }),
+  errorMessage: z.string().nullable().openapi({ example: null }),
+  sentAt: z.union([z.string(), z.date()]).nullable().openapi({ example: '2026-11-25T15:30:00.000Z' }),
+  createdAt: z.union([z.string(), z.date()]).openapi({ example: '2026-11-25T15:30:00.000Z' }),
+});
+
+export const listCampaignSendsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1).openapi({ example: 1 }),
+    limit: z.coerce.number().int().min(1).max(100).default(20).openapi({ example: 20 }),
+    status: campaignSendStatusSchema.optional().openapi({ example: 'sent' }),
+  })
+  .strict();
+
+export const listCampaignSendsResponseSchema = z.object({
+  data: z.array(campaignSendSchema),
+  meta: paginationMetaSchema,
+});
+
 export type CampaignDto = z.infer<typeof campaignSchema>;
+export type CampaignSendDto = z.infer<typeof campaignSendSchema>;
 export type CreateCampaignInput = z.input<typeof createCampaignSchema>;
 export type UpdateCampaignInput = z.input<typeof updateCampaignSchema>;
 export type ScheduleCampaignInput = z.infer<typeof scheduleCampaignSchema>;
 export type ListCampaignsQuery = z.infer<typeof listCampaignsQuerySchema>;
+export type ListCampaignSendsQuery = z.infer<typeof listCampaignSendsQuerySchema>;
 export type CampaignPreviewQuery = z.infer<typeof campaignPreviewQuerySchema>;

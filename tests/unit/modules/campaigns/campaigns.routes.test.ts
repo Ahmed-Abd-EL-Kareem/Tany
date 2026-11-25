@@ -13,6 +13,8 @@ import {
   createScheduleCampaignHandler,
   createCancelCampaignHandler,
   createPreviewCampaignHandler,
+  createSendCampaignHandler,
+  createListCampaignSendsHandler,
 } from '@/modules/campaigns/controller.js';
 import {
   createCampaignSchema,
@@ -21,7 +23,7 @@ import {
 } from '@/modules/campaigns/schemas.js';
 import { CampaignsService } from '@/modules/campaigns/service.js';
 import { buildOpenApiDocument } from '@/platform/openapi.js';
-import { NotFoundError, BadRequestError } from '@/platform/errors.js';
+import { NotFoundError, BadRequestError, PlanLimitExceededError } from '@/platform/errors.js';
 import * as schema from '@/db/schema/index.js';
 import type { Auth } from '@/modules/auth/index.js';
 import type { Campaign } from '@/db/schema/campaigns.js';
@@ -149,6 +151,8 @@ describe('Campaigns Controller & Routes (Step 8.4)', () => {
     );
     app.post('/api/v1/campaigns/:id/cancel', ...authGuards, createCancelCampaignHandler(service));
     app.get('/api/v1/campaigns/:id/preview', ...authGuards, createPreviewCampaignHandler(service));
+    app.post('/api/v1/campaigns/:id/send', ...authGuards, createSendCampaignHandler(service));
+    app.get('/api/v1/campaigns/:id/sends', ...authGuards, createListCampaignSendsHandler(service));
 
     app.use(errorHandler);
     return app;
@@ -325,8 +329,63 @@ describe('Campaigns Controller & Routes (Step 8.4)', () => {
     });
   });
 
+  describe('Send & Delivery Log (Step 8.5)', () => {
+    it('POST /api/v1/campaigns/:id/send queues campaign (202) and returns 403 when quota exceeded', async () => {
+      const mockService: Partial<CampaignsService> = {
+        sendCampaign: vi
+          .fn()
+          .mockResolvedValueOnce({ ...mockCampaign, status: 'sending', totalRecipients: 12 })
+          .mockRejectedValueOnce(new PlanLimitExceededError('Monthly message quota exceeded')),
+      };
+      const app = setupTestApp({ role: 'owner', mockService });
+
+      const okRes = await request(app).post('/api/v1/campaigns/cmp_1/send');
+      expect(okRes.status).toBe(202);
+      expect(okRes.body.data.status).toBe('sending');
+      expect(okRes.body.data.totalRecipients).toBe(12);
+
+      const quotaRes = await request(app).post('/api/v1/campaigns/cmp_1/send');
+      expect(quotaRes.status).toBe(403);
+      expect(quotaRes.body.error.code).toBe('PLAN_LIMIT_EXCEEDED');
+    });
+
+    it('GET /api/v1/campaigns/:id/sends returns paginated delivery logs', async () => {
+      const mockService: Partial<CampaignsService> = {
+        listCampaignSends: vi.fn(async () => ({
+          data: [
+            {
+              id: 'snd_1',
+              businessId: 'biz_cafe_1',
+              campaignId: 'cmp_1',
+              customerId: 'cst_1',
+              phone: '+201012345678',
+              channel: 'whatsapp' as const,
+              status: 'sent' as const,
+              externalId: 'ext_1',
+              errorMessage: null,
+              sentAt: new Date('2026-11-25T15:30:00.000Z'),
+              createdAt: new Date('2026-11-25T15:30:00.000Z'),
+            },
+          ],
+          meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+        })),
+      };
+      const app = setupTestApp({ role: 'manager', mockService });
+
+      const res = await request(app).get('/api/v1/campaigns/cmp_1/sends?status=sent&page=1');
+      expect(res.status).toBe(200);
+      expect(res.body.data).toHaveLength(1);
+      expect(res.body.data[0].status).toBe('sent');
+      expect(mockService.listCampaignSends).toHaveBeenCalledWith('cmp_1', {
+        status: 'sent',
+        page: 1,
+        limit: 20,
+      });
+    });
+  });
+
   describe('OpenAPI Registration', () => {
-    it('registers all Step 8.4 campaign routes in the OpenAPI spec', async () => {
+    it('registers all Step 8.4 & 8.5 campaign routes in the OpenAPI spec', async () => {
       await import('@/modules/campaigns/index.js');
       const doc = buildOpenApiDocument();
 
@@ -338,6 +397,8 @@ describe('Campaigns Controller & Routes (Step 8.4)', () => {
       expect(doc.paths['/api/v1/campaigns/{id}/schedule']?.post).toBeDefined();
       expect(doc.paths['/api/v1/campaigns/{id}/cancel']?.post).toBeDefined();
       expect(doc.paths['/api/v1/campaigns/{id}/preview']?.get).toBeDefined();
+      expect(doc.paths['/api/v1/campaigns/{id}/send']?.post).toBeDefined();
+      expect(doc.paths['/api/v1/campaigns/{id}/sends']?.get).toBeDefined();
     });
   });
 });

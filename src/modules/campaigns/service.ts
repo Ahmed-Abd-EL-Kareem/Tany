@@ -4,23 +4,34 @@ import { generatePrefixedId } from '@/platform/ids.js';
 import { buildPaginationMeta, type PaginationMeta } from '@/platform/pagination.js';
 import { campaignsRepository, type CampaignsRepository } from './repository.js';
 import { segmentResolver as defaultSegmentResolver, type SegmentResolver } from './segments.js';
+import {
+  campaignSendingWorker as defaultWorker,
+  type CampaignSendingWorker,
+  type CampaignQuotaChecker,
+} from './worker.js';
+import { subscriptionPlanLimitChecker as defaultQuotaChecker } from '@/modules/subscriptions/index.js';
 import type {
   Campaign,
+  CampaignSend,
   CampaignSegmentConfig,
   CampaignSegmentType,
 } from '@/db/schema/campaigns.js';
-import type { CampaignAudiencePreviewResult } from './types.js';
+import type { CampaignAudiencePreviewResult, SegmentRecipient } from './types.js';
 import type {
   CreateCampaignInput,
   UpdateCampaignInput,
   ListCampaignsQuery,
+  ListCampaignSendsQuery,
 } from './schemas.js';
 
 export interface CampaignsServiceDependencies {
   repository?: CampaignsRepository;
   segmentResolver?: SegmentResolver;
+  worker?: CampaignSendingWorker;
+  quotaChecker?: CampaignQuotaChecker;
   getTenantContext?: () => TenantContext;
   idGenerator?: () => string;
+  sendIdGenerator?: () => string;
   now?: () => Date;
 }
 
@@ -43,15 +54,21 @@ function assertValidSegmentConfig(
 export class CampaignsService {
   private repository: CampaignsRepository;
   private segmentResolver: SegmentResolver;
+  private worker: CampaignSendingWorker;
+  private quotaChecker: CampaignQuotaChecker;
   private getTenantContext: () => TenantContext;
   private idGenerator: () => string;
+  private sendIdGenerator: () => string;
   private now: () => Date;
 
   constructor(deps: CampaignsServiceDependencies = {}) {
     this.repository = deps.repository ?? campaignsRepository;
     this.segmentResolver = deps.segmentResolver ?? defaultSegmentResolver;
+    this.worker = deps.worker ?? defaultWorker;
+    this.quotaChecker = deps.quotaChecker ?? defaultQuotaChecker;
     this.getTenantContext = deps.getTenantContext ?? requireTenantContext;
     this.idGenerator = deps.idGenerator ?? (() => generatePrefixedId('cmp'));
+    this.sendIdGenerator = deps.sendIdGenerator ?? (() => generatePrefixedId('snd'));
     this.now = deps.now ?? (() => new Date());
   }
 
@@ -205,6 +222,107 @@ export class CampaignsService {
       totalCount: recipients.length,
       sample: recipients.slice(0, sampleLimit),
     };
+  }
+
+  async sendCampaign(id: string): Promise<Campaign> {
+    const context = this.getTenantContext();
+    const existing = await this.getCampaign(id);
+
+    if (existing.status !== 'draft' && existing.status !== 'scheduled') {
+      throw new BadRequestError('Only draft or scheduled campaigns can be sent');
+    }
+
+    const recipients = await this.segmentResolver.resolveAudience(
+      context.businessId,
+      existing.segmentType,
+      existing.segmentConfig,
+    );
+
+    if (recipients.length === 0) {
+      throw new BadRequestError('No eligible consenting recipients found for this campaign');
+    }
+
+    // Enforce monthly message quota before launching campaign
+    await this.quotaChecker.checkMessageQuota(context.businessId, recipients.length, this.now());
+
+    const updated = await this.queueRecipients(existing, recipients);
+    if (!updated) {
+      throw new NotFoundError('Campaign not found');
+    }
+
+    return updated;
+  }
+
+  async listCampaignSends(
+    id: string,
+    query: ListCampaignSendsQuery,
+  ): Promise<{ data: CampaignSend[]; meta: PaginationMeta }> {
+    const context = this.getTenantContext();
+    await this.getCampaign(id);
+
+    const { items, total } = await this.repository.listSends(context.businessId, id, {
+      status: query.status,
+      page: query.page,
+      limit: query.limit,
+    });
+
+    return {
+      data: items,
+      meta: buildPaginationMeta(total, { page: query.page, limit: query.limit }),
+    };
+  }
+
+  async processDueScheduledCampaigns(now: Date = this.now()): Promise<number> {
+    const dueCampaigns = await this.repository.findDueScheduledCampaigns(now);
+    let launched = 0;
+
+    for (const campaign of dueCampaigns) {
+      const recipients = await this.segmentResolver.resolveAudience(
+        campaign.businessId,
+        campaign.segmentType,
+        campaign.segmentConfig,
+      );
+
+      if (recipients.length === 0) {
+        await this.repository.update(campaign.businessId, campaign.id, {
+          status: 'completed',
+          totalRecipients: 0,
+          sentAt: now,
+        });
+        continue;
+      }
+
+      await this.queueRecipients(campaign, recipients);
+      launched += 1;
+    }
+
+    return launched;
+  }
+
+  private async queueRecipients(
+    campaign: Campaign,
+    recipients: SegmentRecipient[],
+  ): Promise<Campaign | null> {
+    await this.repository.createPendingSends(
+      recipients.map((r) => ({
+        id: this.sendIdGenerator(),
+        businessId: campaign.businessId,
+        campaignId: campaign.id,
+        customerId: r.customerId,
+        phone: r.phone,
+        channel: campaign.channel,
+        status: 'pending' as const,
+      })),
+    );
+
+    const updated = await this.repository.update(campaign.businessId, campaign.id, {
+      status: 'sending',
+      totalRecipients: recipients.length,
+      scheduledAt: null,
+    });
+
+    this.worker.enqueue(campaign.businessId, campaign.id);
+    return updated;
   }
 }
 

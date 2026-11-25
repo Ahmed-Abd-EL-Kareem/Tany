@@ -22,7 +22,24 @@ import {
 import type { BranchPlanLimitChecker } from '@/modules/branches/limits.js';
 import type { StaffPlanLimitChecker } from '@/modules/staff/limits.js';
 import type { ProgramPlanLimitChecker } from '@/modules/programs/limits.js';
+import {
+  MessageLogsRepository,
+  messageLogsRepository as defaultMessageLogsRepo,
+} from '@/modules/messaging/index.js';
 import type { Plan } from '@/db/schema/subscriptions.js';
+
+const DEFAULT_PLAN_MESSAGE_LIMITS: Record<string, number> = {
+  trial: 100,
+  starter: 500,
+  growth: 5000,
+  enterprise: -1,
+};
+
+export interface MessageQuotaStatus {
+  limit: number;
+  used: number;
+  remaining: number;
+}
 
 export interface PlanLimitCheckerDependencies {
   subsRepo?: SubscriptionsRepository;
@@ -30,6 +47,7 @@ export interface PlanLimitCheckerDependencies {
   branchesRepo?: BranchesRepository;
   staffRepo?: StaffRepository;
   programsRepo?: ProgramsRepository;
+  messageLogsRepo?: MessageLogsRepository;
 }
 
 export class SubscriptionPlanLimitChecker
@@ -40,6 +58,7 @@ export class SubscriptionPlanLimitChecker
   private branchesRepo: BranchesRepository;
   private staffRepo: StaffRepository;
   private programsRepo: ProgramsRepository;
+  private messageLogsRepo: MessageLogsRepository;
 
   constructor(deps: PlanLimitCheckerDependencies = {}) {
     this.subsRepo = deps.subsRepo ?? defaultSubsRepo;
@@ -47,6 +66,7 @@ export class SubscriptionPlanLimitChecker
     this.branchesRepo = deps.branchesRepo ?? defaultBranchesRepo;
     this.staffRepo = deps.staffRepo ?? defaultStaffRepo;
     this.programsRepo = deps.programsRepo ?? defaultProgramsRepo;
+    this.messageLogsRepo = deps.messageLogsRepo ?? defaultMessageLogsRepo;
   }
 
   async getEffectivePlan(businessId: string): Promise<Plan> {
@@ -149,6 +169,38 @@ export class SubscriptionPlanLimitChecker
         { feature },
       );
     }
+  }
+
+  async getMonthlyMessageQuota(businessId: string, now: Date = new Date()): Promise<MessageQuotaStatus> {
+    const plan = await this.getEffectivePlan(businessId);
+    const limit =
+      plan.limits?.maxMonthlyMessages ?? DEFAULT_PLAN_MESSAGE_LIMITS[plan.slug] ?? 100;
+    const used = await this.messageLogsRepo.countMonthlySent(businessId, now);
+
+    if (limit === -1) {
+      return { limit: -1, used, remaining: -1 };
+    }
+
+    return {
+      limit,
+      used,
+      remaining: Math.max(0, limit - used),
+    };
+  }
+
+  async checkMessageQuota(
+    businessId: string,
+    requestedCount = 1,
+    now: Date = new Date(),
+  ): Promise<MessageQuotaStatus> {
+    const quota = await this.getMonthlyMessageQuota(businessId, now);
+    if (quota.limit !== -1 && quota.used + requestedCount > quota.limit) {
+      throw new PlanLimitExceededError(
+        `Monthly message quota exceeded (${quota.used}/${quota.limit})`,
+        { resource: 'messages', limit: quota.limit, current: quota.used },
+      );
+    }
+    return quota;
   }
 }
 

@@ -24,6 +24,17 @@ export const planLimitsSchema = z
         message: 'maxPrograms must be -1 (unlimited) or at least 1',
       })
       .openapi({ example: 2, description: 'Maximum active programs allowed (-1 for unlimited)' }),
+    maxMonthlyMessages: z
+      .number()
+      .int()
+      .refine((n) => n === -1 || n >= 0, {
+        message: 'maxMonthlyMessages must be -1 (unlimited) or at least 0',
+      })
+      .optional()
+      .openapi({
+        example: 500,
+        description: 'Maximum outbound messages allowed per month (-1 for unlimited)',
+      }),
     features: z
       .record(z.string(), z.boolean())
       .default({})

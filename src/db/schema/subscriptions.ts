@@ -14,6 +14,7 @@ export interface PlanLimits {
   maxBranches: number;
   maxStaff: number;
   maxPrograms: number;
+  maxMonthlyMessages?: number;
   features: Record<string, boolean>;
 }
 

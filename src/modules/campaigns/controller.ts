@@ -2,6 +2,7 @@ import { type Request, type Response, type NextFunction } from 'express';
 import { campaignsService as defaultService, type CampaignsService } from './service.js';
 import {
   listCampaignsQuerySchema,
+  listCampaignSendsQuerySchema,
   campaignPreviewQuerySchema,
   campaignIdParamSchema,
 } from './schemas.js';
@@ -102,6 +103,31 @@ export function createPreviewCampaignHandler(service: CampaignsService = default
   };
 }
 
+export function createSendCampaignHandler(service: CampaignsService = defaultService) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { id } = campaignIdParamSchema.parse(req.params);
+      const campaign = await service.sendCampaign(id);
+      res.status(202).json({ data: campaign });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function createListCampaignSendsHandler(service: CampaignsService = defaultService) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { id } = campaignIdParamSchema.parse(req.params);
+      const query = listCampaignSendsQuerySchema.parse(req.query);
+      const result = await service.listCampaignSends(id, query);
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
 export const listCampaignsHandler = createListCampaignsHandler();
 export const getCampaignHandler = createGetCampaignHandler();
 export const createCampaignHandler = createCreateCampaignHandler();
@@ -110,3 +136,5 @@ export const deleteCampaignHandler = createDeleteCampaignHandler();
 export const scheduleCampaignHandler = createScheduleCampaignHandler();
 export const cancelCampaignHandler = createCancelCampaignHandler();
 export const previewCampaignHandler = createPreviewCampaignHandler();
+export const sendCampaignHandler = createSendCampaignHandler();
+export const listCampaignSendsHandler = createListCampaignSendsHandler();

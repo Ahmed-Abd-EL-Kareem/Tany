@@ -15,6 +15,8 @@ import {
   scheduleCampaignHandler,
   cancelCampaignHandler,
   previewCampaignHandler,
+  sendCampaignHandler,
+  listCampaignSendsHandler,
 } from './controller.js';
 
 export const campaignsRouter = Router();
@@ -84,4 +86,20 @@ campaignsRouter.get(
   resolveTenantContext(),
   requireRole('owner', 'manager'),
   previewCampaignHandler,
+);
+
+campaignsRouter.post(
+  '/campaigns/:id/send',
+  requireAuth(),
+  resolveTenantContext(),
+  requireRole('owner', 'manager'),
+  sendCampaignHandler,
+);
+
+campaignsRouter.get(
+  '/campaigns/:id/sends',
+  requireAuth(),
+  resolveTenantContext(),
+  requireRole('owner', 'manager'),
+  listCampaignSendsHandler,
 );

@@ -1,0 +1,337 @@
+import { logger } from '@/config/logger.js';
+import { generatePrefixedId } from '@/platform/ids.js';
+import { PlanLimitExceededError } from '@/platform/errors.js';
+import {
+  customersService as defaultCustomersService,
+  isCustomerEligibleForMarketing,
+  type CustomersService,
+} from '@/modules/customers/index.js';
+import {
+  messagingProvider as defaultMessagingProvider,
+  messageLogsRepository as defaultMessageLogsRepo,
+  type MessagingProvider,
+  type MessageLogsRepository,
+} from '@/modules/messaging/index.js';
+import {
+  subscriptionPlanLimitChecker as defaultQuotaChecker,
+  type MessageQuotaStatus,
+} from '@/modules/subscriptions/index.js';
+import { campaignsRepository as defaultRepository, type CampaignsRepository } from './repository.js';
+import type { Campaign, CampaignSend } from '@/db/schema/campaigns.js';
+
+export interface CampaignQuotaChecker {
+  checkMessageQuota(
+    businessId: string,
+    requestedCount?: number,
+    now?: Date,
+  ): Promise<MessageQuotaStatus>;
+}
+
+export interface WalletChannelDispatchInput {
+  businessId: string;
+  campaignId: string;
+  customerId: string;
+  message: string;
+}
+
+export interface WalletChannelDispatchResult {
+  success: boolean;
+  externalId?: string;
+  error?: string;
+}
+
+export type WalletChannelDispatcher = (
+  input: WalletChannelDispatchInput,
+) => Promise<WalletChannelDispatchResult>;
+
+export interface CampaignSendingWorkerDependencies {
+  repository?: CampaignsRepository;
+  customersService?: CustomersService;
+  messagingProvider?: MessagingProvider;
+  messageLogsRepo?: MessageLogsRepository;
+  quotaChecker?: CampaignQuotaChecker;
+  walletDispatcher?: WalletChannelDispatcher;
+  maxAttempts?: number;
+  backoffMs?: number;
+  rateLimitDelayMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => Date;
+  idGenerator?: (prefix: string) => string;
+}
+
+export interface ProcessCampaignResult {
+  campaignId: string;
+  processed: number;
+  sent: number;
+  failed: number;
+  skippedIdempotent: number;
+  stoppedByQuota: boolean;
+}
+
+function defaultSleep(ms: number): Promise<void> {
+  if (ms <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export class CampaignSendingWorker {
+  private repository: CampaignsRepository;
+  private customersService: CustomersService;
+  private messagingProvider: MessagingProvider;
+  private messageLogsRepo: MessageLogsRepository;
+  private quotaChecker: CampaignQuotaChecker;
+  private walletDispatcher?: WalletChannelDispatcher;
+  private maxAttempts: number;
+  private backoffMs: number;
+  private rateLimitDelayMs: number;
+  private sleep: (ms: number) => Promise<void>;
+  private now: () => Date;
+  private idGenerator: (prefix: string) => string;
+  private activeTimers = new Set<NodeJS.Timeout>();
+
+  constructor(deps: CampaignSendingWorkerDependencies = {}) {
+    this.repository = deps.repository ?? defaultRepository;
+    this.customersService = deps.customersService ?? defaultCustomersService;
+    this.messagingProvider = deps.messagingProvider ?? defaultMessagingProvider;
+    this.messageLogsRepo = deps.messageLogsRepo ?? defaultMessageLogsRepo;
+    this.quotaChecker = deps.quotaChecker ?? defaultQuotaChecker;
+    this.walletDispatcher = deps.walletDispatcher;
+    this.maxAttempts = deps.maxAttempts ?? 3;
+    this.backoffMs = deps.backoffMs ?? 500;
+    this.rateLimitDelayMs = deps.rateLimitDelayMs ?? 50;
+    this.sleep = deps.sleep ?? defaultSleep;
+    this.now = deps.now ?? (() => new Date());
+    this.idGenerator = deps.idGenerator ?? generatePrefixedId;
+  }
+
+  /**
+   * Registers a wallet channel dispatcher (connected in Step 8.6).
+   */
+  setWalletDispatcher(dispatcher: WalletChannelDispatcher): void {
+    this.walletDispatcher = dispatcher;
+  }
+
+  /**
+   * Enqueues asynchronous background execution for a campaign without blocking the HTTP response.
+   */
+  enqueue(businessId: string, campaignId: string): void {
+    const timer = setTimeout(() => {
+      this.activeTimers.delete(timer);
+      this.processCampaign(businessId, campaignId).catch((err) => {
+        logger.error(
+          { err: err instanceof Error ? err.message : String(err), businessId, campaignId },
+          'Unhandled error in campaign sending worker',
+        );
+      });
+    }, 0);
+    this.activeTimers.add(timer);
+  }
+
+  /**
+   * Cancels pending in-process timers (primarily for clean test/server shutdown).
+   */
+  clearTimers(): void {
+    for (const timer of this.activeTimers) {
+      clearTimeout(timer);
+    }
+    this.activeTimers.clear();
+  }
+
+  /**
+   * Processes all pending/retryable sends for a campaign with idempotency,
+   * live marketing consent checks, plan quota checks, rate limiting, and exponential-backoff retries.
+   */
+  async processCampaign(businessId: string, campaignId: string): Promise<ProcessCampaignResult> {
+    const campaign = await this.repository.findById(businessId, campaignId);
+    if (!campaign || campaign.status === 'cancelled' || campaign.status === 'completed') {
+      return {
+        campaignId,
+        processed: 0,
+        sent: 0,
+        failed: 0,
+        skippedIdempotent: 0,
+        stoppedByQuota: false,
+      };
+    }
+
+    const deliverableSends = await this.repository.listDeliverableSends(businessId, campaignId);
+    let sent = 0;
+    let failed = 0;
+    let skippedIdempotent = 0;
+    let stoppedByQuota = false;
+
+    for (let i = 0; i < deliverableSends.length; i++) {
+      const send = deliverableSends[i];
+
+      // Idempotency guard: never re-send if a concurrent or previous attempt already succeeded
+      const freshSend = await this.repository.findSendById(businessId, send.id);
+      if (!freshSend || freshSend.status === 'sent') {
+        skippedIdempotent += 1;
+        continue;
+      }
+
+      // Fresh marketing consent check at dispatch time
+      const customer = await this.customersService.getCustomerById(businessId, send.customerId);
+      if (!customer || !isCustomerEligibleForMarketing(customer)) {
+        await this.recordPermanentFailure(
+          businessId,
+          campaign,
+          freshSend,
+          'Customer opted out or is no longer eligible for marketing',
+        );
+        failed += 1;
+        continue;
+      }
+
+      // Plan quota check before dispatching
+      try {
+        await this.quotaChecker.checkMessageQuota(businessId, 1, this.now());
+      } catch (err) {
+        if (err instanceof PlanLimitExceededError) {
+          stoppedByQuota = true;
+          // Mark this and all remaining pending/retryable recipients as failed due to quota
+          for (let j = i; j < deliverableSends.length; j++) {
+            const remainingSend = deliverableSends[j];
+            const checkRemaining = await this.repository.findSendById(businessId, remainingSend.id);
+            if (!checkRemaining || checkRemaining.status === 'sent') {
+              continue;
+            }
+            await this.recordPermanentFailure(businessId, campaign, checkRemaining, err.message);
+            failed += 1;
+          }
+          break;
+        }
+        throw err;
+      }
+
+      // Dispatch with exponential-backoff retry policy
+      try {
+        const result = await this.dispatchWithRetry(campaign, freshSend, customer.name);
+        await this.repository.markSendSent(businessId, freshSend.id, result.externalId, this.now());
+        await this.messageLogsRepo.record({
+          id: this.idGenerator('mlg'),
+          businessId,
+          campaignId,
+          customerId: freshSend.customerId,
+          recipient: freshSend.phone,
+          channel: campaign.channel,
+          provider: result.provider,
+          status: 'sent',
+          externalId: result.externalId ?? null,
+        });
+        await this.repository.updateSendProgress(businessId, campaignId, { successfulDelta: 1 });
+        sent += 1;
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : String(err);
+        await this.recordPermanentFailure(businessId, campaign, freshSend, errorMessage);
+        failed += 1;
+      }
+
+      // Rate-limit pacing between recipients
+      if (this.rateLimitDelayMs > 0 && i < deliverableSends.length - 1) {
+        await this.sleep(this.rateLimitDelayMs);
+      }
+    }
+
+    await this.repository.updateSendProgress(businessId, campaignId, {
+      status: 'completed',
+      sentAt: this.now(),
+    });
+
+    return {
+      campaignId,
+      processed: sent + failed,
+      sent,
+      failed,
+      skippedIdempotent,
+      stoppedByQuota,
+    };
+  }
+
+  private async dispatchWithRetry(
+    campaign: Campaign,
+    send: CampaignSend,
+    customerName: string,
+  ): Promise<{ provider: string; externalId?: string }> {
+    let lastError: unknown;
+
+    for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
+      try {
+        if (campaign.channel === 'wallet') {
+          if (!this.walletDispatcher) {
+            throw new Error('Wallet channel dispatcher is not configured');
+          }
+          const walletRes = await this.walletDispatcher({
+            businessId: campaign.businessId,
+            campaignId: campaign.id,
+            customerId: send.customerId,
+            message: campaign.message,
+          });
+          if (!walletRes.success) {
+            throw new Error(walletRes.error ?? 'Wallet message dispatch failed');
+          }
+          return { provider: 'google_wallet', externalId: walletRes.externalId };
+        }
+
+        const providerRes = await this.messagingProvider.send({
+          to: send.phone,
+          template: campaign.message,
+          vars: { name: customerName },
+          channel: campaign.channel === 'sms' ? 'sms' : 'whatsapp',
+        });
+
+        if (!providerRes.success) {
+          throw new Error(providerRes.error ?? 'Messaging provider delivery failed');
+        }
+
+        return {
+          provider: providerRes.provider,
+          externalId: providerRes.externalId ?? providerRes.messageId,
+        };
+      } catch (err) {
+        lastError = err;
+        if (attempt >= this.maxAttempts) {
+          break;
+        }
+        const delay = this.backoffMs * Math.pow(2, attempt - 1);
+        logger.warn(
+          {
+            campaignId: campaign.id,
+            sendId: send.id,
+            attempt,
+            maxAttempts: this.maxAttempts,
+            delayMs: delay,
+          },
+          'Campaign message attempt failed, retrying with backoff',
+        );
+        await this.sleep(delay);
+      }
+    }
+
+    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+  }
+
+  private async recordPermanentFailure(
+    businessId: string,
+    campaign: Campaign,
+    send: CampaignSend,
+    errorMessage: string,
+  ): Promise<void> {
+    await this.repository.markSendFailed(businessId, send.id, errorMessage);
+    await this.messageLogsRepo.record({
+      id: this.idGenerator('mlg'),
+      businessId,
+      campaignId: campaign.id,
+      customerId: send.customerId,
+      recipient: send.phone,
+      channel: campaign.channel,
+      provider: campaign.channel === 'wallet' ? 'google_wallet' : this.messagingProvider.name,
+      status: 'failed',
+      errorMessage,
+    });
+    await this.repository.updateSendProgress(businessId, campaign.id, { failedDelta: 1 });
+  }
+}
+
+export const campaignSendingWorker = new CampaignSendingWorker();
