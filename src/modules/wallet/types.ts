@@ -30,11 +30,19 @@ export interface WalletJwtPayload {
   loyaltyObjects?: WalletObjectPayload[];
 }
 
+export interface WalletMessagePayload {
+  id?: string;
+  header: string;
+  body: string;
+  messageType?: 'TEXT' | 'TEXT_AND_NOTIFY';
+}
+
 export interface WalletClient {
   createOrUpdateClass(payload: WalletClassPayload): Promise<WalletClassPayload>;
   getClass(classId: string): Promise<WalletClassPayload | null>;
   createOrUpdateObject(payload: WalletObjectPayload): Promise<WalletObjectPayload>;
   getObject(objectId: string): Promise<WalletObjectPayload | null>;
   patchObject(objectId: string, patch: Partial<WalletObjectPayload>): Promise<WalletObjectPayload>;
+  addMessage(objectId: string, message: WalletMessagePayload): Promise<void>;
   generateSaveLink(payload: WalletJwtPayload): Promise<string>;
 }

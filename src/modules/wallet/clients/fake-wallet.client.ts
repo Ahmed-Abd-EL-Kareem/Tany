@@ -4,11 +4,19 @@ import type {
   WalletClassPayload,
   WalletObjectPayload,
   WalletJwtPayload,
+  WalletMessagePayload,
 } from '../types.js';
+
+export interface RecordedWalletMessage {
+  objectId: string;
+  message: WalletMessagePayload;
+  sentAt: Date;
+}
 
 export class FakeWalletClient implements WalletClient {
   private classes = new Map<string, WalletClassPayload>();
   private objects = new Map<string, WalletObjectPayload>();
+  private messages: RecordedWalletMessage[] = [];
   private shouldFail = false;
   private failureError: Error | null = null;
 
@@ -67,6 +75,18 @@ export class FakeWalletClient implements WalletClient {
     return { ...updated };
   }
 
+  async addMessage(objectId: string, message: WalletMessagePayload): Promise<void> {
+    this.checkFailure();
+    this.messages.push({
+      objectId,
+      message: {
+        ...message,
+        messageType: message.messageType ?? 'TEXT_AND_NOTIFY',
+      },
+      sentAt: new Date(),
+    });
+  }
+
   async generateSaveLink(payload: WalletJwtPayload): Promise<string> {
     this.checkFailure();
     if (payload.loyaltyClasses) {
@@ -87,8 +107,19 @@ export class FakeWalletClient implements WalletClient {
   clear(): void {
     this.classes.clear();
     this.objects.clear();
+    this.messages = [];
     this.shouldFail = false;
     this.failureError = null;
+  }
+
+  getMessagesForObject(objectId: string): RecordedWalletMessage[] {
+    return this.messages
+      .filter((m) => m.objectId === objectId)
+      .map((m) => ({ ...m, message: { ...m.message } }));
+  }
+
+  getAllMessages(): RecordedWalletMessage[] {
+    return this.messages.map((m) => ({ ...m, message: { ...m.message } }));
   }
 
   getAllClasses(): WalletClassPayload[] {

@@ -36,6 +36,7 @@ export interface WalletServiceDependencies {
   cardsService?: {
     getCardByPublicId(publicId: string): Promise<Card | null>;
     getCardById(cardId: string): Promise<Card | null>;
+    getCardsByCustomer?: (businessId: string, customerId: string) => Promise<Card[]>;
   };
   customersService?: {
     getCustomerById(businessId: string, id: string): Promise<Customer | null>;
@@ -60,6 +61,7 @@ export class WalletService {
   private cardsService: {
     getCardByPublicId(publicId: string): Promise<Card | null>;
     getCardById(cardId: string): Promise<Card | null>;
+    getCardsByCustomer?: (businessId: string, customerId: string) => Promise<Card[]>;
   };
   private customersService: {
     getCustomerById(businessId: string, id: string): Promise<Customer | null>;
@@ -276,6 +278,57 @@ export class WalletService {
 
   async getObjectByCardId(businessId: string, cardId: string): Promise<WalletObject | null> {
     return this.repository.findObjectByCardId(businessId, cardId);
+  }
+
+  async pushMessageToCustomer(input: {
+    businessId: string;
+    customerId: string;
+    header: string;
+    body: string;
+    messageId?: string;
+    messageType?: 'TEXT' | 'TEXT_AND_NOTIFY';
+  }): Promise<{ pushed: boolean; skippedReason?: string; objectIds: string[] }> {
+    const cards = this.cardsService.getCardsByCustomer
+      ? await this.cardsService.getCardsByCustomer(input.businessId, input.customerId)
+      : [];
+    if (cards.length === 0) {
+      return {
+        pushed: false,
+        skippedReason: 'NO_SAVED_WALLET_PASS',
+        objectIds: [],
+      };
+    }
+
+    const activeObjects = await this.repository.findActiveObjectsByCardIds(
+      input.businessId,
+      cards.map((c) => c.id),
+    );
+
+    if (activeObjects.length === 0) {
+      return {
+        pushed: false,
+        skippedReason: 'NO_SAVED_WALLET_PASS',
+        objectIds: [],
+      };
+    }
+
+    const client = this.getClient();
+    const pushedObjectIds: string[] = [];
+
+    for (const obj of activeObjects) {
+      await client.addMessage(obj.objectId, {
+        id: input.messageId,
+        header: input.header,
+        body: input.body,
+        messageType: input.messageType ?? 'TEXT_AND_NOTIFY',
+      });
+      pushedObjectIds.push(obj.objectId);
+    }
+
+    return {
+      pushed: true,
+      objectIds: pushedObjectIds,
+    };
   }
 }
 

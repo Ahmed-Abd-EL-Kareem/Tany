@@ -1,4 +1,4 @@
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type { WalletClass, NewWalletClass, WalletObject, NewWalletObject } from '@/db/schema/wallet.js';
@@ -168,6 +168,26 @@ export class WalletRepository {
       .returning();
 
     return updated ?? null;
+  }
+
+  async findActiveObjectsByCardIds(
+    businessId: string,
+    cardIds: string[],
+  ): Promise<WalletObject[]> {
+    if (cardIds.length === 0) {
+      return [];
+    }
+
+    return this.db
+      .select()
+      .from(schema.walletObjects)
+      .where(
+        and(
+          eq(schema.walletObjects.businessId, businessId),
+          inArray(schema.walletObjects.cardId, cardIds),
+          eq(schema.walletObjects.state, 'ACTIVE'),
+        ),
+      );
   }
 }
 

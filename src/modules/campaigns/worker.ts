@@ -9,9 +9,11 @@ import {
 import {
   messagingProvider as defaultMessagingProvider,
   messageLogsRepository as defaultMessageLogsRepo,
+  interpolateTemplate,
   type MessagingProvider,
   type MessageLogsRepository,
 } from '@/modules/messaging/index.js';
+import { walletService as defaultWalletService, type WalletService } from '@/modules/wallet/index.js';
 import {
   subscriptionPlanLimitChecker as defaultQuotaChecker,
   type MessageQuotaStatus,
@@ -31,13 +33,16 @@ export interface WalletChannelDispatchInput {
   businessId: string;
   campaignId: string;
   customerId: string;
+  header?: string;
   message: string;
+  sendId?: string;
 }
 
 export interface WalletChannelDispatchResult {
   success: boolean;
   externalId?: string;
   error?: string;
+  nonRetryable?: boolean;
 }
 
 export type WalletChannelDispatcher = (
@@ -50,6 +55,7 @@ export interface CampaignSendingWorkerDependencies {
   messagingProvider?: MessagingProvider;
   messageLogsRepo?: MessageLogsRepository;
   quotaChecker?: CampaignQuotaChecker;
+  walletService?: Pick<WalletService, 'pushMessageToCustomer'>;
   walletDispatcher?: WalletChannelDispatcher;
   maxAttempts?: number;
   backoffMs?: number;
@@ -81,6 +87,7 @@ export class CampaignSendingWorker {
   private messagingProvider: MessagingProvider;
   private messageLogsRepo: MessageLogsRepository;
   private quotaChecker: CampaignQuotaChecker;
+  private walletService: Pick<WalletService, 'pushMessageToCustomer'>;
   private walletDispatcher?: WalletChannelDispatcher;
   private maxAttempts: number;
   private backoffMs: number;
@@ -96,6 +103,7 @@ export class CampaignSendingWorker {
     this.messagingProvider = deps.messagingProvider ?? defaultMessagingProvider;
     this.messageLogsRepo = deps.messageLogsRepo ?? defaultMessageLogsRepo;
     this.quotaChecker = deps.quotaChecker ?? defaultQuotaChecker;
+    this.walletService = deps.walletService ?? defaultWalletService;
     this.walletDispatcher = deps.walletDispatcher;
     this.maxAttempts = deps.maxAttempts ?? 3;
     this.backoffMs = deps.backoffMs ?? 500;
@@ -259,16 +267,31 @@ export class CampaignSendingWorker {
     for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
       try {
         if (campaign.channel === 'wallet') {
-          if (!this.walletDispatcher) {
-            throw new Error('Wallet channel dispatcher is not configured');
-          }
-          const walletRes = await this.walletDispatcher({
-            businessId: campaign.businessId,
-            campaignId: campaign.id,
-            customerId: send.customerId,
-            message: campaign.message,
-          });
+          const renderedBody = interpolateTemplate(campaign.message, { name: customerName });
+          const walletRes = this.walletDispatcher
+            ? await this.walletDispatcher({
+                businessId: campaign.businessId,
+                campaignId: campaign.id,
+                customerId: send.customerId,
+                header: campaign.name,
+                message: renderedBody,
+                sendId: send.id,
+              })
+            : await this.dispatchViaWalletService({
+                businessId: campaign.businessId,
+                campaignId: campaign.id,
+                customerId: send.customerId,
+                header: campaign.name,
+                message: renderedBody,
+                sendId: send.id,
+              });
+
           if (!walletRes.success) {
+            if (walletRes.nonRetryable) {
+              throw new NonRetryableDeliveryError(
+                walletRes.error ?? 'Customer has no saved Google Wallet card',
+              );
+            }
             throw new Error(walletRes.error ?? 'Wallet message dispatch failed');
           }
           return { provider: 'google_wallet', externalId: walletRes.externalId };
@@ -291,7 +314,7 @@ export class CampaignSendingWorker {
         };
       } catch (err) {
         lastError = err;
-        if (attempt >= this.maxAttempts) {
+        if (err instanceof NonRetryableDeliveryError || attempt >= this.maxAttempts) {
           break;
         }
         const delay = this.backoffMs * Math.pow(2, attempt - 1);
@@ -332,6 +355,34 @@ export class CampaignSendingWorker {
     });
     await this.repository.updateSendProgress(businessId, campaign.id, { failedDelta: 1 });
   }
+
+  private async dispatchViaWalletService(
+    input: WalletChannelDispatchInput,
+  ): Promise<WalletChannelDispatchResult> {
+    const pushResult = await this.walletService.pushMessageToCustomer({
+      businessId: input.businessId,
+      customerId: input.customerId,
+      header: input.header ?? 'Tany Loyalty',
+      body: input.message,
+      messageId: input.sendId,
+      messageType: 'TEXT_AND_NOTIFY',
+    });
+
+    if (!pushResult.pushed) {
+      return {
+        success: false,
+        nonRetryable: true,
+        error: 'Customer has no saved Google Wallet card',
+      };
+    }
+
+    return {
+      success: true,
+      externalId: pushResult.objectIds[0],
+    };
+  }
 }
+
+class NonRetryableDeliveryError extends Error {}
 
 export const campaignSendingWorker = new CampaignSendingWorker();

@@ -8,6 +8,7 @@ import type {
   WalletClassPayload,
   WalletObjectPayload,
   WalletJwtPayload,
+  WalletMessagePayload,
 } from '../types.js';
 
 const GOOGLE_WALLET_BASE_URL = 'https://walletobjects.googleapis.com/walletobjects/v1';
@@ -306,6 +307,20 @@ export class GoogleWalletClient implements WalletClient {
       throw new NotFoundError(`Wallet object with id '${objectId}' not found after patch`);
     }
     return refreshed;
+  }
+
+  async addMessage(objectId: string, message: WalletMessagePayload): Promise<void> {
+    await this.request(`/loyaltyObject/${encodeURIComponent(objectId)}/addMessage`, {
+      method: 'POST',
+      body: {
+        message: {
+          ...(message.id ? { id: message.id } : {}),
+          header: message.header,
+          body: message.body,
+          messageType: message.messageType ?? 'TEXT_AND_NOTIFY',
+        },
+      },
+    });
   }
 
   async generateSaveLink(payload: WalletJwtPayload): Promise<string> {

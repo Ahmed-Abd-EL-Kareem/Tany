@@ -495,4 +495,91 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
     expect(sendsStore[0]?.status).toBe('failed');
     expect(sendsStore[0]?.errorMessage).toContain('opted out');
   });
+
+  it('pushes wallet campaign messages via WalletService and skips customers without a saved pass without backoff retries', async () => {
+    campaignStore = makeCampaign({
+      channel: 'wallet',
+      name: 'عرض البطاقة',
+      message: 'أهلاً {{name}}! ختم مضاعف اليوم',
+    });
+
+    sendsStore = [
+      {
+        id: 'snd_wallet_saved',
+        businessId,
+        campaignId: 'cmp_1',
+        customerId: 'cst_1',
+        phone: '+201011111111',
+        channel: 'wallet',
+        status: 'pending',
+        externalId: null,
+        errorMessage: null,
+        sentAt: null,
+        createdAt: new Date(),
+      },
+      {
+        id: 'snd_wallet_unsaved',
+        businessId,
+        campaignId: 'cmp_1',
+        customerId: 'cst_2',
+        phone: '+201022222222',
+        channel: 'wallet',
+        status: 'pending',
+        externalId: null,
+        errorMessage: null,
+        sentAt: null,
+        createdAt: new Date(),
+      },
+    ];
+
+    const pushMessageToCustomer = vi.fn(async ({ customerId }: { customerId: string }) => {
+      if (customerId === 'cst_1') {
+        return { pushed: true, objectIds: ['3388.tany_crd_1'] };
+      }
+      return { pushed: false, skippedReason: 'NO_SAVED_WALLET_PASS', objectIds: [] };
+    });
+
+    const worker = new CampaignSendingWorker({
+      repository: mockRepo as CampaignsRepository,
+      customersService: mockCustomersService as CustomersService,
+      messagingProvider: mockMessagingProvider,
+      messageLogsRepo: mockMessageLogsRepo as MessageLogsRepository,
+      quotaChecker: {
+        checkMessageQuota: async () => ({ limit: -1, used: 0, remaining: -1 }),
+      },
+      walletService: { pushMessageToCustomer },
+      backoffMs: 50,
+      rateLimitDelayMs: 0,
+      sleep: async (ms) => {
+        sleepCalls.push(ms);
+      },
+    });
+
+    const res = await worker.processCampaign(businessId, 'cmp_1');
+
+    expect(res.sent).toBe(1);
+    expect(res.failed).toBe(1);
+    expect(mockMessagingProvider.send).not.toHaveBeenCalled();
+    expect(pushMessageToCustomer).toHaveBeenCalledWith({
+      businessId,
+      customerId: 'cst_1',
+      header: 'عرض البطاقة',
+      body: 'أهلاً أحمد! ختم مضاعف اليوم',
+      messageId: 'snd_wallet_saved',
+      messageType: 'TEXT_AND_NOTIFY',
+    });
+    expect(sendsStore[0]?.status).toBe('sent');
+    expect(sendsStore[0]?.externalId).toBe('3388.tany_crd_1');
+    expect(sendsStore[1]?.status).toBe('failed');
+    expect(sendsStore[1]?.errorMessage).toBe('Customer has no saved Google Wallet card');
+    // Zero backoff sleeps for non-retryable missing pass skip
+    expect(sleepCalls).toEqual([]);
+    expect(messageLogsStore[0]).toEqual(
+      expect.objectContaining({
+        provider: 'google_wallet',
+        channel: 'wallet',
+        status: 'sent',
+      }),
+    );
+  });
 });

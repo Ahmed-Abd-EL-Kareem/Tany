@@ -46,6 +46,7 @@ describe('Wallet Degradation and Failure Isolation (Step 5.5)', () => {
           attempts++;
           throw new Error('Google Wallet API 503 Service Unavailable');
         }),
+        addMessage: vi.fn(),
         generateSaveLink: vi.fn(),
       };
 
