@@ -1,0 +1,211 @@
+import { requireTenantContext, type TenantContext } from '@/platform/tenant-context.js';
+import { NotFoundError, BadRequestError } from '@/platform/errors.js';
+import { generatePrefixedId } from '@/platform/ids.js';
+import { buildPaginationMeta, type PaginationMeta } from '@/platform/pagination.js';
+import { campaignsRepository, type CampaignsRepository } from './repository.js';
+import { segmentResolver as defaultSegmentResolver, type SegmentResolver } from './segments.js';
+import type {
+  Campaign,
+  CampaignSegmentConfig,
+  CampaignSegmentType,
+} from '@/db/schema/campaigns.js';
+import type { CampaignAudiencePreviewResult } from './types.js';
+import type {
+  CreateCampaignInput,
+  UpdateCampaignInput,
+  ListCampaignsQuery,
+} from './schemas.js';
+
+export interface CampaignsServiceDependencies {
+  repository?: CampaignsRepository;
+  segmentResolver?: SegmentResolver;
+  getTenantContext?: () => TenantContext;
+  idGenerator?: () => string;
+  now?: () => Date;
+}
+
+function assertValidSegmentConfig(
+  segmentType: CampaignSegmentType,
+  segmentConfig: CampaignSegmentConfig,
+): void {
+  if (segmentType === 'inactive_days') {
+    if (segmentConfig.inactiveDays === undefined || segmentConfig.inactiveDays < 1) {
+      throw new BadRequestError('inactiveDays (>= 1) is required for inactive_days segment');
+    }
+  }
+  if (segmentType === 'near_reward' && segmentConfig.stampsAway !== undefined) {
+    if (segmentConfig.stampsAway < 1 || segmentConfig.stampsAway > 10) {
+      throw new BadRequestError('stampsAway must be between 1 and 10');
+    }
+  }
+}
+
+export class CampaignsService {
+  private repository: CampaignsRepository;
+  private segmentResolver: SegmentResolver;
+  private getTenantContext: () => TenantContext;
+  private idGenerator: () => string;
+  private now: () => Date;
+
+  constructor(deps: CampaignsServiceDependencies = {}) {
+    this.repository = deps.repository ?? campaignsRepository;
+    this.segmentResolver = deps.segmentResolver ?? defaultSegmentResolver;
+    this.getTenantContext = deps.getTenantContext ?? requireTenantContext;
+    this.idGenerator = deps.idGenerator ?? (() => generatePrefixedId('cmp'));
+    this.now = deps.now ?? (() => new Date());
+  }
+
+  async listCampaigns(
+    query: ListCampaignsQuery,
+  ): Promise<{ data: Campaign[]; meta: PaginationMeta }> {
+    const context = this.getTenantContext();
+
+    const { items, total } = await this.repository.list(context.businessId, {
+      status: query.status,
+      page: query.page,
+      limit: query.limit,
+    });
+
+    return {
+      data: items,
+      meta: buildPaginationMeta(total, { page: query.page, limit: query.limit }),
+    };
+  }
+
+  async getCampaign(id: string): Promise<Campaign> {
+    const context = this.getTenantContext();
+    const campaign = await this.repository.findById(context.businessId, id);
+
+    if (!campaign) {
+      throw new NotFoundError('Campaign not found');
+    }
+
+    return campaign;
+  }
+
+  async createCampaign(input: CreateCampaignInput): Promise<Campaign> {
+    const context = this.getTenantContext();
+    const segmentType = input.segmentType ?? 'all';
+    const segmentConfig = input.segmentConfig ?? {};
+
+    assertValidSegmentConfig(segmentType, segmentConfig);
+
+    return this.repository.create({
+      id: this.idGenerator(),
+      businessId: context.businessId,
+      name: input.name.trim(),
+      message: input.message.trim(),
+      channel: input.channel ?? 'whatsapp',
+      segmentType,
+      segmentConfig,
+      status: 'draft',
+      createdBy: context.userId,
+    });
+  }
+
+  async updateCampaign(id: string, input: UpdateCampaignInput): Promise<Campaign> {
+    const context = this.getTenantContext();
+    const existing = await this.getCampaign(id);
+
+    if (existing.status !== 'draft') {
+      throw new BadRequestError('Only draft campaigns can be edited');
+    }
+
+    const nextSegmentType = input.segmentType ?? existing.segmentType;
+    const nextSegmentConfig = input.segmentConfig ?? existing.segmentConfig;
+    assertValidSegmentConfig(nextSegmentType, nextSegmentConfig);
+
+    const updated = await this.repository.update(context.businessId, id, {
+      ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+      ...(input.message !== undefined ? { message: input.message.trim() } : {}),
+      ...(input.channel !== undefined ? { channel: input.channel } : {}),
+      ...(input.segmentType !== undefined ? { segmentType: input.segmentType } : {}),
+      ...(input.segmentConfig !== undefined ? { segmentConfig: input.segmentConfig } : {}),
+    });
+
+    if (!updated) {
+      throw new NotFoundError('Campaign not found');
+    }
+
+    return updated;
+  }
+
+  async deleteCampaign(id: string): Promise<void> {
+    const context = this.getTenantContext();
+    const existing = await this.getCampaign(id);
+
+    if (existing.status !== 'draft' && existing.status !== 'cancelled') {
+      throw new BadRequestError('Only draft or cancelled campaigns can be deleted');
+    }
+
+    const deleted = await this.repository.delete(context.businessId, id);
+    if (!deleted) {
+      throw new NotFoundError('Campaign not found');
+    }
+  }
+
+  async scheduleCampaign(id: string, scheduledAtIso: string): Promise<Campaign> {
+    const context = this.getTenantContext();
+    const existing = await this.getCampaign(id);
+
+    if (existing.status !== 'draft' && existing.status !== 'scheduled') {
+      throw new BadRequestError('Only draft or scheduled campaigns can be scheduled');
+    }
+
+    const scheduledDate = new Date(scheduledAtIso);
+    if (Number.isNaN(scheduledDate.getTime()) || scheduledDate.getTime() <= this.now().getTime()) {
+      throw new BadRequestError('scheduledAt must be a future date and time');
+    }
+
+    const updated = await this.repository.update(context.businessId, id, {
+      status: 'scheduled',
+      scheduledAt: scheduledDate,
+    });
+
+    if (!updated) {
+      throw new NotFoundError('Campaign not found');
+    }
+
+    return updated;
+  }
+
+  async cancelCampaign(id: string): Promise<Campaign> {
+    const context = this.getTenantContext();
+    const existing = await this.getCampaign(id);
+
+    if (existing.status !== 'draft' && existing.status !== 'scheduled') {
+      throw new BadRequestError('Only draft or scheduled campaigns can be cancelled');
+    }
+
+    const updated = await this.repository.update(context.businessId, id, {
+      status: 'cancelled',
+      scheduledAt: null,
+    });
+
+    if (!updated) {
+      throw new NotFoundError('Campaign not found');
+    }
+
+    return updated;
+  }
+
+  async previewAudience(id: string, sampleLimit = 10): Promise<CampaignAudiencePreviewResult> {
+    const context = this.getTenantContext();
+    const existing = await this.getCampaign(id);
+
+    const recipients = await this.segmentResolver.resolveAudience(
+      context.businessId,
+      existing.segmentType,
+      existing.segmentConfig,
+    );
+
+    return {
+      campaignId: existing.id,
+      segmentType: existing.segmentType,
+      totalCount: recipients.length,
+      sample: recipients.slice(0, sampleLimit),
+    };
+  }
+}
+
+export const campaignsService = new CampaignsService();

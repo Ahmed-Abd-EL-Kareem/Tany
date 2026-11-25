@@ -75,6 +75,14 @@ export class CardsRepository {
       .orderBy(desc(schema.cards.lastVisitAt), desc(schema.cards.updatedAt));
   }
 
+  async findByBusiness(businessId: string): Promise<Card[]> {
+    return this.db
+      .select()
+      .from(schema.cards)
+      .where(eq(schema.cards.businessId, businessId))
+      .orderBy(desc(schema.cards.lastVisitAt), desc(schema.cards.updatedAt));
+  }
+
   async updateTokenHash(id: string, cardTokenHash: string): Promise<Card | null> {
     const [updated] = await this.db
       .update(schema.cards)

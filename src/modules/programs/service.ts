@@ -223,6 +223,15 @@ export class ProgramsService {
     return this.repository.findById(businessId, id);
   }
 
+  async getPublishedPrograms(businessId: string): Promise<Program[]> {
+    const { items } = await this.repository.list(businessId, {
+      status: 'published',
+      page: 1,
+      limit: 100,
+    });
+    return items;
+  }
+
   async getPublishedProgramBySlug(slug: string): Promise<Program | null> {
     const program = await this.repository.findBySlug(slug);
     if (!program || program.status !== 'published') {
