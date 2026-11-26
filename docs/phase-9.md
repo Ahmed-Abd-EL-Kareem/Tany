@@ -31,7 +31,7 @@
 - Tune rate limits, lockouts, anomaly alerts for stamping patterns.
 - Unit tests: limiter configs, anomaly rules, audit trail and lockout security.
 
-### 9.6 Performance and resilience [Completed]
+### 9.6 Performance and resilience [Completed - commit 8f7b590]
 - Load test the stamp path and public join; define backup/restore with Neon and a tested restore drill.
 - Load test suite: `scripts/load-test.ts` (`npm run test:load`)
 - Results: `docs/benchmarks/phase-9-load-test-results.md`

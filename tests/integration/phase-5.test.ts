@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import crypto from 'node:crypto';
 import { createApp } from '@/app.js';
+import { resetConfig } from '@/config/env.js';
 import { createSqlClient, closeDb } from '@/db/client.js';
 import { createRedisClient, closeRedis } from '@/platform/redis.js';
 import { setupTestDatabase, resetTestDatabase } from '../helpers/db.js';
@@ -56,6 +57,7 @@ describe('Phase 5 Integration Test Suite - Google Wallet Integration', () => {
     setWalletClientForTesting(fakeClient);
     unsubscribeWallet = registerWalletSubscribers();
     process.env.GOOGLE_WALLET_CALLBACK_SECRET = callbackSecret;
+    resetConfig();
 
     // 1. Register Business
     const regRes = await request(app)
@@ -143,6 +145,8 @@ describe('Phase 5 Integration Test Suite - Google Wallet Integration', () => {
   });
 
   afterAll(async () => {
+    delete process.env.GOOGLE_WALLET_CALLBACK_SECRET;
+    resetConfig();
     walletQueue.clear();
     setWalletClientForTesting(null);
     if (unsubscribeWallet) {

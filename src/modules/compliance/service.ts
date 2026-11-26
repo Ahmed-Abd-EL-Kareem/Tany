@@ -130,6 +130,7 @@ export class ComplianceService {
     await this.auditService.record({
       action: 'privacy_request.created',
       target: created.id,
+      actorId: null,
       businessId: card.businessId,
       metadata: {
         customerId: customer.id,

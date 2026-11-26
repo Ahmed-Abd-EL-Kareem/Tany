@@ -82,7 +82,7 @@ export function registerAuditSubscribers(
       await audit.record({
         action: 'customer.deleted',
         target: payload.customerId,
-        actorId: payload.actorId,
+        actorId: payload.actorId ?? null,
         businessId: payload.businessId,
         metadata: {
           cardIds: payload.cardIds,

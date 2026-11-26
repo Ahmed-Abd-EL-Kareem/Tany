@@ -173,6 +173,36 @@ Configure the outbound messaging backend via `MESSAGING_PROVIDER` in `.env`:
 | `POST` | `/api/v1/public/otp/send` | Public (rate limited) | Request optional 6-digit phone verification OTP |
 | `POST` | `/api/v1/public/otp/verify` | Public (rate limited) | Verify OTP and issue temporary verification token |
 
+## Compliance, Privacy Operations & Hardening (Phase 9)
+
+Phase 9 adds PDPL-aligned privacy operations, configurable retention, abuse protection, security hardening, and load-test/DR verification. Details on legal and retention decisions are recorded in [0001-pdpl-compliance-and-retention.md](docs/decisions/0001-pdpl-compliance-and-retention.md).
+
+### Privacy & Data Subject Operations
+
+1. **Public Data Requests (`POST /api/v1/public/cards/:publicId/data-request`)**:
+   - Customers holding an unguessable card `publicId` can request `export` or `delete` (rate-limited to 10 requests per 15 minutes per IP).
+   - Duplicate `pending`/`processing` requests of the same type return `409 Conflict`.
+2. **Owner Request Handling (`GET /api/v1/privacy/requests`, `POST /api/v1/privacy/requests`)**:
+   - Strictly `owner`-only and tenant-scoped.
+   - **Export**: Returns structured JSON with customer profile, policy/consent versions, cards, `consent_history`, and `privacy_requests`.
+   - **Deletion**: Atomically anonymizes the customer (`Deleted Customer`, random `anon_<hex>` placeholder phone, scrubs IP/User-Agent metadata from `consent_history` and `privacy_requests`) and emits `customer.deleted` to revoke card tokens and deactivate Google Wallet passes while keeping aggregate `transactions` analytics consistent.
+3. **Retention & Legal Holds**:
+   - Background `RetentionScheduler` runs at `RETENTION_JOB_INTERVAL_MS` (default `86400000` ms / 24h) using defaults `RETENTION_INACTIVE_CUSTOMER_DAYS=730`, `RETENTION_AUDIT_LOG_DAYS=365`, `RETENTION_MESSAGE_LOG_DAYS=180`.
+   - Active business- or customer-scoped `legal_holds` and customers with pending `export` requests are excluded from cleanup.
+4. **Security Hardening & Operations**:
+   - Strict Helmet CSP/HSTS/Frameguard headers, CORS origin allowlisting (wildcard stripped in production), `HttpOnly` + `SameSite=Lax` (+ `Secure` in prod) auth cookies, Redis brute-force lockouts (`LOCKOUT_MAX_ATTEMPTS`, `LOCKOUT_WINDOW_SECONDS`), and stamping anomaly alerts (`ANOMALY_RAPID_STAMP_MAX`).
+   - `/docs` and `/openapi.json` are disabled by default when `NODE_ENV=production` (`ENABLE_API_DOCS` override).
+   - Load test suite (`npm run test:load`): [phase-9-load-test-results.md](docs/benchmarks/phase-9-load-test-results.md).
+   - Backup & restore drill runbook: [backup-restore-drill.md](docs/operations/backup-restore-drill.md).
+
+### Available Phase 9 Endpoints
+
+| Method | Path | Auth Role | Description |
+|---|---|---|---|
+| `POST` | `/api/v1/public/cards/:publicId/data-request` | Public (unguessable ID) | Submit customer data `export` or `delete` request |
+| `GET` | `/api/v1/privacy/requests` | `owner` | List paginated privacy requests for the active business |
+| `POST` | `/api/v1/privacy/requests` | `owner` | Approve/reject pending request or initiate direct export/delete |
+
 ## Interactive Documentation
 
 - **Swagger UI**: `http://localhost:4000/docs`

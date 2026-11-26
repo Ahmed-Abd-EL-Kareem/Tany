@@ -187,6 +187,7 @@ describe('ComplianceService (Step 9.1)', () => {
         expect.objectContaining({
           action: 'privacy_request.created',
           target: 'prv_generated_1',
+          actorId: null,
           businessId: 'biz_cafe_1',
         }),
       );
