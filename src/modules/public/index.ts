@@ -10,9 +10,15 @@ export {
   createGetPublicJoinProgramHandler,
   createPublicJoinHandler,
   createGetPublicCardHandler,
+  createUpdatePublicCardConsentHandler,
+  createRequestPublicOtpHandler,
+  createVerifyPublicOtpHandler,
   getPublicJoinProgramHandler,
   publicJoinHandler,
   getPublicCardHandler,
+  updatePublicCardConsentHandler,
+  requestPublicOtpHandler,
+  verifyPublicOtpHandler,
 } from './controller.js';
 export {
   publicJoinParamSchema,
@@ -21,11 +27,17 @@ export {
   publicJoinResultResponseSchema,
   publicCardParamSchema,
   publicCardResponseSchema,
+  updateConsentBodySchema,
+  requestOtpBodySchema,
+  verifyOtpBodySchema,
   type PublicJoinParam,
   type PublicJoinBody,
   type PublicJoinResultDto,
   type PublicCardParam,
   type PublicCardResponseDto,
+  type UpdateConsentBody,
+  type RequestOtpBody,
+  type VerifyOtpBody,
 } from './schemas.js';
 
 export {

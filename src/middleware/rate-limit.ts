@@ -25,10 +25,7 @@ return {current, pttl}
 `;
 
 function getClientIdentifier(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.length > 0) {
-    return forwarded.split(',')[0].trim();
-  }
+  // Rely on Express's trust-proxy-validated req.ip instead of raw X-Forwarded-For to prevent IP spoofing
   return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
@@ -88,7 +85,7 @@ export function createRateLimiter(options: RateLimitOptions = {}) {
       // Fail open: log the Redis failure and allow traffic through
       logger.warn(
         {
-          key,
+          keyPrefix,
           err: error instanceof Error ? error.message : String(error),
         },
         'Redis rate limiter error - failing open to preserve service availability',

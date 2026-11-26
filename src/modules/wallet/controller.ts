@@ -3,6 +3,7 @@ import { walletService as defaultWalletService, type WalletService } from './ser
 import { publicCardParamsSchema } from './schemas.js';
 import { googleCallbackBodySchema, verifyCallbackSignature } from './callback.js';
 import { BadRequestError, UnauthorizedError } from '@/platform/errors.js';
+import { assertSafeGoogleWalletRedirect } from '@/platform/security.js';
 import { config as globalConfig } from '@/config/env.js';
 
 export function createGetGoogleWalletSaveLinkHandler(
@@ -19,7 +20,7 @@ export function createGetGoogleWalletSaveLinkHandler(
       const result = await service.getOrCreateCardSaveLink(publicId);
 
       if (req.query.redirect === 'true') {
-        res.redirect(result.saveUrl);
+        res.redirect(assertSafeGoogleWalletRedirect(result.saveUrl));
         return;
       }
 
@@ -42,9 +43,12 @@ export function createGoogleCallbackHandler(
         (req.headers['authorization'] as string);
 
       const secret =
-        callbackSecret ||
-        (process.env.GOOGLE_WALLET_CALLBACK_SECRET as string) ||
-        globalConfig.CARD_TOKEN_SECRET;
+        callbackSecret ??
+        globalConfig.GOOGLE_WALLET_CALLBACK_SECRET;
+
+      if (!secret) {
+        throw new UnauthorizedError('Google Wallet callback secret is not configured');
+      }
 
       const isValid = verifyCallbackSignature(signatureHeader, req.body, secret);
       if (!isValid) {

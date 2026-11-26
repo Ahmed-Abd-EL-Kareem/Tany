@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express, { type Request, type Response } from 'express';
 import request from 'supertest';
+import crypto from 'node:crypto';
 import {
   createJoinIpRateLimiter,
   createJoinPhoneRateLimiter,
@@ -10,6 +11,11 @@ import {
 import { errorHandler } from '@/middleware/error-handler.js';
 import { buildOpenApiDocument } from '@/platform/openapi.js';
 import type { Redis } from 'ioredis';
+
+/** Replicates the hash used by createJoinPhoneRateLimiter's keyGenerator */
+function phoneHash(normalized: string): string {
+  return '+' + crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16);
+}
 
 describe('Public Join Abuse Protection & Rate Limiting', () => {
   let mockRedis: {
@@ -25,6 +31,7 @@ describe('Public Join Abuse Protection & Rate Limiting', () => {
   describe('createJoinIpRateLimiter', () => {
     function createTestApp(limiter: ReturnType<typeof createJoinIpRateLimiter>) {
       const app = express();
+      app.set('trust proxy', 1);
       app.use(limiter);
       app.post('/join', (_req: Request, res: Response) => res.json({ success: true }));
       app.use(errorHandler);
@@ -84,7 +91,7 @@ describe('Public Join Abuse Protection & Rate Limiting', () => {
       return app;
     }
 
-    it('normalizes local Egyptian mobile number to canonical rl:join_phone:+201... key', async () => {
+    it('normalizes local Egyptian mobile number to canonical rl:join_phone:+<hash> key', async () => {
       mockRedis.eval.mockResolvedValue([1, 3600000]);
 
       const limiter = createJoinPhoneRateLimiter({
@@ -94,10 +101,11 @@ describe('Public Join Abuse Protection & Rate Limiting', () => {
       const app = createTestApp(limiter);
       await request(app).post('/join').send({ phone: '01012345678' }).expect(200);
 
+      const expectedKey = `rl:join_phone:${phoneHash('+201012345678')}`;
       expect(mockRedis.eval).toHaveBeenCalledWith(
         expect.any(String),
         1,
-        'rl:join_phone:+201012345678',
+        expectedKey,
         expect.any(Number),
       );
     });
@@ -114,10 +122,11 @@ describe('Public Join Abuse Protection & Rate Limiting', () => {
       // Formatted with spaces and international prefix
       await request(app).post('/join').send({ phone: '+20 10 1234 5678' }).expect(200);
 
+      const expectedKey = `rl:join_phone:${phoneHash('+201012345678')}`;
       expect(mockRedis.eval).toHaveBeenLastCalledWith(
         expect.any(String),
         1,
-        'rl:join_phone:+201012345678',
+        expectedKey,
         expect.any(Number),
       );
 
@@ -127,7 +136,7 @@ describe('Public Join Abuse Protection & Rate Limiting', () => {
       expect(mockRedis.eval).toHaveBeenLastCalledWith(
         expect.any(String),
         1,
-        'rl:join_phone:+201012345678',
+        expectedKey,
         expect.any(Number),
       );
     });

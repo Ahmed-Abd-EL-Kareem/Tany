@@ -1,52 +1,52 @@
 import express, { type Express } from 'express';
-import helmet from 'helmet';
 import cors from 'cors';
 import swaggerUi from 'swagger-ui-express';
-import { config } from '@/config/env.js';
+import { config, type Env } from '@/config/env.js';
 import { requestIdMiddleware } from '@/middleware/request-id.js';
 import { notFoundHandler } from '@/middleware/not-found.js';
 import { errorHandler } from '@/middleware/error-handler.js';
 import { authRateLimiter } from '@/middleware/rate-limit.js';
 import { buildOpenApiDocument } from '@/platform/openapi.js';
+import {
+  createCorsOptions,
+  createDocsHelmetMiddleware,
+  createHelmetMiddleware,
+  isApiDocsEnabled,
+} from '@/platform/security.js';
 import { apiRouter } from '@/routes/index.js';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from '@/modules/auth/index.js';
 
-export function createApp(): Express {
+export type AppEnvConfig = Pick<
+  Env,
+  'NODE_ENV' | 'CORS_ORIGINS' | 'TRUST_PROXY' | 'ENABLE_API_DOCS'
+>;
+
+export function createApp(envConfig: AppEnvConfig = config): Express {
   const app = express();
+  const isProduction = envConfig.NODE_ENV === 'production';
 
-  // 1. Basic security headers (configured to allow Swagger UI in development)
-  app.use(
-    helmet({
-      contentSecurityPolicy: false,
-    }),
-  );
+  // 0. Hide Express signature & configure trusted reverse-proxy hops for req.ip
+  app.disable('x-powered-by');
+  app.set('trust proxy', envConfig.TRUST_PROXY);
 
-  // 2. CORS configuration
-  const allowedOrigins = config.CORS_ORIGINS.split(',').map((origin) => origin.trim());
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        // Allow requests with no origin (e.g. mobile apps, curl, server-to-server)
-        if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
-          callback(null, true);
-        } else {
-          callback(new Error(`Origin ${origin} not allowed by CORS`));
-        }
-      },
-      credentials: true,
-    }),
-  );
+  // 1. Strict security headers (API CSP by default)
+  app.use(createHelmetMiddleware(isProduction));
+
+  // 2. CORS configuration (wildcard blocked in production; unknown origins return 403)
+  app.use(cors(createCorsOptions(envConfig.CORS_ORIGINS, isProduction)));
 
   // 3. Request correlation ID
   app.use(requestIdMiddleware);
 
-  // 4. OpenAPI / Swagger Documentation
-  const openApiDoc = buildOpenApiDocument();
-  app.get('/openapi.json', (_req, res) => {
-    res.json(openApiDoc);
-  });
-  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDoc));
+  // 4. OpenAPI / Swagger Documentation (disabled by default in production)
+  if (isApiDocsEnabled(envConfig)) {
+    const openApiDoc = buildOpenApiDocument();
+    app.get('/openapi.json', (_req, res) => {
+      res.json(openApiDoc);
+    });
+    app.use('/docs', createDocsHelmetMiddleware(), swaggerUi.serve, swaggerUi.setup(openApiDoc));
+  }
 
   // 5. Rate limiting on authentication routes
   app.use('/api/auth', authRateLimiter);

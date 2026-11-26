@@ -76,6 +76,25 @@ describe('buildBetterAuthConfig', () => {
     expect(sessionCookieAttrs?.secure).toBe(false);
     expect(sessionCookieAttrs?.httpOnly).toBe(true);
   });
+
+  it('wires trustedOrigins from APP_BASE_URL, BETTER_AUTH_URL, and CORS_ORIGINS without wildcards', () => {
+    const config = buildBetterAuthConfig(
+      {
+        BETTER_AUTH_SECRET: 'production_secret_key_1234567890',
+        BETTER_AUTH_URL: 'https://api.tany.eg',
+        APP_BASE_URL: 'https://app.tany.eg',
+        CORS_ORIGINS: 'https://dashboard.tany.eg, *',
+        NODE_ENV: 'production',
+      },
+      { db: dummyDb },
+    );
+
+    expect(config.trustedOrigins).toEqual([
+      'https://api.tany.eg',
+      'https://app.tany.eg',
+      'https://dashboard.tany.eg',
+    ]);
+  });
 });
 
 import request from 'supertest';

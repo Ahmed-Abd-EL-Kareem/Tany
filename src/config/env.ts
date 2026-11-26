@@ -48,6 +48,7 @@ export const envSchema = z.object({
   GOOGLE_WALLET_SA_EMAIL: z.string().optional(),
   GOOGLE_WALLET_PRIVATE_KEY: z.string().optional(),
   GOOGLE_WALLET_CLASS_PREFIX: z.string().default('tany'),
+  GOOGLE_WALLET_CALLBACK_SECRET: z.string().min(16).optional(),
 
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
@@ -80,6 +81,14 @@ export const envSchema = z.object({
   RETENTION_MESSAGE_LOG_DAYS: z.coerce.number().int().min(7).max(36500).default(180),
   RETENTION_JOB_INTERVAL_MS: z.coerce.number().int().min(0).max(2147483647).default(86400000),
   RETENTION_BATCH_SIZE: z.coerce.number().int().min(1).max(1000).default(100),
+
+  TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(1),
+  ENABLE_API_DOCS: z
+    .preprocess(
+      (val) => (val === undefined || val === '' ? undefined : val === 'true' || val === true),
+      z.boolean().optional(),
+    )
+    .optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -99,6 +108,11 @@ export function parseEnv(rawEnv: Record<string, unknown> = process.env): Env {
 
 // Global cached config instance (evaluated lazily when imported)
 let cachedConfig: Env | null = null;
+
+/** Clears the cached config — use in tests that mutate process.env before import. */
+export function resetConfig(): void {
+  cachedConfig = null;
+}
 
 export function getConfig(): Env {
   if (!cachedConfig) {

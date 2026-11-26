@@ -16,8 +16,9 @@ describe('Middleware / Rate Limiter (Redis-backed)', () => {
     };
   });
 
-  function createTestApp(limiter: ReturnType<typeof createRateLimiter>) {
+  function createTestApp(limiter: ReturnType<typeof createRateLimiter>, trustProxy: boolean | number = false) {
     const app = express();
+    app.set('trust proxy', trustProxy);
     app.use(limiter);
     app.get('/test', (_req: Request, res: Response) => res.json({ success: true }));
     app.use(errorHandler);
@@ -69,7 +70,7 @@ describe('Middleware / Rate Limiter (Redis-backed)', () => {
     expect(res.body.error.message).toContain('Too many authentication attempts');
   });
 
-  it('generates distinct keys for different IP addresses', async () => {
+  it('generates distinct keys for different IP addresses when trust proxy is configured', async () => {
     mockRedis.eval.mockResolvedValue([1, 60000]);
 
     const limiter = createRateLimiter({
@@ -79,7 +80,7 @@ describe('Middleware / Rate Limiter (Redis-backed)', () => {
       maxRequests: 5,
     });
 
-    const app = createTestApp(limiter);
+    const app = createTestApp(limiter, 1);
 
     await request(app).get('/test').set('X-Forwarded-For', '192.168.1.100');
     expect(mockRedis.eval).toHaveBeenLastCalledWith(
@@ -96,6 +97,27 @@ describe('Middleware / Rate Limiter (Redis-backed)', () => {
       'rl:api:10.0.0.1',
       60000,
     );
+  });
+
+  it('ignores spoofed X-Forwarded-For header when trust proxy is disabled', async () => {
+    mockRedis.eval.mockResolvedValue([1, 60000]);
+
+    const limiter = createRateLimiter({
+      redisClient: mockRedis as unknown as Redis,
+      keyPrefix: 'antispoof',
+      windowMs: 60000,
+      maxRequests: 5,
+    });
+
+    const app = createTestApp(limiter, false);
+
+    await request(app).get('/test').set('X-Forwarded-For', '203.0.113.99');
+    const firstKey = mockRedis.eval.mock.calls[0][2] as string;
+    expect(firstKey).not.toBe('rl:antispoof:203.0.113.99');
+
+    await request(app).get('/test').set('X-Forwarded-For', '198.51.100.77');
+    const secondKey = mockRedis.eval.mock.calls[1][2] as string;
+    expect(secondKey).toBe(firstKey);
   });
 
   it('supports custom keyGenerator option', async () => {

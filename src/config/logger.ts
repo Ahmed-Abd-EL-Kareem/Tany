@@ -8,11 +8,21 @@ export const REDACTED_PATHS = [
   'secret',
   'card_token',
   'cardToken',
+  'phone',
+  'email',
+  'otpCode',
+  'verificationToken',
+  'apiKey',
   '*.password',
   '*.token',
   '*.secret',
   '*.card_token',
   '*.cardToken',
+  '*.phone',
+  '*.email',
+  '*.otpCode',
+  '*.verificationToken',
+  '*.apiKey',
 ];
 
 export function createLogger(

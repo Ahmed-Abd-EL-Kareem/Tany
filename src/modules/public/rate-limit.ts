@@ -1,4 +1,5 @@
 import { type Request } from 'express';
+import crypto from 'node:crypto';
 import { createRateLimiter, type RateLimitOptions } from '@/middleware/rate-limit.js';
 import { normalizeEgyptianPhone } from '@/platform/phone.js';
 
@@ -34,9 +35,12 @@ export function createJoinPhoneRateLimiter(options: RateLimitOptions = {}) {
       const phone = req.body?.phone;
       if (typeof phone === 'string' && phone.trim().length > 0) {
         try {
-          return normalizeEgyptianPhone(phone);
+          const normalized = normalizeEgyptianPhone(phone);
+          // Hash to avoid storing raw phone numbers in Redis keys / logs
+          const hash = crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16);
+          return `+${hash}`;
         } catch {
-          return phone.trim();
+          return 'unknown_phone';
         }
       }
       return 'unknown_phone';

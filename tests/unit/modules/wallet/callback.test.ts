@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import crypto from 'node:crypto';
@@ -10,6 +10,7 @@ import { walletRouter } from '@/modules/wallet/routes.js';
 import { walletService } from '@/modules/wallet/service.js';
 import { errorHandler } from '@/middleware/error-handler.js';
 import { buildOpenApiDocument } from '@/platform/openapi.js';
+import { resetConfig } from '@/config/env.js';
 
 describe('Google Wallet Callbacks (Step 5.5)', () => {
   const secret = 'super-secret-test-callback-key-12345';
@@ -98,11 +99,17 @@ describe('Google Wallet Callbacks (Step 5.5)', () => {
 
     beforeEach(() => {
       vi.restoreAllMocks();
+      resetConfig();
       process.env.GOOGLE_WALLET_CALLBACK_SECRET = secret;
       app = express();
       app.use(express.json());
       app.use('/api/v1', walletRouter);
       app.use(errorHandler);
+    });
+
+    afterEach(() => {
+      delete process.env.GOOGLE_WALLET_CALLBACK_SECRET;
+      resetConfig();
     });
 
     it('returns 401 Unauthorized when signature is missing', async () => {

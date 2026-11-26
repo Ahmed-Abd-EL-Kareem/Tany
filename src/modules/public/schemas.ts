@@ -10,9 +10,14 @@ export const publicJoinParamSchema = z
       .string()
       .trim()
       .min(1, 'Program slug is required')
+      .max(80, 'Program slug too long')
+      .regex(/^[a-z0-9\u0621-\u064a-]+$/, 'Invalid slug format')
       .openapi({ example: 'morning-coffee' }),
   })
   .strict();
+
+const SAFE_NAME_REGEX = /^[^\u0000-\u001f\u007f<>]+$/;
+const SAFE_PHONE_CHARS_REGEX = /^[\d\u0660-\u0669\u06F0-\u06F9+\s().-]+$/;
 
 export const publicJoinBodySchema = z
   .object({
@@ -21,12 +26,14 @@ export const publicJoinBodySchema = z
       .trim()
       .min(2, 'Name must be at least 2 characters')
       .max(100, 'Name cannot exceed 100 characters')
+      .regex(SAFE_NAME_REGEX, 'Name contains invalid characters')
       .openapi({ example: 'أحمد محمود' }),
     phone: z
       .string()
       .trim()
       .min(8, 'Phone number is required')
       .max(30, 'Phone number cannot exceed 30 characters')
+      .regex(SAFE_PHONE_CHARS_REGEX, 'Phone number contains invalid characters')
       .openapi({ example: '01012345678' }),
     marketingConsent: z.boolean().optional().default(false).openapi({ example: true }),
     privacyPolicyVersion: policyVersionSchema.optional().openapi({
@@ -46,10 +53,12 @@ export const publicJoinBodySchema = z
     verificationToken: z
       .string()
       .trim()
+      .max(500, 'Verification token too long')
       .optional()
       .openapi({ example: 'token_123', description: 'Verification token from /public/otp/verify' }),
     website: z
       .string()
+      .max(500)
       .optional()
       .openapi({ example: '', description: 'Anti-bot honeypot field. Must be left blank.' }),
   })
@@ -62,10 +71,12 @@ export const requestOtpBodySchema = z
       .trim()
       .min(8, 'Phone number is required')
       .max(30, 'Phone number cannot exceed 30 characters')
+      .regex(SAFE_PHONE_CHARS_REGEX, 'Phone number contains invalid characters')
       .openapi({ example: '01012345678' }),
-    purpose: z.string().trim().optional().default('join').openapi({ example: 'join' }),
+    purpose: z.enum(['join']).default('join').openapi({ example: 'join' }),
     website: z
       .string()
+      .max(500)
       .optional()
       .openapi({ example: '', description: 'Anti-bot honeypot field. Must be left blank.' }),
   })
@@ -80,13 +91,14 @@ export const verifyOtpBodySchema = z
       .trim()
       .min(8, 'Phone number is required')
       .max(30, 'Phone number cannot exceed 30 characters')
+      .regex(SAFE_PHONE_CHARS_REGEX, 'Phone number contains invalid characters')
       .openapi({ example: '01012345678' }),
     code: z
       .string()
       .trim()
       .regex(/^\d{6}$/, 'Verification code must be 6 digits')
       .openapi({ example: '123456' }),
-    purpose: z.string().trim().optional().default('join').openapi({ example: 'join' }),
+    purpose: z.enum(['join']).default('join').openapi({ example: 'join' }),
   })
   .strict();
 

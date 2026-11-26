@@ -45,6 +45,9 @@ describe('Config / env validation', () => {
     expect(env.RETENTION_MESSAGE_LOG_DAYS).toBe(180);
     expect(env.RETENTION_JOB_INTERVAL_MS).toBe(86400000);
     expect(env.RETENTION_BATCH_SIZE).toBe(100);
+    expect(env.TRUST_PROXY).toBe(1);
+    expect(env.ENABLE_API_DOCS).toBeUndefined();
+    expect(env.GOOGLE_WALLET_CALLBACK_SECRET).toBeUndefined();
   });
 
   it('correctly parses PHONE_OTP_ENABLED boolean flag', () => {
@@ -124,5 +127,20 @@ describe('Config / env validation', () => {
         RETENTION_BATCH_SIZE: '5000',
       }),
     ).toThrowError(/RETENTION_BATCH_SIZE/);
+  });
+
+  it('validates GOOGLE_WALLET_CALLBACK_SECRET length if provided', () => {
+    const valid = parseEnv({
+      ...validBaseEnv,
+      GOOGLE_WALLET_CALLBACK_SECRET: 'at-least-16-chars-long-secret',
+    });
+    expect(valid.GOOGLE_WALLET_CALLBACK_SECRET).toBe('at-least-16-chars-long-secret');
+
+    expect(() =>
+      parseEnv({
+        ...validBaseEnv,
+        GOOGLE_WALLET_CALLBACK_SECRET: 'too-short',
+      }),
+    ).toThrow();
   });
 });

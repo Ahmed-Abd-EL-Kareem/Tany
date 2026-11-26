@@ -1,8 +1,18 @@
 import { type Request, type Response, type NextFunction, type RequestHandler } from 'express';
+import { z } from 'zod';
 import multer from 'multer';
 import { brandService as defaultBrandService, type BrandService } from './service.js';
 import { MAX_UPLOAD_BYTES } from './upload.js';
 import { BadRequestError } from '@/platform/errors.js';
+
+const brandSlugParamSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .min(1, 'Slug is required')
+    .max(80, 'Slug too long')
+    .regex(/^[a-z0-9\u0621-\u064a-]+$/, 'Invalid slug format'),
+});
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -87,7 +97,11 @@ export function createUploadBrandAssetHandler(service: BrandService = defaultBra
 export function createGetPublicBrandHandler(service: BrandService = defaultBrandService) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const slug = req.params.slug as string;
+      const parsed = brandSlugParamSchema.safeParse(req.params);
+      if (!parsed.success) {
+        throw new BadRequestError('Invalid brand slug', parsed.error.flatten());
+      }
+      const { slug } = parsed.data;
       const brand = await service.getPublicBrandBySlug(slug);
       res.status(200).json({ data: brand });
     } catch (error) {
