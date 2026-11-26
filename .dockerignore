@@ -10,5 +10,8 @@ coverage
 .env
 .env.*
 !.env.example
+.neon
+neon.ts
+*.zip
 .vscode
 .idea

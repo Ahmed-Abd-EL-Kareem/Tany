@@ -17,9 +17,9 @@
 - Unit tests: `JobRunner` abstraction tested across `memory`, `postgres`, and `qstash` backends + `/api/v1/internal/jobs` signature verification + env validation.
 - Migration: `0024_thick_bug.sql`
 
-### 10.3 Hosting and Docker deploy
-- Choose host (Render free for staging; Oracle Cloud Always Free VM or similar for production); deploy the Docker image; health check; graceful shutdown; keep-alive for sleeping hosts.
-- Unit tests: graceful shutdown handler closes DB/Redis once.
+### 10.3 Hosting and Docker deploy [Completed]
+- Fixed production build (`tsconfig.build.json` + `tsc-alias` emitting runnable `dist/server.js`), updated `Dockerfile` (`CMD ["node", "dist/server.js"]`, `migrations` copy, `HEALTHCHECK`), added `render.yaml` (Render free staging) and `docker-compose.prod.yml` (Oracle Cloud Always Free VM), implemented idempotent graceful shutdown closing HTTP/DB/Redis once (`src/server.ts`), and documented keep-alive in `README.md`.
+- Unit tests: graceful shutdown handler closes HTTP, schedulers, DB, and Redis once (`tests/unit/server/shutdown.test.ts`).
 
 ### 10.4 CI/CD and secrets
 - Pipeline: test, build image, deploy on tag/main; secrets in the host/GitHub only; migration step with rollback plan.

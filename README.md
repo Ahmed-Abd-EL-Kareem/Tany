@@ -208,6 +208,21 @@ Phase 9 adds PDPL-aligned privacy operations, configurable retention, abuse prot
 - **Swagger UI**: `http://localhost:4000/docs`
 - **OpenAPI 3.0 Spec**: `http://localhost:4000/openapi.json`
 
+## Production Hosting & Docker Deploy (Phase 10)
+
+### 1. Build & Run Compiled Output
+- `npm run build`: Compiles `src/` via `tsconfig.build.json` and rewrites `@/*` path aliases via `tsc-alias` into `dist/`.
+- `npm start`: Runs `node dist/server.js` directly with zero TypeScript runtime overhead.
+- `npm run start:migrate`: Runs compiled Drizzle migrations (`node dist/db/migrate.js`) against `DATABASE_URL_UNPOOLED` (or `DATABASE_URL`), then starts `dist/server.js`.
+
+### 2. Free-Tier Hosting Blueprints
+- **Staging (Render Free Tier):** Configured via [render.yaml](render.yaml) (`runtime: docker`, `healthCheckPath: /api/v1/health`). Because Render free web services sleep after 15 minutes of inactivity, configure an external uptime monitor (Step 10.5) to ping `GET /api/v1/health` every 10–14 minutes during active testing.
+- **Production (Oracle Cloud Always Free VM / Docker Compose):** Build and run with [docker-compose.prod.yml](docker-compose.prod.yml) and `.env.production.local`:
+  ```bash
+  docker compose -f docker-compose.prod.yml up -d --build
+  ```
+- **Graceful Shutdown:** On `SIGTERM` / `SIGINT`, `src/server.ts` executes an idempotent shutdown closing schedulers, job runners, HTTP connections, Postgres (`closeDb`), and Redis (`closeRedis`) exactly once.
+
 ## Prerequisites
 
 - Node.js 20+
