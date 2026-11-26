@@ -29,9 +29,10 @@
 - Integrated `@sentry/node` in `src/platform/sentry.ts` (initializes only when `SENTRY_DSN` is set, strict `dataCollection` PII restrictions + `beforeSend`/`beforeBreadcrumb` PII scrubbing, wired to unhandled 500s in `src/middleware/error-handler.ts` and graceful shutdown flush in `src/server.ts`), added bounded Docker log rotation (`docker-compose.prod.yml`), added `.github/workflows/uptime-monitor.yml`, and documented monitoring/alerts in `docs/operations/monitoring-and-alerts.md`.
 - Unit tests: Sentry init only when DSN set, PII scrubbing config, error-handler 500-only capture, and `SENTRY_DSN` URL validation (`tests/unit/platform/sentry.test.ts`, `tests/unit/config/env.test.ts`).
 
-### 10.6 Smoke tests and pilot checklist
-- Smoke script against staging and production: register, brand, program, join, stamp, wallet link, analytics. Pilot onboarding checklist for the first shops.
-- Unit tests: smoke script helpers.
+### 10.6 Smoke tests and pilot checklist `[Completed]`
+- Smoke script against staging and production: `src/platform/smoke-client.ts` + `scripts/smoke-deploy.ts` (`npm run test:smoke -- --url <url> [--check-docs-disabled]`), exercising health -> register -> sign-in -> brand -> program -> publish -> join -> card lookup -> stamp -> Google Wallet link -> analytics overview.
+- Pilot onboarding checklist: `docs/operations/pilot-onboarding-checklist.md`.
+- Unit tests: `tests/unit/platform/smoke-client.test.ts` (`smoke-client` helpers, cookie/URL parsing, happy & degraded paths).
 
 ## Routes added
 None (smoke tests exercise existing routes).

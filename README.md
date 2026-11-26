@@ -226,6 +226,7 @@ Phase 9 adds PDPL-aligned privacy operations, configurable retention, abuse prot
   ```
 - **CI/CD & Rollback Runbook:** Automated test, Docker image build, pre-migration Neon branch backup, migration, and rollback procedures are documented in [deploy-and-rollback-runbook.md](docs/operations/deploy-and-rollback-runbook.md) and defined in [.github/workflows/ci.yml](.github/workflows/ci.yml) + [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
 - **Monitoring & Alerting:** Sentry error tracking (strict PII scrubbing, zero-trace free-tier default), uptime health probes ([.github/workflows/uptime-monitor.yml](.github/workflows/uptime-monitor.yml)), and bounded container log rotation are documented in [monitoring-and-alerts.md](docs/operations/monitoring-and-alerts.md).
+- **Smoke Suite & Pilot Onboarding:** Run `npm run test:smoke -- --url <URL> [--check-docs-disabled]` to execute the live end-to-end smoke flow (health, register, sign-in, brand, program, publish, join, lookup, stamp, Google Wallet link, analytics). See [pilot-onboarding-checklist.md](docs/operations/pilot-onboarding-checklist.md) before onboarding the first shops.
 - **Graceful Shutdown:** On `SIGTERM` / `SIGINT`, `src/server.ts` executes an idempotent shutdown closing schedulers, job runners, HTTP connections, Postgres (`closeDb`), and Redis (`closeRedis`) exactly once.
 
 ## Prerequisites

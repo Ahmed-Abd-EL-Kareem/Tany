@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration --fileParallelism=false",
+    "test:smoke": "tsx scripts/smoke-deploy.ts",
     "test:load": "tsx scripts/load-test.ts",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
