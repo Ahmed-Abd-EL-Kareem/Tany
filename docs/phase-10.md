@@ -1,6 +1,6 @@
 # Phase 10 - Production deployment
 
-**Status:** [~] in progress | **Depends on:** Phase 9 | **Modules:** none new (config, infrastructure, CI/CD)
+**Status:** [x] completed | **Depends on:** Phase 9 | **Modules:** none new (config, infrastructure, CI/CD)
 
 **Goal:** live on free infrastructure, with the same code and only `DATABASE_URL` and `REDIS_URL` switched from Docker to Neon and Upstash.
 
