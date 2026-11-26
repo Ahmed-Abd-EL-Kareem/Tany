@@ -171,4 +171,3 @@ export type ListAdminBusinessesQuery = z.infer<typeof listAdminBusinessesQuerySc
 export type ListAdminAuditLogsQuery = z.infer<typeof listAdminAuditLogsQuerySchema>;
 export type ImpersonateUserParams = z.infer<typeof impersonateUserParamSchema>;
 export type ImpersonateUserBody = z.infer<typeof impersonateUserBodySchema>;
-

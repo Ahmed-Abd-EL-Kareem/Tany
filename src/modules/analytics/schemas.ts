@@ -2,15 +2,7 @@ import { z } from 'zod';
 import '@/platform/openapi.js';
 import { paginationMetaSchema } from '@/platform/pagination.js';
 
-export const periodEnum = z.enum([
-  'today',
-  '7d',
-  '30d',
-  '90d',
-  'month',
-  'year',
-  'custom',
-]);
+export const periodEnum = z.enum(['today', '7d', '30d', '90d', 'month', 'year', 'custom']);
 
 export const intervalEnum = z.enum(['day', 'week']);
 
@@ -18,17 +10,20 @@ const isoDateString = z.string().refine((val) => !Number.isNaN(Date.parse(val)),
   message: 'Invalid date format (must be a parseable ISO date string)',
 });
 
-const timezoneString = z.string().default('Africa/Cairo').refine(
-  (tz) => {
-    try {
-      Intl.DateTimeFormat(undefined, { timeZone: tz });
-      return true;
-    } catch {
-      return false;
-    }
-  },
-  { message: 'Invalid IANA timezone identifier' },
-);
+const timezoneString = z
+  .string()
+  .default('Africa/Cairo')
+  .refine(
+    (tz) => {
+      try {
+        Intl.DateTimeFormat(undefined, { timeZone: tz });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Invalid IANA timezone identifier' },
+  );
 
 export const overviewQuerySchema = z
   .object({
@@ -294,7 +289,9 @@ export const staffAnomalySchema = z.object({
   type: z.enum(['rapid_stamping', 'high_void_rate', 'daily_limit_exceeded']).openapi({
     example: 'rapid_stamping',
   }),
-  description: z.string().openapi({ example: 'Unusual burst of 5+ stamp transactions within 5 minutes' }),
+  description: z
+    .string()
+    .openapi({ example: 'Unusual burst of 5+ stamp transactions within 5 minutes' }),
   severity: z.enum(['low', 'medium', 'high']).openapi({ example: 'high' }),
   detectedAt: z.string().optional().openapi({ example: '2026-11-20T14:32:00.000Z' }),
 });

@@ -52,10 +52,7 @@ export function createRateLimiter(options: RateLimitOptions = {}) {
     const key = `rl:${keyPrefix}:${clientId}`;
 
     try {
-      const result = (await client.eval(RATE_LIMIT_LUA, 1, key, windowMs)) as [
-        number,
-        number,
-      ];
+      const result = (await client.eval(RATE_LIMIT_LUA, 1, key, windowMs)) as [number, number];
       const current = Number(result[0]);
       const pttl = Number(result[1]);
 

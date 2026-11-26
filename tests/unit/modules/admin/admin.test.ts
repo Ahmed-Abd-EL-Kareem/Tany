@@ -19,11 +19,7 @@ import type { AuditLog } from '@/db/schema/audit.js';
 import type { User, Session } from '@/db/schema/auth.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '@/db/schema/index.js';
-import {
-  requireAuth,
-  requireSuperadmin,
-  type AuthMiddlewareOptions,
-} from '@/middleware/auth.js';
+import { requireAuth, requireSuperadmin, type AuthMiddlewareOptions } from '@/middleware/auth.js';
 
 describe('Admin Shop Views & Stats (Step 7.5)', () => {
   const mockDate = new Date('2026-11-21T12:00:00.000Z');
@@ -381,7 +377,9 @@ describe('Admin Shop Views & Stats (Step 7.5)', () => {
         meta: { page: 1, limit: 50, total: 1, totalPages: 1 },
       });
 
-      const handler = createAdminGetBusinessAuditLogsHandler(mockService as unknown as AdminService);
+      const handler = createAdminGetBusinessAuditLogsHandler(
+        mockService as unknown as AdminService,
+      );
       const req = {
         params: { id: 'biz_01' },
         query: { page: '1', limit: '50' },

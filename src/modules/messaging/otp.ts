@@ -58,10 +58,7 @@ export class OtpService {
    * Hashes the code with HMAC-SHA256 to prevent plaintext storage in Redis.
    */
   hashCode(phone: string, code: string): string {
-    return crypto
-      .createHmac('sha256', this.secret)
-      .update(`${phone}:${code}`)
-      .digest('hex');
+    return crypto.createHmac('sha256', this.secret).update(`${phone}:${code}`).digest('hex');
   }
 
   /**
@@ -86,11 +83,7 @@ export class OtpService {
     const hash = this.hashCode(normalizedPhone, code);
 
     // Store hashed OTP payload with expiration
-    await this.redis.setex(
-      otpKey,
-      this.expirySeconds,
-      JSON.stringify({ hash, attempts: 0 }),
-    );
+    await this.redis.setex(otpKey, this.expirySeconds, JSON.stringify({ hash, attempts: 0 }));
 
     // Set cooldown key
     await this.redis.setex(cooldownKey, this.cooldownSeconds, '1');
@@ -136,7 +129,9 @@ export class OtpService {
     // Check attempt limits
     if (parsed.attempts >= this.maxAttempts) {
       await this.redis.del(otpKey);
-      throw new BadRequestError('Maximum verification attempts exceeded. Please request a new code.');
+      throw new BadRequestError(
+        'Maximum verification attempts exceeded. Please request a new code.',
+      );
     }
 
     // Increment attempts

@@ -2,10 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import crypto from 'node:crypto';
-import {
-  verifyCallbackSignature,
-  googleCallbackBodySchema,
-} from '@/modules/wallet/callback.js';
+import { verifyCallbackSignature, googleCallbackBodySchema } from '@/modules/wallet/callback.js';
 import { walletRouter } from '@/modules/wallet/routes.js';
 import { walletService } from '@/modules/wallet/service.js';
 import { errorHandler } from '@/middleware/error-handler.js';
@@ -66,14 +63,14 @@ describe('Google Wallet Callbacks (Step 5.5)', () => {
         googleCallbackBodySchema.safeParse({
           eventType: 'del',
           objectId,
-        }).success
+        }).success,
       ).toBe(true);
 
       expect(
         googleCallbackBodySchema.safeParse({
           eventType: 'delete',
           objectId,
-        }).success
+        }).success,
       ).toBe(true);
     });
 
@@ -82,14 +79,14 @@ describe('Google Wallet Callbacks (Step 5.5)', () => {
         googleCallbackBodySchema.safeParse({
           eventType: 'unknown_event',
           objectId,
-        }).success
+        }).success,
       ).toBe(false);
 
       expect(
         googleCallbackBodySchema.safeParse({
           eventType: 'save',
           objectId: '',
-        }).success
+        }).success,
       ).toBe(false);
     });
   });

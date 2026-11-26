@@ -16,11 +16,7 @@ export {
   type WalletChannelDispatcher,
   type ProcessCampaignResult,
 } from './worker.js';
-export {
-  SegmentResolver,
-  segmentResolver,
-  type SegmentResolverDependencies,
-} from './segments.js';
+export { SegmentResolver, segmentResolver, type SegmentResolverDependencies } from './segments.js';
 export {
   CampaignsService,
   campaignsService,

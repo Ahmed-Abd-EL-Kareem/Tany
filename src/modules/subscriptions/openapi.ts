@@ -260,7 +260,9 @@ registerRoute({
       description: 'Plan deleted successfully',
       content: {
         'application/json': {
-          schema: z.object({ message: z.string().openapi({ example: 'Plan deleted successfully' }) }),
+          schema: z.object({
+            message: z.string().openapi({ example: 'Plan deleted successfully' }),
+          }),
         },
       },
     },
@@ -288,7 +290,8 @@ registerRoute({
   method: 'post',
   path: '/api/v1/admin/businesses/{id}/subscription',
   summary: 'Admin: Activate or Extend Subscription',
-  description: 'Manually activates or extends a business subscription after offline payment (InstaPay/bank transfer).',
+  description:
+    'Manually activates or extends a business subscription after offline payment (InstaPay/bank transfer).',
   tags: ['Admin'],
   request: {
     params: businessIdParamSchema,

@@ -23,10 +23,7 @@ export function buildAnalyticsCacheKey(
     }
   }
 
-  const hash = createHash('md5')
-    .update(JSON.stringify(sortedObj))
-    .digest('hex')
-    .slice(0, 12);
+  const hash = createHash('md5').update(JSON.stringify(sortedObj)).digest('hex').slice(0, 12);
 
   return `analytics:${businessId}:${endpoint}:${hash}`;
 }
@@ -40,10 +37,7 @@ export async function getAnalyticsCache<T>(
     if (!raw) return null;
     return JSON.parse(raw) as T;
   } catch (error) {
-    logger.warn(
-      { error, key },
-      'Failed to read from analytics cache; falling back to DB',
-    );
+    logger.warn({ error, key }, 'Failed to read from analytics cache; falling back to DB');
     return null;
   }
 }
@@ -71,13 +65,7 @@ export async function invalidateAnalyticsCache(
     const keysToDelete: string[] = [];
 
     do {
-      const [nextCursor, keys] = await redisClient.scan(
-        cursor,
-        'MATCH',
-        pattern,
-        'COUNT',
-        100,
-      );
+      const [nextCursor, keys] = await redisClient.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
       cursor = nextCursor;
       if (keys.length > 0) {
         keysToDelete.push(...keys);

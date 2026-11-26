@@ -62,11 +62,9 @@ registerRoute({
       description: 'CSV file download',
       content: {
         'text/csv': {
-          schema: z
-            .string()
-            .openapi({
-              example: 'ID,Name,Phone,Notes,Marketing Consent,Consent Date,Created At\n...',
-            }),
+          schema: z.string().openapi({
+            example: 'ID,Name,Phone,Notes,Marketing Consent,Consent Date,Created At\n...',
+          }),
         },
       },
     },

@@ -49,7 +49,10 @@ export const publicJoinBodySchema = z
       .trim()
       .regex(/^\d{6}$/, 'OTP code must be 6 digits')
       .optional()
-      .openapi({ example: '123456', description: '6-digit OTP code (required when phone OTP is enabled)' }),
+      .openapi({
+        example: '123456',
+        description: '6-digit OTP code (required when phone OTP is enabled)',
+      }),
     verificationToken: z
       .string()
       .trim()
@@ -196,9 +199,11 @@ export type PublicCardResponseDto = z.infer<typeof publicCardResponseSchema>;
 
 export const updateConsentBodySchema = z
   .object({
-    marketingConsent: z.boolean({
-      error: 'marketingConsent is required and must be a boolean',
-    }).openapi({ example: true }),
+    marketingConsent: z
+      .boolean({
+        error: 'marketingConsent is required and must be a boolean',
+      })
+      .openapi({ example: true }),
     source: z.string().trim().min(1).max(50).optional().openapi({ example: 'card_page' }),
     privacyPolicyVersion: policyVersionSchema.optional(),
     consentTextVersion: policyVersionSchema.optional(),
@@ -217,4 +222,3 @@ export const updateConsentResponseSchema = z.object({
 
 export type UpdateConsentBody = z.infer<typeof updateConsentBodySchema>;
 export type UpdateConsentResponseDto = z.infer<typeof updateConsentResponseSchema>;
-

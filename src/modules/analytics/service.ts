@@ -1,14 +1,7 @@
 import type { Redis } from 'ioredis';
 import { getRedisClient } from '@/platform/redis.js';
-import {
-  analyticsRepository as defaultRepo,
-  type AnalyticsRepository,
-} from './repository.js';
-import {
-  buildAnalyticsCacheKey,
-  getAnalyticsCache,
-  setAnalyticsCache,
-} from './cache.js';
+import { analyticsRepository as defaultRepo, type AnalyticsRepository } from './repository.js';
+import { buildAnalyticsCacheKey, getAnalyticsCache, setAnalyticsCache } from './cache.js';
 import type {
   BranchComparisonResponse,
   DateWindow,
@@ -33,10 +26,7 @@ import type {
   VisitsOverTimeResponse,
 } from './types.js';
 
-export function calculateChangePercentage(
-  current: number,
-  previous: number,
-): number | null {
+export function calculateChangePercentage(current: number, previous: number): number | null {
   if (previous === 0) {
     if (current === 0) {
       return 0;
@@ -58,11 +48,7 @@ export function formatDateInTimezone(date: Date, timeZone: string): string {
   return formatter.format(date);
 }
 
-export function generateDayBuckets(
-  startDate: Date,
-  endDate: Date,
-  timeZone: string,
-): string[] {
+export function generateDayBuckets(startDate: Date, endDate: Date, timeZone: string): string[] {
   const startDayStr = formatDateInTimezone(startDate, timeZone);
   const endDayStr = formatDateInTimezone(endDate, timeZone);
 
@@ -84,11 +70,7 @@ export function generateDayBuckets(
   return buckets;
 }
 
-export function generateWeekBuckets(
-  startDate: Date,
-  endDate: Date,
-  timeZone: string,
-): string[] {
+export function generateWeekBuckets(startDate: Date, endDate: Date, timeZone: string): string[] {
   const dayBuckets = generateDayBuckets(startDate, endDate, timeZone);
   const weeksSet = new Set<string>();
 
@@ -173,9 +155,7 @@ export class AnalyticsService {
     this.redisClient = deps.redisClient ?? getRedisClient();
   }
 
-  async getOverviewKpis(
-    options: GetOverviewKpisOptions,
-  ): Promise<OverviewKpisResponse> {
+  async getOverviewKpis(options: GetOverviewKpisOptions): Promise<OverviewKpisResponse> {
     const {
       businessId,
       period = '30d',
@@ -200,12 +180,7 @@ export class AnalyticsService {
       branchFilter = allowedBranchIds;
     }
 
-    const [
-      currTx,
-      prevTx,
-      currCust,
-      prevCust,
-    ] = await Promise.all([
+    const [currTx, prevTx, currCust, prevCust] = await Promise.all([
       this.repo.getTransactionStats(businessId, current, branchFilter),
       this.repo.getTransactionStats(businessId, previous, branchFilter),
       this.repo.getCustomerStats(businessId, current, branchFilter),
@@ -218,19 +193,13 @@ export class AnalyticsService {
     const customersMetric: MetricComparison = {
       current: currCust.totalCustomers,
       previous: prevCust.totalCustomers,
-      changePercentage: calculateChangePercentage(
-        currCust.totalCustomers,
-        prevCust.totalCustomers,
-      ),
+      changePercentage: calculateChangePercentage(currCust.totalCustomers, prevCust.totalCustomers),
     };
 
     const newCustomersMetric: MetricComparison = {
       current: currCust.newCustomers,
       previous: prevCust.newCustomers,
-      changePercentage: calculateChangePercentage(
-        currCust.newCustomers,
-        prevCust.newCustomers,
-      ),
+      changePercentage: calculateChangePercentage(currCust.newCustomers, prevCust.newCustomers),
     };
 
     const visitsMetric: MetricComparison = {
@@ -242,19 +211,13 @@ export class AnalyticsService {
     const stampsMetric: MetricComparison = {
       current: currentNetStamps,
       previous: previousNetStamps,
-      changePercentage: calculateChangePercentage(
-        currentNetStamps,
-        previousNetStamps,
-      ),
+      changePercentage: calculateChangePercentage(currentNetStamps, previousNetStamps),
     };
 
     const redemptionsMetric: MetricComparison = {
       current: currTx.redemptions,
       previous: prevTx.redemptions,
-      changePercentage: calculateChangePercentage(
-        currTx.redemptions,
-        prevTx.redemptions,
-      ),
+      changePercentage: calculateChangePercentage(currTx.redemptions, prevTx.redemptions),
     };
 
     return {
@@ -279,9 +242,7 @@ export class AnalyticsService {
     };
   }
 
-  async getVisitsOverTime(
-    options: GetVisitsOverTimeOptions,
-  ): Promise<VisitsOverTimeResponse> {
+  async getVisitsOverTime(options: GetVisitsOverTimeOptions): Promise<VisitsOverTimeResponse> {
     const {
       businessId,
       interval = 'day',
@@ -294,12 +255,7 @@ export class AnalyticsService {
       referenceDate,
     } = options;
 
-    const { current } = resolvePeriodWindows(
-      period,
-      startDate,
-      endDate,
-      referenceDate,
-    );
+    const { current } = resolvePeriodWindows(period, startDate, endDate, referenceDate);
 
     let branchFilter: string[] | undefined;
     if (branchId) {
@@ -347,9 +303,7 @@ export class AnalyticsService {
       }
     }
 
-    const buckets = Array.from(bucketMap.values()).sort((a, b) =>
-      a.date.localeCompare(b.date),
-    );
+    const buckets = Array.from(bucketMap.values()).sort((a, b) => a.date.localeCompare(b.date));
 
     const totalVisits = buckets.reduce((sum, b) => sum + b.visits, 0);
 
@@ -416,12 +370,7 @@ export class AnalyticsService {
       referenceDate,
     } = options;
 
-    const { current, periodType } = resolvePeriodWindows(
-      period,
-      startDate,
-      endDate,
-      referenceDate,
-    );
+    const { current, periodType } = resolvePeriodWindows(period, startDate, endDate, referenceDate);
 
     let branchFilter: string[] | undefined;
     if (branchId) {
@@ -430,11 +379,7 @@ export class AnalyticsService {
       branchFilter = allowedBranchIds;
     }
 
-    const rawStaffList = await this.repo.getStaffPerformanceData(
-      businessId,
-      current,
-      branchFilter,
-    );
+    const rawStaffList = await this.repo.getStaffPerformanceData(businessId, current, branchFilter);
 
     const staffItems: StaffPerformanceItem[] = rawStaffList.map((s) => {
       let stampTransactions = 0;
@@ -503,12 +448,7 @@ export class AnalyticsService {
       referenceDate,
     } = options;
 
-    const { current, periodType } = resolvePeriodWindows(
-      period,
-      startDate,
-      endDate,
-      referenceDate,
-    );
+    const { current, periodType } = resolvePeriodWindows(period, startDate, endDate, referenceDate);
 
     let branchFilter: string[] | undefined;
     if (branchId) {
@@ -517,12 +457,11 @@ export class AnalyticsService {
       branchFilter = allowedBranchIds;
     }
 
-    const { programs, txStats, outstandingStats } =
-      await this.repo.getRewardStatisticsData(
-        businessId,
-        current,
-        branchFilter,
-      );
+    const { programs, txStats, outstandingStats } = await this.repo.getRewardStatisticsData(
+      businessId,
+      current,
+      branchFilter,
+    );
 
     const programList = [...programs];
     const seenProgramIds = new Set(programList.map((p) => p.id));
@@ -558,9 +497,7 @@ export class AnalyticsService {
       totalVisits += tx.visits;
 
       const avgVisits =
-        tx.rewardsIssued > 0
-          ? Number((tx.visits / tx.rewardsIssued).toFixed(1))
-          : 0;
+        tx.rewardsIssued > 0 ? Number((tx.visits / tx.rewardsIssued).toFixed(1)) : 0;
 
       return {
         programId: p.id,
@@ -578,9 +515,7 @@ export class AnalyticsService {
         : 0;
 
     const avgVisitsOverall =
-      totalRewardsIssued > 0
-        ? Number((totalVisits / totalRewardsIssued).toFixed(1))
-        : 0;
+      totalRewardsIssued > 0 ? Number((totalVisits / totalRewardsIssued).toFixed(1)) : 0;
 
     const summary: RewardStatisticsSummary = {
       rewardsIssued: totalRewardsIssued,
@@ -621,26 +556,15 @@ export class AnalyticsService {
     });
 
     if (!bypassCache) {
-      const cached = await getAnalyticsCache<BranchComparisonResponse>(
-        cacheKey,
-        this.redisClient,
-      );
+      const cached = await getAnalyticsCache<BranchComparisonResponse>(cacheKey, this.redisClient);
       if (cached) {
         return cached;
       }
     }
 
-    const { current, periodType } = resolvePeriodWindows(
-      period,
-      startDate,
-      endDate,
-      referenceDate,
-    );
+    const { current, periodType } = resolvePeriodWindows(period, startDate, endDate, referenceDate);
 
-    const branches = await this.repo.getBranchComparisonData(
-      businessId,
-      current,
-    );
+    const branches = await this.repo.getBranchComparisonData(businessId, current);
 
     const response: BranchComparisonResponse = {
       period: {

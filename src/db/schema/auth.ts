@@ -34,10 +34,9 @@ export const session = pgTable('session', {
   userId: text('user_id')
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
-  activeOrganizationId: text('active_organization_id').references(
-    () => organization.id,
-    { onDelete: 'set null' },
-  ),
+  activeOrganizationId: text('active_organization_id').references(() => organization.id, {
+    onDelete: 'set null',
+  }),
   impersonatedBy: text('impersonated_by'),
 });
 
@@ -102,4 +101,3 @@ export type Member = typeof member.$inferSelect;
 export type Account = typeof account.$inferSelect;
 export type Verification = typeof verification.$inferSelect;
 export type Invitation = typeof invitation.$inferSelect;
-

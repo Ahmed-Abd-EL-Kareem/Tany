@@ -7,11 +7,7 @@ import {
 } from '@/modules/business/index.js';
 import { PublicJoinService } from '@/modules/public/service.js';
 import { resolveTenantContext } from '@/middleware/auth.js';
-import {
-  NotFoundError,
-  BadRequestError,
-  BusinessSuspendedError,
-} from '@/platform/errors.js';
+import { NotFoundError, BadRequestError, BusinessSuspendedError } from '@/platform/errors.js';
 import type { Business } from '@/db/schema/business.js';
 import type * as schema from '@/db/schema/index.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
@@ -110,7 +106,9 @@ describe('Business Suspend & Reactivate (Step 7.4)', () => {
       it('throws NotFoundError if business does not exist', async () => {
         mockRepo.findById.mockResolvedValue(null);
 
-        await expect(service.suspendBusiness(businessId, superadminId)).rejects.toThrow(NotFoundError);
+        await expect(service.suspendBusiness(businessId, superadminId)).rejects.toThrow(
+          NotFoundError,
+        );
         expect(mockRepo.updateStatus).not.toHaveBeenCalled();
         expect(mockRepo.revokeBusinessSessions).not.toHaveBeenCalled();
       });
@@ -118,7 +116,9 @@ describe('Business Suspend & Reactivate (Step 7.4)', () => {
       it('throws BadRequestError if business is already suspended', async () => {
         mockRepo.findById.mockResolvedValue(createMockBusiness({ status: 'suspended' }));
 
-        await expect(service.suspendBusiness(businessId, superadminId)).rejects.toThrow(BadRequestError);
+        await expect(service.suspendBusiness(businessId, superadminId)).rejects.toThrow(
+          BadRequestError,
+        );
         expect(mockRepo.updateStatus).not.toHaveBeenCalled();
         expect(mockRepo.revokeBusinessSessions).not.toHaveBeenCalled();
       });
@@ -155,14 +155,18 @@ describe('Business Suspend & Reactivate (Step 7.4)', () => {
       it('throws NotFoundError if business does not exist', async () => {
         mockRepo.findById.mockResolvedValue(null);
 
-        await expect(service.reactivateBusiness(businessId, superadminId)).rejects.toThrow(NotFoundError);
+        await expect(service.reactivateBusiness(businessId, superadminId)).rejects.toThrow(
+          NotFoundError,
+        );
         expect(mockRepo.updateStatus).not.toHaveBeenCalled();
       });
 
       it('throws BadRequestError if business is already active', async () => {
         mockRepo.findById.mockResolvedValue(createMockBusiness({ status: 'active' }));
 
-        await expect(service.reactivateBusiness(businessId, superadminId)).rejects.toThrow(BadRequestError);
+        await expect(service.reactivateBusiness(businessId, superadminId)).rejects.toThrow(
+          BadRequestError,
+        );
         expect(mockRepo.updateStatus).not.toHaveBeenCalled();
       });
     });
@@ -198,12 +202,18 @@ describe('Business Suspend & Reactivate (Step 7.4)', () => {
         callCount++;
         if (callCount === 1) return memberQuery;
         if (callCount === 2) return bizQuery;
-        return { from: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue([]) };
+        return {
+          from: vi.fn().mockReturnThis(),
+          where: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockResolvedValue([]),
+        };
       });
 
       const middleware = resolveTenantContext({
         db: mockDb as unknown as PostgresJsDatabase<typeof schema>,
-        auth: { api: { getSession: vi.fn().mockResolvedValue({ user, session }) } } as unknown as Auth,
+        auth: {
+          api: { getSession: vi.fn().mockResolvedValue({ user, session }) },
+        } as unknown as Auth,
       });
 
       const req = {
@@ -228,7 +238,11 @@ describe('Business Suspend & Reactivate (Step 7.4)', () => {
       };
 
       const superadminUser = { id: 'usr_super_1', role: 'superadmin', banned: false };
-      const session = { id: 'sess_super_123', userId: superadminUser.id, activeOrganizationId: businessId };
+      const session = {
+        id: 'sess_super_123',
+        userId: superadminUser.id,
+        activeOrganizationId: businessId,
+      };
 
       const bizQuery = {
         from: vi.fn().mockReturnThis(),
@@ -250,7 +264,9 @@ describe('Business Suspend & Reactivate (Step 7.4)', () => {
 
       const middleware = resolveTenantContext({
         db: mockDb as unknown as PostgresJsDatabase<typeof schema>,
-        auth: { api: { getSession: vi.fn().mockResolvedValue({ user: superadminUser, session }) } } as unknown as Auth,
+        auth: {
+          api: { getSession: vi.fn().mockResolvedValue({ user: superadminUser, session }) },
+        } as unknown as Auth,
       });
 
       const req = {
@@ -290,7 +306,10 @@ describe('Business Suspend & Reactivate (Step 7.4)', () => {
         businessRepository: mockBizRepo as unknown as BusinessRepository,
         brandService: { getBrand: vi.fn() } as unknown as BrandService,
         customersService: { findOrCreateCustomer: vi.fn() } as unknown as CustomersService,
-        cardsService: { issueOrGetCard: vi.fn(), getCardByPublicId: vi.fn() } as unknown as CardsService,
+        cardsService: {
+          issueOrGetCard: vi.fn(),
+          getCardByPublicId: vi.fn(),
+        } as unknown as CardsService,
       });
     });
 
@@ -302,7 +321,9 @@ describe('Business Suspend & Reactivate (Step 7.4)', () => {
       });
       mockBizRepo.findById.mockResolvedValue(createMockBusiness({ status: 'suspended' }));
 
-      await expect(publicService.getProgramJoinInfo('vip-loyalty')).rejects.toThrow(BusinessSuspendedError);
+      await expect(publicService.getProgramJoinInfo('vip-loyalty')).rejects.toThrow(
+        BusinessSuspendedError,
+      );
     });
 
     it('joinProgram throws BusinessSuspendedError (403) when business is suspended', async () => {
@@ -343,16 +364,24 @@ describe('Business Suspend & Reactivate (Step 7.4)', () => {
 
       await handler(req, res, next);
 
-      expect(mockService.suspendBusiness).toHaveBeenCalledWith(businessId, superadminId, 'Violation');
+      expect(mockService.suspendBusiness).toHaveBeenCalledWith(
+        businessId,
+        superadminId,
+        'Violation',
+      );
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith({ data: expect.objectContaining({ status: 'suspended' }) });
+      expect(res.json).toHaveBeenCalledWith({
+        data: expect.objectContaining({ status: 'suspended' }),
+      });
     });
 
     it('adminReactivateBusinessHandler calls service.reactivateBusiness and returns 200', async () => {
       const mockService = {
         reactivateBusiness: vi.fn().mockResolvedValue(createMockBusiness({ status: 'active' })),
       };
-      const handler = createAdminReactivateBusinessHandler(mockService as unknown as BusinessService);
+      const handler = createAdminReactivateBusinessHandler(
+        mockService as unknown as BusinessService,
+      );
 
       const req = {
         params: { id: businessId },
@@ -368,7 +397,9 @@ describe('Business Suspend & Reactivate (Step 7.4)', () => {
 
       expect(mockService.reactivateBusiness).toHaveBeenCalledWith(businessId, superadminId);
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith({ data: expect.objectContaining({ status: 'active' }) });
+      expect(res.json).toHaveBeenCalledWith({
+        data: expect.objectContaining({ status: 'active' }),
+      });
     });
   });
 });

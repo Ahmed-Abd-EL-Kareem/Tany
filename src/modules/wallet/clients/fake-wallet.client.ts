@@ -22,12 +22,16 @@ export class FakeWalletClient implements WalletClient {
 
   simulateFailure(shouldFail: boolean, customError?: Error): void {
     this.shouldFail = shouldFail;
-    this.failureError = customError || new AppError(503, 'WALLET_UNAVAILABLE', 'Simulated wallet service failure');
+    this.failureError =
+      customError || new AppError(503, 'WALLET_UNAVAILABLE', 'Simulated wallet service failure');
   }
 
   private checkFailure(): void {
     if (this.shouldFail) {
-      throw this.failureError || new AppError(503, 'WALLET_UNAVAILABLE', 'Simulated wallet service failure');
+      throw (
+        this.failureError ||
+        new AppError(503, 'WALLET_UNAVAILABLE', 'Simulated wallet service failure')
+      );
     }
   }
 
@@ -55,7 +59,10 @@ export class FakeWalletClient implements WalletClient {
     return found ? { ...found } : null;
   }
 
-  async patchObject(objectId: string, patch: Partial<WalletObjectPayload>): Promise<WalletObjectPayload> {
+  async patchObject(
+    objectId: string,
+    patch: Partial<WalletObjectPayload>,
+  ): Promise<WalletObjectPayload> {
     this.checkFailure();
     const existing = this.objects.get(objectId);
     if (!existing) {

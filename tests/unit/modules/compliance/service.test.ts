@@ -279,16 +279,12 @@ describe('ComplianceService (Step 9.1)', () => {
       });
 
       expect(mockRepo.runInTransaction).toHaveBeenCalledTimes(1);
-      expect(mockCustomersService.anonymizeCustomer).toHaveBeenCalledWith(
-        'biz_cafe_1',
-        'cst_1',
-        { txMarker: true },
-      );
-      expect(mockRepo.scrubIpAddressesForCustomer).toHaveBeenCalledWith(
-        'biz_cafe_1',
-        'cst_1',
-        { txMarker: true },
-      );
+      expect(mockCustomersService.anonymizeCustomer).toHaveBeenCalledWith('biz_cafe_1', 'cst_1', {
+        txMarker: true,
+      });
+      expect(mockRepo.scrubIpAddressesForCustomer).toHaveBeenCalledWith('biz_cafe_1', 'cst_1', {
+        txMarker: true,
+      });
       expect(result.cardIds).toEqual(['crd_1']);
       expect(result.deletedAt).toEqual(fixedNow);
 
@@ -303,10 +299,14 @@ describe('ComplianceService (Step 9.1)', () => {
     });
 
     it('does not emit customer.deleted if the transaction fails', async () => {
-      mockCustomersService.anonymizeCustomer.mockRejectedValue(new ConflictError('Already deleted'));
+      mockCustomersService.anonymizeCustomer.mockRejectedValue(
+        new ConflictError('Already deleted'),
+      );
       const emitSpy = vi.spyOn(bus, 'emit');
 
-      await expect(service.deleteCustomerData('biz_cafe_1', 'cst_1')).rejects.toThrow(ConflictError);
+      await expect(service.deleteCustomerData('biz_cafe_1', 'cst_1')).rejects.toThrow(
+        ConflictError,
+      );
       expect(emitSpy).not.toHaveBeenCalled();
     });
   });
@@ -315,7 +315,11 @@ describe('ComplianceService (Step 9.1)', () => {
     it('approves a pending export request, returns customer JSON export, and marks completed', async () => {
       mockRepo.findById.mockResolvedValue(mockPendingRequest);
       mockRepo.updateStatus
-        .mockResolvedValueOnce({ ...mockPendingRequest, status: 'processing', handledBy: 'usr_owner_1' })
+        .mockResolvedValueOnce({
+          ...mockPendingRequest,
+          status: 'processing',
+          handledBy: 'usr_owner_1',
+        })
         .mockResolvedValueOnce({
           ...mockPendingRequest,
           status: 'completed',
@@ -365,11 +369,9 @@ describe('ComplianceService (Step 9.1)', () => {
 
       expect(result.request.status).toBe('completed');
       expect(result.exportData).toBeUndefined();
-      expect(mockCustomersService.anonymizeCustomer).toHaveBeenCalledWith(
-        'biz_cafe_1',
-        'cst_1',
-        { txMarker: true },
-      );
+      expect(mockCustomersService.anonymizeCustomer).toHaveBeenCalledWith('biz_cafe_1', 'cst_1', {
+        txMarker: true,
+      });
       expect(emitSpy).toHaveBeenCalledWith(
         'customer.deleted',
         expect.objectContaining({

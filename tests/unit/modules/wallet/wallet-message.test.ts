@@ -112,9 +112,9 @@ describe('Google Wallet Message Push (Step 8.6)', () => {
       });
 
       fakeClient.simulateFailure(true);
-      await expect(
-        fakeClient.addMessage('obj_1', { header: 'H', body: 'B' }),
-      ).rejects.toThrowError(/Simulated wallet service failure/);
+      await expect(fakeClient.addMessage('obj_1', { header: 'H', body: 'B' })).rejects.toThrowError(
+        /Simulated wallet service failure/,
+      );
 
       fakeClient.clear();
       expect(fakeClient.getAllMessages()).toHaveLength(0);

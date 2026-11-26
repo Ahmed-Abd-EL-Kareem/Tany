@@ -88,8 +88,7 @@ export class PublicJoinService {
     this.phoneOtpEnabled = deps.phoneOtpEnabled;
     this.defaultPrivacyPolicyVersion =
       deps.defaultPrivacyPolicyVersion ?? config.PRIVACY_POLICY_VERSION;
-    this.defaultConsentTextVersion =
-      deps.defaultConsentTextVersion ?? config.CONSENT_TEXT_VERSION;
+    this.defaultConsentTextVersion = deps.defaultConsentTextVersion ?? config.CONSENT_TEXT_VERSION;
   }
 
   async getProgramJoinInfo(programSlug: string): Promise<{
@@ -293,18 +292,14 @@ export class PublicJoinService {
       throw new BusinessSuspendedError();
     }
 
-    const updated = await this.customersService.updateConsent(
-      card.businessId,
-      card.customerId,
-      {
-        marketingConsent: input.marketingConsent,
-        source: input.source ?? 'card_page',
-        privacyPolicyVersion: input.privacyPolicyVersion,
-        consentTextVersion: input.consentTextVersion,
-        ipAddress: input.ipAddress,
-        userAgent: input.userAgent,
-      },
-    );
+    const updated = await this.customersService.updateConsent(card.businessId, card.customerId, {
+      marketingConsent: input.marketingConsent,
+      source: input.source ?? 'card_page',
+      privacyPolicyVersion: input.privacyPolicyVersion,
+      consentTextVersion: input.consentTextVersion,
+      ipAddress: input.ipAddress,
+      userAgent: input.userAgent,
+    });
 
     return {
       success: true,

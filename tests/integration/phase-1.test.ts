@@ -7,7 +7,12 @@ import { createRedisClient, closeRedis } from '@/platform/redis.js';
 import { setupTestDatabase, resetTestDatabase } from '../helpers/db.js';
 import { db, closeDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
-import { requireAuth, resolveTenantContext, requireRole, requireSuperadmin } from '@/middleware/auth.js';
+import {
+  requireAuth,
+  resolveTenantContext,
+  requireRole,
+  requireSuperadmin,
+} from '@/middleware/auth.js';
 import { seedSuperadmin } from '@/modules/auth/superadmin.js';
 import { emailSender, MemoryEmailSender } from '@/platform/email.js';
 import { hashPassword } from 'better-auth/crypto';
@@ -35,14 +40,9 @@ describe('Phase 1 Integration Test Suite - Authentication and Tenancy', () => {
     },
   );
 
-  apiRouter.get(
-    '/test/superadmin-only',
-    requireAuth(),
-    requireSuperadmin,
-    (_req, res) => {
-      res.json({ ok: true, message: 'Welcome platform superadmin' });
-    },
-  );
+  apiRouter.get('/test/superadmin-only', requireAuth(), requireSuperadmin, (_req, res) => {
+    res.json({ ok: true, message: 'Welcome platform superadmin' });
+  });
 
   beforeAll(async () => {
     sql = createSqlClient(testDbUrl);
@@ -85,14 +85,12 @@ describe('Phase 1 Integration Test Suite - Authentication and Tenancy', () => {
 
   describe('1. Business Registration, Login, and Tenant Profile (/me)', () => {
     it('registers a business with owner, shop, default branch, and credential account', async () => {
-      const res = await request(app)
-        .post('/api/v1/auth/register-business')
-        .send({
-          businessName: 'Al-Aseel Roastery',
-          ownerName: 'Tarek Nour',
-          email: 'tarek@alaseel.eg',
-          password: 'Password123!',
-        });
+      const res = await request(app).post('/api/v1/auth/register-business').send({
+        businessName: 'Al-Aseel Roastery',
+        ownerName: 'Tarek Nour',
+        email: 'tarek@alaseel.eg',
+        password: 'Password123!',
+      });
 
       expect(res.status).toBe(201);
       expect(res.body.data).toBeDefined();
@@ -106,12 +104,10 @@ describe('Phase 1 Integration Test Suite - Authentication and Tenancy', () => {
     });
 
     it('authenticates owner with email & password and sets session cookie', async () => {
-      const res = await request(app)
-        .post('/api/auth/sign-in/email')
-        .send({
-          email: 'tarek@alaseel.eg',
-          password: 'Password123!',
-        });
+      const res = await request(app).post('/api/auth/sign-in/email').send({
+        email: 'tarek@alaseel.eg',
+        password: 'Password123!',
+      });
 
       expect(res.status).toBe(200);
       expect(res.body.user).toBeDefined();
@@ -124,9 +120,7 @@ describe('Phase 1 Integration Test Suite - Authentication and Tenancy', () => {
     });
 
     it('GET /api/v1/me returns authenticated owner, active business, and branches without sensitive leaks', async () => {
-      const res = await request(app)
-        .get('/api/v1/me')
-        .set('Cookie', ownerACookie);
+      const res = await request(app).get('/api/v1/me').set('Cookie', ownerACookie);
 
       expect(res.status).toBe(200);
       expect(res.body.data).toBeDefined();
@@ -154,12 +148,10 @@ describe('Phase 1 Integration Test Suite - Authentication and Tenancy', () => {
 
   describe('2. Authentication Security and Rate Limiting', () => {
     it('rejects login with wrong password', async () => {
-      const res = await request(app)
-        .post('/api/auth/sign-in/email')
-        .send({
-          email: 'tarek@alaseel.eg',
-          password: 'WrongPassword999!',
-        });
+      const res = await request(app).post('/api/auth/sign-in/email').send({
+        email: 'tarek@alaseel.eg',
+        password: 'WrongPassword999!',
+      });
 
       expect([400, 401]).toContain(res.status);
     });
@@ -231,30 +223,24 @@ describe('Phase 1 Integration Test Suite - Authentication and Tenancy', () => {
       });
 
       // Login as employee
-      const loginRes = await request(app)
-        .post('/api/auth/sign-in/email')
-        .send({
-          email: 'cashier@alaseel.eg',
-          password: 'EmployeePass123!',
-        });
+      const loginRes = await request(app).post('/api/auth/sign-in/email').send({
+        email: 'cashier@alaseel.eg',
+        password: 'EmployeePass123!',
+      });
 
       expect(loginRes.status).toBe(200);
       employeeCookie = extractCookies(loginRes.headers['set-cookie']);
     });
 
     it('allows owner to access owner-only protected route', async () => {
-      const res = await request(app)
-        .get('/api/v1/test/owner-only')
-        .set('Cookie', ownerACookie);
+      const res = await request(app).get('/api/v1/test/owner-only').set('Cookie', ownerACookie);
 
       expect(res.status).toBe(200);
       expect(res.body.ok).toBe(true);
     });
 
     it('blocks employee from accessing owner-only protected route with 403 Forbidden', async () => {
-      const res = await request(app)
-        .get('/api/v1/test/owner-only')
-        .set('Cookie', employeeCookie);
+      const res = await request(app).get('/api/v1/test/owner-only').set('Cookie', employeeCookie);
 
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('FORBIDDEN');
@@ -264,26 +250,22 @@ describe('Phase 1 Integration Test Suite - Authentication and Tenancy', () => {
 
   describe('4. Multi-Tenant Isolation and Cross-Tenant Boundaries', () => {
     it('registers a second shop (Shop B)', async () => {
-      const res = await request(app)
-        .post('/api/v1/auth/register-business')
-        .send({
-          businessName: 'Cairo Artisan Bakery',
-          ownerName: 'Salma Bakery',
-          email: 'salma@bakery.eg',
-          password: 'Password123!',
-        });
+      const res = await request(app).post('/api/v1/auth/register-business').send({
+        businessName: 'Cairo Artisan Bakery',
+        ownerName: 'Salma Bakery',
+        email: 'salma@bakery.eg',
+        password: 'Password123!',
+      });
 
       expect(res.status).toBe(201);
       expect(res.body.data).toBeDefined();
       shopBBusinessId = res.body.data.business.id;
       expect(shopBBusinessId).not.toBe(shopABusinessId);
 
-      const loginRes = await request(app)
-        .post('/api/auth/sign-in/email')
-        .send({
-          email: 'salma@bakery.eg',
-          password: 'Password123!',
-        });
+      const loginRes = await request(app).post('/api/auth/sign-in/email').send({
+        email: 'salma@bakery.eg',
+        password: 'Password123!',
+      });
 
       expect(loginRes.status).toBe(200);
       ownerBCookie = extractCookies(loginRes.headers['set-cookie']);
@@ -291,18 +273,14 @@ describe('Phase 1 Integration Test Suite - Authentication and Tenancy', () => {
 
     it('each owner /me strictly returns only their own business data', async () => {
       // Owner A profile
-      const resA = await request(app)
-        .get('/api/v1/me')
-        .set('Cookie', ownerACookie);
+      const resA = await request(app).get('/api/v1/me').set('Cookie', ownerACookie);
 
       expect(resA.status).toBe(200);
       expect(resA.body.data.business.id).toBe(shopABusinessId);
       expect(resA.body.data.business.name).toBe('Al-Aseel Roastery');
 
       // Owner B profile
-      const resB = await request(app)
-        .get('/api/v1/me')
-        .set('Cookie', ownerBCookie);
+      const resB = await request(app).get('/api/v1/me').set('Cookie', ownerBCookie);
 
       expect(resB.status).toBe(200);
       expect(resB.body.data.business.id).toBe(shopBBusinessId);
@@ -362,12 +340,10 @@ describe('Phase 1 Integration Test Suite - Authentication and Tenancy', () => {
     });
 
     it('allows superadmin to access superadmin-only route', async () => {
-      const loginRes = await request(app)
-        .post('/api/auth/sign-in/email')
-        .send({
-          email: 'superadmin@tany.test',
-          password: 'SuperSecretAdmin123!',
-        });
+      const loginRes = await request(app).post('/api/auth/sign-in/email').send({
+        email: 'superadmin@tany.test',
+        password: 'SuperSecretAdmin123!',
+      });
 
       expect(loginRes.status).toBe(200);
       const superadminCookie = extractCookies(loginRes.headers['set-cookie']);

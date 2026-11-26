@@ -11,10 +11,7 @@ export {
   formatDateInTimezone,
   detectStaffAnomalies,
 } from './service.js';
-export {
-  analyticsRepository,
-  AnalyticsRepository,
-} from './repository.js';
+export { analyticsRepository, AnalyticsRepository } from './repository.js';
 export {
   createGetOverviewHandler,
   getOverviewHandler,

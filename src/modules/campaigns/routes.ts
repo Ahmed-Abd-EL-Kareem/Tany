@@ -1,11 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, resolveTenantContext, requireRole } from '@/middleware/auth.js';
 import { validateBody } from '@/middleware/validate.js';
-import {
-  createCampaignSchema,
-  updateCampaignSchema,
-  scheduleCampaignSchema,
-} from './schemas.js';
+import { createCampaignSchema, updateCampaignSchema, scheduleCampaignSchema } from './schemas.js';
 import {
   listCampaignsHandler,
   getCampaignHandler,

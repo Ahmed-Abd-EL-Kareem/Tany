@@ -83,10 +83,7 @@ export async function seedPlans(): Promise<void> {
   ];
 
   for (const plan of baselinePlans) {
-    await db
-      .insert(schema.plans)
-      .values(plan)
-      .onConflictDoNothing({ target: schema.plans.slug });
+    await db.insert(schema.plans).values(plan).onConflictDoNothing({ target: schema.plans.slug });
   }
 
   logger.info('Baseline plans seeded successfully');

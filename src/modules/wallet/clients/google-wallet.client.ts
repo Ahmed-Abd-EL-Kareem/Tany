@@ -65,7 +65,11 @@ export class GoogleWalletClient implements WalletClient {
       const client = await this.auth.getClient();
       const tokenResponse = await client.getAccessToken();
       if (!tokenResponse.token) {
-        throw new AppError(500, 'WALLET_AUTH_ERROR', 'Failed to obtain Google access token: empty token returned');
+        throw new AppError(
+          500,
+          'WALLET_AUTH_ERROR',
+          'Failed to obtain Google access token: empty token returned',
+        );
       }
       return tokenResponse.token;
     } catch (err) {
@@ -80,7 +84,7 @@ export class GoogleWalletClient implements WalletClient {
     options: {
       method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
       body?: unknown;
-    } = {}
+    } = {},
   ): Promise<T> {
     const token = await this.getAccessToken();
     const url = `${GOOGLE_WALLET_BASE_URL}${endpoint}`;
@@ -116,7 +120,7 @@ export class GoogleWalletClient implements WalletClient {
           status >= 500 ? 502 : 400,
           'GOOGLE_WALLET_API_ERROR',
           `Google Wallet API error (${status}): ${message}`,
-          { status, endpoint }
+          { status, endpoint },
         );
       }
 
@@ -128,7 +132,11 @@ export class GoogleWalletClient implements WalletClient {
     } catch (err) {
       if (err instanceof AppError) throw err;
       logger.error({ err, endpoint, method }, 'Google Wallet network or request failure');
-      throw new AppError(502, 'GOOGLE_WALLET_UNAVAILABLE', 'Unable to communicate with Google Wallet API');
+      throw new AppError(
+        502,
+        'GOOGLE_WALLET_UNAVAILABLE',
+        'Unable to communicate with Google Wallet API',
+      );
     }
   }
 
@@ -199,7 +207,11 @@ export class GoogleWalletClient implements WalletClient {
       });
     } catch (err) {
       // If already exists, update via PUT
-      if (err instanceof AppError && err.code === 'GOOGLE_WALLET_API_ERROR' && err.statusCode === 400) {
+      if (
+        err instanceof AppError &&
+        err.code === 'GOOGLE_WALLET_API_ERROR' &&
+        err.statusCode === 400
+      ) {
         await this.request(`/loyaltyClass/${encodeURIComponent(payload.id)}`, {
           method: 'PUT',
           body: googleClass,
@@ -213,7 +225,9 @@ export class GoogleWalletClient implements WalletClient {
 
   async getClass(classId: string): Promise<WalletClassPayload | null> {
     try {
-      const data = await this.request<GoogleLoyaltyClassResponse>(`/loyaltyClass/${encodeURIComponent(classId)}`);
+      const data = await this.request<GoogleLoyaltyClassResponse>(
+        `/loyaltyClass/${encodeURIComponent(classId)}`,
+      );
       return {
         id: String(data.id),
         issuerName: String(data.issuerName || ''),
@@ -237,7 +251,11 @@ export class GoogleWalletClient implements WalletClient {
         body: googleObject,
       });
     } catch (err) {
-      if (err instanceof AppError && err.code === 'GOOGLE_WALLET_API_ERROR' && err.statusCode === 400) {
+      if (
+        err instanceof AppError &&
+        err.code === 'GOOGLE_WALLET_API_ERROR' &&
+        err.statusCode === 400
+      ) {
         await this.request(`/loyaltyObject/${encodeURIComponent(payload.id)}`, {
           method: 'PUT',
           body: googleObject,
@@ -251,7 +269,9 @@ export class GoogleWalletClient implements WalletClient {
 
   async getObject(objectId: string): Promise<WalletObjectPayload | null> {
     try {
-      const data = await this.request<GoogleLoyaltyObjectResponse>(`/loyaltyObject/${encodeURIComponent(objectId)}`);
+      const data = await this.request<GoogleLoyaltyObjectResponse>(
+        `/loyaltyObject/${encodeURIComponent(objectId)}`,
+      );
       return {
         id: String(data.id),
         classId: String(data.classId),
@@ -278,7 +298,10 @@ export class GoogleWalletClient implements WalletClient {
     }
   }
 
-  async patchObject(objectId: string, patch: Partial<WalletObjectPayload>): Promise<WalletObjectPayload> {
+  async patchObject(
+    objectId: string,
+    patch: Partial<WalletObjectPayload>,
+  ): Promise<WalletObjectPayload> {
     const patchBody: Record<string, unknown> = {};
 
     if (patch.state) {

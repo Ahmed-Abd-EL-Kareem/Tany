@@ -1,8 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-  detectStaffAnomalies,
-  AnalyticsService,
-} from '@/modules/analytics/service.js';
+import { detectStaffAnomalies, AnalyticsService } from '@/modules/analytics/service.js';
 import type { AnalyticsRepository } from '@/modules/analytics/repository.js';
 import type { StaffPerformanceMetrics } from '@/modules/analytics/types.js';
 
@@ -178,11 +175,9 @@ describe('Staff Performance Analytics Service Unit Tests', () => {
         allowedBranchIds: ['br_branch_1'],
       });
 
-      expect(mockRepo.getStaffPerformanceData).toHaveBeenCalledWith(
-        'biz_1',
-        expect.anything(),
-        ['br_branch_1'],
-      );
+      expect(mockRepo.getStaffPerformanceData).toHaveBeenCalledWith('biz_1', expect.anything(), [
+        'br_branch_1',
+      ]);
     });
   });
 });

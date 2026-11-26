@@ -14,12 +14,15 @@ import { logger } from '@/config/logger.js';
 export function registerWalletSubscribers(
   bus: TypedEventBus = defaultEventBus,
   queue: WalletQueue = defaultWalletQueue,
-  service: WalletService = defaultWalletService
+  service: WalletService = defaultWalletService,
 ): () => void {
   // 1. Register background queue handlers
-  queue.registerHandler('update_card_object', async (payload: { businessId: string; cardId: string }) => {
-    await service.patchCardWalletObject(payload.businessId, payload.cardId);
-  });
+  queue.registerHandler(
+    'update_card_object',
+    async (payload: { businessId: string; cardId: string }) => {
+      await service.patchCardWalletObject(payload.businessId, payload.cardId);
+    },
+  );
 
   queue.registerHandler('update_business_classes', async (payload: { businessId: string }) => {
     await service.syncBusinessClasses(payload.businessId);

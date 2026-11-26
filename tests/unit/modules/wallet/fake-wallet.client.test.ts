@@ -97,7 +97,7 @@ describe('FakeWalletClient', () => {
       await expect(
         client.patchObject('nonexistent', {
           loyaltyPoints: { balance: 5, label: 'Stamps' },
-        })
+        }),
       ).rejects.toThrow(NotFoundError);
     });
   });

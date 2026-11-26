@@ -264,7 +264,10 @@ export class StaffRepository {
       .select({ total: count() })
       .from(schema.staffProfiles)
       .where(
-        and(eq(schema.staffProfiles.businessId, businessId), eq(schema.staffProfiles.isActive, true)),
+        and(
+          eq(schema.staffProfiles.businessId, businessId),
+          eq(schema.staffProfiles.isActive, true),
+        ),
       );
 
     return res ? Number(res.total) : 0;

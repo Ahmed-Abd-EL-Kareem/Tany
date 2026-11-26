@@ -67,13 +67,15 @@ describe('Compliance Controller, Routes & OpenAPI (Step 9.1)', () => {
     updatedAt: new Date('2026-11-25T14:00:00.000Z'),
   };
 
-  function buildTestApp(options: { role?: 'owner' | 'manager' | 'employee'; authenticated?: boolean } = {}) {
+  function buildTestApp(
+    options: { role?: 'owner' | 'manager' | 'employee'; authenticated?: boolean } = {},
+  ) {
     const { role = 'owner', authenticated = true } = options;
     const mockAuth = {
       api: {
-        getSession: vi.fn().mockResolvedValue(
-          authenticated ? { user: mockUser, session: mockSession } : null,
-        ),
+        getSession: vi
+          .fn()
+          .mockResolvedValue(authenticated ? { user: mockUser, session: mockSession } : null),
       },
     } as unknown as Auth;
 
@@ -187,7 +189,9 @@ describe('Compliance Controller, Routes & OpenAPI (Step 9.1)', () => {
       .send({ requestId: '   ', action: 'approve' })
       .expect(400);
 
-    const listRes = await request(owner.app).get('/api/v1/privacy/requests?status=pending').expect(200);
+    const listRes = await request(owner.app)
+      .get('/api/v1/privacy/requests?status=pending')
+      .expect(200);
     expect(listRes.body.data).toHaveLength(1);
     expect(listRes.body.meta.total).toBe(1);
 

@@ -5,4 +5,3 @@ export const walletRouter = Router();
 
 walletRouter.get('/public/cards/:publicId/google-wallet', getGoogleWalletSaveLinkHandler);
 walletRouter.post('/google/callback', googleCallbackHandler);
-

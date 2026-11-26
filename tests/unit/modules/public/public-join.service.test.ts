@@ -381,7 +381,9 @@ describe('PublicJoinService', () => {
       } as unknown as CustomersService;
 
       const mockCardsService = {
-        issueOrGetCard: vi.fn().mockResolvedValue({ card: mockCard, isNew: true, plainToken: 'tok' }),
+        issueOrGetCard: vi
+          .fn()
+          .mockResolvedValue({ card: mockCard, isNew: true, plainToken: 'tok' }),
       } as unknown as CardsService;
 
       const mockBrandService = {

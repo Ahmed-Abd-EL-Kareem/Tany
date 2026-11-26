@@ -77,10 +77,7 @@ export class StampsService {
     const qty = input.qty ?? 1;
 
     // 1. Idempotency Check: if previously processed, safely replay without re-stamping
-    const existingTx = await this.repository.findByIdempotencyKey(
-      businessId,
-      input.idempotencyKey,
-    );
+    const existingTx = await this.repository.findByIdempotencyKey(businessId, input.idempotencyKey);
 
     if (existingTx) {
       const card = await this.cardsRepository.findById(existingTx.cardId);
@@ -282,7 +279,11 @@ export class StampsService {
       });
     } catch (err) {
       logger.warn(
-        { err: err instanceof Error ? err.message : String(err), businessId, cardId: updatedCard.id },
+        {
+          err: err instanceof Error ? err.message : String(err),
+          businessId,
+          cardId: updatedCard.id,
+        },
         'Post-commit stamp anomaly check error - failing open to preserve cashier experience',
       );
     }
@@ -317,10 +318,7 @@ export class StampsService {
     const qty = input.qty ?? 1;
 
     // 1. Idempotency Check: if previously processed, safely replay without re-redeeming
-    const existingTx = await this.repository.findByIdempotencyKey(
-      businessId,
-      input.idempotencyKey,
-    );
+    const existingTx = await this.repository.findByIdempotencyKey(businessId, input.idempotencyKey);
 
     if (existingTx) {
       const card = await this.cardsRepository.findById(existingTx.cardId);
@@ -460,10 +458,7 @@ export class StampsService {
     }
 
     // 2. Idempotency Check: if previously processed, safely replay without re-voiding
-    const existingTx = await this.repository.findByIdempotencyKey(
-      businessId,
-      input.idempotencyKey,
-    );
+    const existingTx = await this.repository.findByIdempotencyKey(businessId, input.idempotencyKey);
 
     if (existingTx) {
       const card = await this.cardsRepository.findById(existingTx.cardId);
@@ -503,7 +498,9 @@ export class StampsService {
     }
 
     if (originalTx.type !== 'stamp') {
-      throw new BadRequestError(`Only stamp transactions can be voided (type is ${originalTx.type})`);
+      throw new BadRequestError(
+        `Only stamp transactions can be voided (type is ${originalTx.type})`,
+      );
     }
 
     if (
@@ -519,16 +516,20 @@ export class StampsService {
     const voidTransactionId = this.idGenerator();
     const now = new Date();
 
-    const { voidTransaction, card: updatedCard, reversedStamps, reversedRewards } =
-      await this.repository.executeVoidTransaction({
-        voidTransactionId,
-        originalTransactionId: originalTx.id,
-        businessId,
-        staffId: context.userId,
-        reason: input.reason,
-        idempotencyKey: input.idempotencyKey,
-        now,
-      });
+    const {
+      voidTransaction,
+      card: updatedCard,
+      reversedStamps,
+      reversedRewards,
+    } = await this.repository.executeVoidTransaction({
+      voidTransactionId,
+      originalTransactionId: originalTx.id,
+      businessId,
+      staffId: context.userId,
+      reason: input.reason,
+      idempotencyKey: input.idempotencyKey,
+      now,
+    });
 
     // 5. Emit Post-Commit Domain Event
     await this.eventBus.emit('stamp.voided', {
@@ -556,7 +557,11 @@ export class StampsService {
       });
     } catch (err) {
       logger.warn(
-        { err: err instanceof Error ? err.message : String(err), businessId, staffId: context.userId },
+        {
+          err: err instanceof Error ? err.message : String(err),
+          businessId,
+          staffId: context.userId,
+        },
         'Post-commit void anomaly check error - failing open to preserve cashier experience',
       );
     }

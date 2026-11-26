@@ -220,11 +220,7 @@ describe('OtpService (Step 8.3)', () => {
       expect(consumed).toBe(true);
 
       // Replay attempt fails
-      const replay = await otpService.consumeVerification(
-        '01012345678',
-        'join',
-        verificationToken,
-      );
+      const replay = await otpService.consumeVerification('01012345678', 'join', verificationToken);
       expect(replay).toBe(false);
 
       // Status is now unverified

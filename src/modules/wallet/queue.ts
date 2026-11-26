@@ -3,9 +3,7 @@ import { logger } from '@/config/logger.js';
 import { getJobRunner, type JobRunner } from '@/platform/job-runner.js';
 
 export type WalletJobType =
-  | 'update_card_object'
-  | 'update_business_classes'
-  | 'deactivate_customer_passes';
+  'update_card_object' | 'update_business_classes' | 'deactivate_customer_passes';
 
 export interface WalletJob<T = Record<string, unknown>> {
   id: string;
@@ -36,7 +34,10 @@ export class WalletQueue {
     return this.jobRunner ?? getJobRunner();
   }
 
-  registerHandler<T extends Record<string, unknown>>(type: WalletJobType, handler: JobHandler<T>): void {
+  registerHandler<T extends Record<string, unknown>>(
+    type: WalletJobType,
+    handler: JobHandler<T>,
+  ): void {
     const typedHandler = handler as unknown as JobHandler<Record<string, unknown>>;
     this.handlers.set(type, typedHandler);
     this.resolveJobRunner().registerHandler(`wallet.${type}`, typedHandler);
@@ -45,7 +46,7 @@ export class WalletQueue {
   async enqueue<T extends Record<string, unknown>>(
     type: WalletJobType,
     payload: T,
-    options: { maxAttempts?: number; backoffMs?: number } = {}
+    options: { maxAttempts?: number; backoffMs?: number } = {},
   ): Promise<WalletJob<T>> {
     const job: WalletJob<T> = {
       id: generateUuid(),
@@ -104,7 +105,10 @@ export class WalletQueue {
       await handler(job.payload);
       job.status = 'completed';
       job.updatedAt = new Date();
-      logger.debug({ jobId: job.id, type: job.type }, 'Wallet background job completed successfully');
+      logger.debug(
+        { jobId: job.id, type: job.type },
+        'Wallet background job completed successfully',
+      );
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : String(err);
       job.lastError = errorMessage;
@@ -115,8 +119,14 @@ export class WalletQueue {
         // Exponential backoff: backoffMs * 2^(attempts - 1)
         const delay = job.backoffMs * Math.pow(2, job.attempts - 1);
         logger.warn(
-          { jobId: job.id, type: job.type, attempt: job.attempts, maxAttempts: job.maxAttempts, delay },
-          'Wallet job failed, scheduling retry with backoff'
+          {
+            jobId: job.id,
+            type: job.type,
+            attempt: job.attempts,
+            maxAttempts: job.maxAttempts,
+            delay,
+          },
+          'Wallet job failed, scheduling retry with backoff',
         );
 
         const retryTimer = setTimeout(() => {
@@ -128,7 +138,7 @@ export class WalletQueue {
         job.status = 'failed';
         logger.error(
           { jobId: job.id, type: job.type, attempts: job.attempts, error: errorMessage },
-          'Wallet job failed permanently after reaching max retry attempts'
+          'Wallet job failed permanently after reaching max retry attempts',
         );
       }
     }

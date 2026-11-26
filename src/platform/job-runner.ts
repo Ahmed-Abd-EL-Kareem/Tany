@@ -182,10 +182,7 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
         .select()
         .from(schema.backgroundJobs)
         .where(
-          and(
-            eq(schema.backgroundJobs.status, 'pending'),
-            lte(schema.backgroundJobs.runAt, now),
-          ),
+          and(eq(schema.backgroundJobs.status, 'pending'), lte(schema.backgroundJobs.runAt, now)),
         )
         .orderBy(asc(schema.backgroundJobs.runAt))
         .limit(limit)
@@ -223,7 +220,12 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
       .where(eq(schema.backgroundJobs.id, id));
   }
 
-  async rescheduleForRetry(id: string, nextRunAt: Date, lastError: string, now: Date): Promise<void> {
+  async rescheduleForRetry(
+    id: string,
+    nextRunAt: Date,
+    lastError: string,
+    now: Date,
+  ): Promise<void> {
     await defaultDb
       .update(schema.backgroundJobs)
       .set({
@@ -464,8 +466,7 @@ export class QStashJobRunner implements JobRunner {
     this.receiver =
       deps.receiver ??
       new QStashReceiver({
-        currentSigningKey:
-          deps.currentSigningKey ?? globalConfig.QSTASH_CURRENT_SIGNING_KEY ?? '',
+        currentSigningKey: deps.currentSigningKey ?? globalConfig.QSTASH_CURRENT_SIGNING_KEY ?? '',
         nextSigningKey: deps.nextSigningKey ?? globalConfig.QSTASH_NEXT_SIGNING_KEY ?? '',
       });
   }

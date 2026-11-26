@@ -223,9 +223,9 @@ describe('CampaignsService & SegmentResolver (Step 8.4)', () => {
     it('rejects scheduling in the past or equal to current time', async () => {
       vi.mocked(mockRepo.findById!).mockResolvedValue(makeCampaign({ status: 'draft' }));
 
-      await expect(
-        service.scheduleCampaign('cmp_1', '2026-11-24T12:00:00.000Z'),
-      ).rejects.toThrow(/future date and time/);
+      await expect(service.scheduleCampaign('cmp_1', '2026-11-24T12:00:00.000Z')).rejects.toThrow(
+        /future date and time/,
+      );
 
       await expect(service.scheduleCampaign('cmp_1', FIXED_NOW.toISOString())).rejects.toThrow(
         /future date and time/,

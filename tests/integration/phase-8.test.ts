@@ -7,10 +7,7 @@ import { createRedisClient, closeRedis } from '@/platform/redis.js';
 import * as schema from '@/db/schema/index.js';
 import { setupTestDatabase, resetTestDatabase } from '../helpers/db.js';
 import { seedSuperadmin } from '@/modules/auth/index.js';
-import {
-  FakeWalletClient,
-  setWalletClientForTesting,
-} from '@/modules/wallet/index.js';
+import { FakeWalletClient, setWalletClientForTesting } from '@/modules/wallet/index.js';
 import {
   BaileysMessagingProvider,
   createMessagingProvider,
@@ -115,13 +112,10 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
     ownerCookieB = extractCookies(loginB);
 
     // 3. Create Branch A, Employee A, and Loyalty Program A
-    const branchRes = await request(app)
-      .post('/api/v1/branches')
-      .set('Cookie', ownerCookieA)
-      .send({
-        name: 'Zamalek Branch',
-        address: '10 Brazil St, Zamalek',
-      });
+    const branchRes = await request(app).post('/api/v1/branches').set('Cookie', ownerCookieA).send({
+      name: 'Zamalek Branch',
+      address: '10 Brazil St, Zamalek',
+    });
     expect(branchRes.status).toBe(201);
     branchAId = branchRes.body.data.id;
 
@@ -142,15 +136,12 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
       .send({ email: 'karim.cashier@tany.eg', password: 'EmployeePass123!' });
     employeeCookieA = extractCookies(empLogin);
 
-    const progRes = await request(app)
-      .post('/api/v1/programs')
-      .set('Cookie', ownerCookieA)
-      .send({
-        name: 'Coffee Stamp Club',
-        slug: 'cairo-mocha-club',
-        stampsRequired: 5,
-        rewardText: 'Free Espresso',
-      });
+    const progRes = await request(app).post('/api/v1/programs').set('Cookie', ownerCookieA).send({
+      name: 'Coffee Stamp Club',
+      slug: 'cairo-mocha-club',
+      stampsRequired: 5,
+      rewardText: 'Free Espresso',
+    });
     expect(progRes.status).toBe(201);
     programASlug = progRes.body.data.slug;
     const progId = progRes.body.data.id;
@@ -178,9 +169,7 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
     card2PublicId = join2.body.data.card.publicId;
 
     // Customer Two saves Google Wallet Pass
-    const walletRes = await request(app).get(
-      `/api/v1/public/cards/${card2PublicId}/google-wallet`,
-    );
+    const walletRes = await request(app).get(`/api/v1/public/cards/${card2PublicId}/google-wallet`);
     expect(walletRes.status).toBe(200);
     expect(walletRes.body.data.saveUrl).toContain('pay.google.com/gp/v/save');
 
@@ -476,8 +465,12 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
     expect(sendsRes.status).toBe(200);
     expect(sendsRes.body.data).toHaveLength(2);
 
-    const cust2Send = sendsRes.body.data.find((s: { phone: string }) => s.phone === '+201022222222');
-    const cust1Send = sendsRes.body.data.find((s: { phone: string }) => s.phone === '+201011111111');
+    const cust2Send = sendsRes.body.data.find(
+      (s: { phone: string }) => s.phone === '+201022222222',
+    );
+    const cust1Send = sendsRes.body.data.find(
+      (s: { phone: string }) => s.phone === '+201011111111',
+    );
     expect(cust2Send.status).toBe('sent');
     expect(cust1Send.status).toBe('failed');
     expect(cust1Send.errorMessage).toContain('no saved Google Wallet card');
@@ -506,9 +499,7 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
     expect(sendsB.status).toBe(404);
 
     // Employee in Shop A cannot list or create campaigns (403 Forbidden)
-    const empList = await request(app)
-      .get('/api/v1/campaigns')
-      .set('Cookie', employeeCookieA);
+    const empList = await request(app).get('/api/v1/campaigns').set('Cookie', employeeCookieA);
     expect(empList.status).toBe(403);
 
     const empCreate = await request(app)

@@ -179,13 +179,15 @@ export interface EmailSenderFactoryOptions {
 /**
  * Selects and instantiates the appropriate email sender by environment and configuration.
  */
-export function createEmailSender(
-  options: EmailSenderFactoryOptions = {},
-): EmailSender {
+export function createEmailSender(options: EmailSenderFactoryOptions = {}): EmailSender {
   const env = options.env ?? config.NODE_ENV;
   const provider = options.provider ?? config.EMAIL_PROVIDER ?? 'resend';
-  const resendApiKey = options.resendApiKey !== undefined ? options.resendApiKey : config.RESEND_API_KEY;
-  const brevoApiKey = options.brevoApiKey !== undefined ? options.brevoApiKey : (config.BREVO_API_KEY ?? config.BREVO_SMTP_KEY);
+  const resendApiKey =
+    options.resendApiKey !== undefined ? options.resendApiKey : config.RESEND_API_KEY;
+  const brevoApiKey =
+    options.brevoApiKey !== undefined
+      ? options.brevoApiKey
+      : (config.BREVO_API_KEY ?? config.BREVO_SMTP_KEY);
   const from = options.from ?? config.EMAIL_FROM;
 
   // In test environment, default to MemoryEmailSender to avoid sending live emails

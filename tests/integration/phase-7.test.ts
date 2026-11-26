@@ -72,12 +72,10 @@ describe('Phase 7 Integration Test Suite - Superadmin, Subscriptions & Impersona
       name: 'Platform Superadmin',
     });
 
-    const superadminLoginRes = await request(app)
-      .post('/api/auth/sign-in/email')
-      .send({
-        email: 'superadmin@tany.eg',
-        password: 'SuperAdmin123!',
-      });
+    const superadminLoginRes = await request(app).post('/api/auth/sign-in/email').send({
+      email: 'superadmin@tany.eg',
+      password: 'SuperAdmin123!',
+    });
     expect(superadminLoginRes.status).toBe(200);
     superadminCookie = extractCookies(superadminLoginRes);
     expect(superadminCookie).toBeTruthy();
@@ -90,25 +88,21 @@ describe('Phase 7 Integration Test Suite - Superadmin, Subscriptions & Impersona
     superadminUserId = superUser.id;
 
     // 2. Register merchant owner
-    const registerRes = await request(app)
-      .post('/api/v1/auth/register-business')
-      .send({
-        businessName: 'Cairo Coffee Roasters',
-        ownerName: 'Ahmed Roaster',
-        email: 'ahmed@cairoroasters.eg',
-        password: 'SecurePassword123!',
-      });
+    const registerRes = await request(app).post('/api/v1/auth/register-business').send({
+      businessName: 'Cairo Coffee Roasters',
+      ownerName: 'Ahmed Roaster',
+      email: 'ahmed@cairoroasters.eg',
+      password: 'SecurePassword123!',
+    });
     expect(registerRes.status).toBe(201);
     shopBusinessId = registerRes.body.data.business.id;
     ownerUserId = registerRes.body.data.user.id;
 
     // Login merchant owner
-    const ownerLoginRes = await request(app)
-      .post('/api/auth/sign-in/email')
-      .send({
-        email: 'ahmed@cairoroasters.eg',
-        password: 'SecurePassword123!',
-      });
+    const ownerLoginRes = await request(app).post('/api/auth/sign-in/email').send({
+      email: 'ahmed@cairoroasters.eg',
+      password: 'SecurePassword123!',
+    });
     expect(ownerLoginRes.status).toBe(200);
     ownerCookie = extractCookies(ownerLoginRes);
     expect(ownerCookie).toBeTruthy();
@@ -151,13 +145,19 @@ describe('Phase 7 Integration Test Suite - Superadmin, Subscriptions & Impersona
       const anonReq = request(app)[ep.method](ep.path);
       if (ep.body) anonReq.send(ep.body);
       const anonRes = await anonReq;
-      expect(anonRes.status, `Expected 401 for anonymous on ${ep.method.toUpperCase()} ${ep.path}`).toBe(401);
+      expect(
+        anonRes.status,
+        `Expected 401 for anonymous on ${ep.method.toUpperCase()} ${ep.path}`,
+      ).toBe(401);
 
       // Merchant Owner (403 FORBIDDEN)
       const ownerReq = request(app)[ep.method](ep.path).set('Cookie', ownerCookie);
       if (ep.body) ownerReq.send(ep.body);
       const ownerRes = await ownerReq;
-      expect(ownerRes.status, `Expected 403 for merchant owner on ${ep.method.toUpperCase()} ${ep.path}`).toBe(403);
+      expect(
+        ownerRes.status,
+        `Expected 403 for merchant owner on ${ep.method.toUpperCase()} ${ep.path}`,
+      ).toBe(403);
     }
   });
 
@@ -238,9 +238,7 @@ describe('Phase 7 Integration Test Suite - Superadmin, Subscriptions & Impersona
     expect(create2ndBranchRes.body.error.code).toBe('PLAN_LIMIT_EXCEEDED');
 
     // 5. Attempting to export customers fails (feature flag gated)
-    const exportRes = await request(app)
-      .get('/api/v1/customers/export')
-      .set('Cookie', ownerCookie);
+    const exportRes = await request(app).get('/api/v1/customers/export').set('Cookie', ownerCookie);
     expect(exportRes.status).toBe(403);
     expect(exportRes.body.error.code).toBe('FEATURE_NOT_INCLUDED');
 
@@ -307,18 +305,14 @@ describe('Phase 7 Integration Test Suite - Superadmin, Subscriptions & Impersona
     expect(suspendRes.body.data.status).toBe('suspended');
 
     // 2. Existing owner session was revoked and subsequent requests fail with 401 UNAUTHORIZED (session deleted)
-    const ownerBranchRes = await request(app)
-      .get('/api/v1/branches')
-      .set('Cookie', ownerCookie);
+    const ownerBranchRes = await request(app).get('/api/v1/branches').set('Cookie', ownerCookie);
     expect(ownerBranchRes.status).toBe(401);
 
     // 3. New login while business is suspended can acquire auth, but tenant routes block with 403 BUSINESS_SUSPENDED
-    const loginWhileSuspendedRes = await request(app)
-      .post('/api/auth/sign-in/email')
-      .send({
-        email: 'ahmed@cairoroasters.eg',
-        password: 'SecurePassword123!',
-      });
+    const loginWhileSuspendedRes = await request(app).post('/api/auth/sign-in/email').send({
+      email: 'ahmed@cairoroasters.eg',
+      password: 'SecurePassword123!',
+    });
     expect(loginWhileSuspendedRes.status).toBe(200);
     const suspendedCookie = extractCookies(loginWhileSuspendedRes);
 
@@ -329,12 +323,10 @@ describe('Phase 7 Integration Test Suite - Superadmin, Subscriptions & Impersona
     expect(suspendedReqRes.body.error.code).toBe('BUSINESS_SUSPENDED');
 
     // 4. Public customer join for this shop's program is blocked with 403 BUSINESS_SUSPENDED
-    const publicJoinRes = await request(app)
-      .post('/api/v1/public/join/coffee-stamp-card')
-      .send({
-        phone: '+201099998888',
-        name: 'Blocked Customer',
-      });
+    const publicJoinRes = await request(app).post('/api/v1/public/join/coffee-stamp-card').send({
+      phone: '+201099998888',
+      name: 'Blocked Customer',
+    });
     expect(publicJoinRes.status).toBe(403);
     expect(publicJoinRes.body.error.code).toBe('BUSINESS_SUSPENDED');
 
@@ -346,19 +338,15 @@ describe('Phase 7 Integration Test Suite - Superadmin, Subscriptions & Impersona
     expect(reactivateRes.body.data.status).toBe('active');
 
     // 5. Merchant can re-login
-    const newLoginRes = await request(app)
-      .post('/api/auth/sign-in/email')
-      .send({
-        email: 'ahmed@cairoroasters.eg',
-        password: 'SecurePassword123!',
-      });
+    const newLoginRes = await request(app).post('/api/auth/sign-in/email').send({
+      email: 'ahmed@cairoroasters.eg',
+      password: 'SecurePassword123!',
+    });
     expect(newLoginRes.status).toBe(200);
     ownerCookie = extractCookies(newLoginRes);
 
     // Merchant requests succeed again
-    const branchListRes = await request(app)
-      .get('/api/v1/branches')
-      .set('Cookie', ownerCookie);
+    const branchListRes = await request(app).get('/api/v1/branches').set('Cookie', ownerCookie);
     expect(branchListRes.status).toBe(200);
   });
 

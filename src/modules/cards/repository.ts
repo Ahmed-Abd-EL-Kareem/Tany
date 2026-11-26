@@ -121,7 +121,9 @@ export class CardsRepository {
       const customerCards = await tx
         .select({ id: schema.cards.id })
         .from(schema.cards)
-        .where(and(eq(schema.cards.businessId, businessId), eq(schema.cards.customerId, customerId)));
+        .where(
+          and(eq(schema.cards.businessId, businessId), eq(schema.cards.customerId, customerId)),
+        );
 
       for (const card of customerCards) {
         await tx
@@ -141,7 +143,9 @@ export class CardsRepository {
     const rows = await this.db
       .select({
         customerId: schema.cards.customerId,
-        lastActivity: sql<Date | string>`MAX(COALESCE(${schema.cards.lastVisitAt}, ${schema.cards.createdAt}))`,
+        lastActivity: sql<
+          Date | string
+        >`MAX(COALESCE(${schema.cards.lastVisitAt}, ${schema.cards.createdAt}))`,
       })
       .from(schema.cards)
       .where(eq(schema.cards.businessId, businessId))

@@ -137,9 +137,10 @@ describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
 
       const mockStore: PostgresJobStore = {
         insert: vi.fn(),
-        claimDueJobs: vi.fn().mockResolvedValueOnce([retryJob]).mockResolvedValueOnce([
-          { ...retryJob, attempts: 2 },
-        ]),
+        claimDueJobs: vi
+          .fn()
+          .mockResolvedValueOnce([retryJob])
+          .mockResolvedValueOnce([{ ...retryJob, attempts: 2 }]),
         markCompleted: vi.fn(),
         rescheduleForRetry: vi.fn(),
         markFailed: vi.fn(),

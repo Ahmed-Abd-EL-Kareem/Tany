@@ -142,10 +142,7 @@ export function assertSafeGoogleWalletRedirect(url: string): string {
   return url;
 }
 
-export function isApiDocsEnabled(env: {
-  NODE_ENV: string;
-  ENABLE_API_DOCS?: boolean;
-}): boolean {
+export function isApiDocsEnabled(env: { NODE_ENV: string; ENABLE_API_DOCS?: boolean }): boolean {
   if (env.ENABLE_API_DOCS !== undefined) {
     return env.ENABLE_API_DOCS;
   }

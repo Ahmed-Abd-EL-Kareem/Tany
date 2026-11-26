@@ -213,22 +213,14 @@ export const listTransactionsQuerySchema = z
       .enum(['stamp', 'redeem', 'void'])
       .optional()
       .openapi({ example: 'stamp', description: 'Filter by transaction type' }),
-    startDate: z
-      .string()
-      .trim()
-      .optional()
-      .openapi({
-        example: '2026-11-01T00:00:00Z',
-        description: 'Filter transactions on or after this timestamp (ISO 8601 or YYYY-MM-DD)',
-      }),
-    endDate: z
-      .string()
-      .trim()
-      .optional()
-      .openapi({
-        example: '2026-11-30T23:59:59Z',
-        description: 'Filter transactions on or before this timestamp (ISO 8601 or YYYY-MM-DD)',
-      }),
+    startDate: z.string().trim().optional().openapi({
+      example: '2026-11-01T00:00:00Z',
+      description: 'Filter transactions on or after this timestamp (ISO 8601 or YYYY-MM-DD)',
+    }),
+    endDate: z.string().trim().optional().openapi({
+      example: '2026-11-30T23:59:59Z',
+      description: 'Filter transactions on or before this timestamp (ISO 8601 or YYYY-MM-DD)',
+    }),
   })
   .strict();
 
@@ -246,8 +238,4 @@ export const paginatedTransactionsResponseSchema = z.object({
   pagination: paginationMetadataSchema,
 });
 
-export type PaginatedTransactionsResponseDto = z.infer<
-  typeof paginatedTransactionsResponseSchema
->;
-
-
+export type PaginatedTransactionsResponseDto = z.infer<typeof paginatedTransactionsResponseSchema>;

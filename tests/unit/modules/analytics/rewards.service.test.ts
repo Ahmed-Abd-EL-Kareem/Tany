@@ -69,12 +69,8 @@ describe('AnalyticsService - getRewardStatistics', () => {
   it('safely handles zero rewards issued without division by zero', async () => {
     mockRepo.getRewardStatisticsData = vi.fn().mockResolvedValue({
       programs: [{ id: 'prg_empty', name: 'New Card' }],
-      txStats: new Map([
-        ['prg_empty', { rewardsIssued: 0, rewardsRedeemed: 0, visits: 15 }],
-      ]),
-      outstandingStats: new Map([
-        ['prg_empty', 0],
-      ]),
+      txStats: new Map([['prg_empty', { rewardsIssued: 0, rewardsRedeemed: 0, visits: 15 }]]),
+      outstandingStats: new Map([['prg_empty', 0]]),
     });
 
     const result = await service.getRewardStatistics({
@@ -94,11 +90,9 @@ describe('AnalyticsService - getRewardStatistics', () => {
       branchId: 'br_branch_1',
     });
 
-    expect(mockRepo.getRewardStatisticsData).toHaveBeenCalledWith(
-      'biz_cafe_1',
-      expect.anything(),
-      ['br_branch_1'],
-    );
+    expect(mockRepo.getRewardStatisticsData).toHaveBeenCalledWith('biz_cafe_1', expect.anything(), [
+      'br_branch_1',
+    ]);
   });
 
   it('applies allowedBranchIds when branchId is omitted by manager', async () => {
@@ -107,11 +101,10 @@ describe('AnalyticsService - getRewardStatistics', () => {
       allowedBranchIds: ['br_branch_1', 'br_branch_2'],
     });
 
-    expect(mockRepo.getRewardStatisticsData).toHaveBeenCalledWith(
-      'biz_cafe_1',
-      expect.anything(),
-      ['br_branch_1', 'br_branch_2'],
-    );
+    expect(mockRepo.getRewardStatisticsData).toHaveBeenCalledWith('biz_cafe_1', expect.anything(), [
+      'br_branch_1',
+      'br_branch_2',
+    ]);
   });
 
   it('supports custom date range query', async () => {

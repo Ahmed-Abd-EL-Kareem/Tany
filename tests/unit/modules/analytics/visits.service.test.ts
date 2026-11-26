@@ -40,12 +40,7 @@ describe('Visits Over Time Service Unit Tests', () => {
       const end = new Date('2026-11-02T00:00:00.000Z');
       const buckets = generateDayBuckets(start, end, 'UTC');
 
-      expect(buckets).toEqual([
-        '2026-10-30',
-        '2026-10-31',
-        '2026-11-01',
-        '2026-11-02',
-      ]);
+      expect(buckets).toEqual(['2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02']);
     });
   });
 
@@ -101,9 +96,11 @@ describe('Visits Over Time Service Unit Tests', () => {
 
     it('merges database aggregation rows into the continuous date sequence', async () => {
       const mockRepo: Partial<AnalyticsRepository> = {
-        getVisitsTimeSeries: vi.fn().mockResolvedValue([
-          { bucketDate: '2026-11-02', visits: 15, stamps: 20, redemptions: 3 },
-        ]),
+        getVisitsTimeSeries: vi
+          .fn()
+          .mockResolvedValue([
+            { bucketDate: '2026-11-02', visits: 15, stamps: 20, redemptions: 3 },
+          ]),
       };
 
       const service = new AnalyticsService({ repo: mockRepo as AnalyticsRepository });

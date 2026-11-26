@@ -203,9 +203,9 @@ describe('CustomersService', () => {
       });
 
       await expect(service.getCustomer('biz_cafe_1', 'cst_1')).rejects.toThrow(NotFoundError);
-      await expect(
-        service.updateCustomer('biz_cafe_1', 'cst_1', { name: 'New' }),
-      ).rejects.toThrow(NotFoundError);
+      await expect(service.updateCustomer('biz_cafe_1', 'cst_1', { name: 'New' })).rejects.toThrow(
+        NotFoundError,
+      );
     });
   });
 });

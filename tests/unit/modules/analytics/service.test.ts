@@ -38,7 +38,12 @@ describe('AnalyticsService Unit Tests', () => {
     const fixedNow = new Date('2026-11-21T12:00:00.000Z');
 
     it('resolves 7d preset correctly', () => {
-      const { current, previous, periodType } = resolvePeriodWindows('7d', undefined, undefined, fixedNow);
+      const { current, previous, periodType } = resolvePeriodWindows(
+        '7d',
+        undefined,
+        undefined,
+        fixedNow,
+      );
 
       expect(periodType).toBe('7d');
       expect(current.endDate.toISOString()).toBe('2026-11-21T12:00:00.000Z');
@@ -48,7 +53,12 @@ describe('AnalyticsService Unit Tests', () => {
     });
 
     it('resolves 30d preset correctly', () => {
-      const { current, previous, periodType } = resolvePeriodWindows('30d', undefined, undefined, fixedNow);
+      const { current, previous, periodType } = resolvePeriodWindows(
+        '30d',
+        undefined,
+        undefined,
+        fixedNow,
+      );
 
       expect(periodType).toBe('30d');
       expect(current.endDate.toISOString()).toBe('2026-11-21T12:00:00.000Z');
@@ -58,7 +68,12 @@ describe('AnalyticsService Unit Tests', () => {
     });
 
     it('resolves today preset correctly', () => {
-      const { current, previous, periodType } = resolvePeriodWindows('today', undefined, undefined, fixedNow);
+      const { current, previous, periodType } = resolvePeriodWindows(
+        'today',
+        undefined,
+        undefined,
+        fixedNow,
+      );
 
       expect(periodType).toBe('today');
       expect(current.endDate.toISOString()).toBe('2026-11-21T12:00:00.000Z');
@@ -68,7 +83,12 @@ describe('AnalyticsService Unit Tests', () => {
     });
 
     it('resolves month preset correctly', () => {
-      const { current, previous, periodType } = resolvePeriodWindows('month', undefined, undefined, fixedNow);
+      const { current, previous, periodType } = resolvePeriodWindows(
+        'month',
+        undefined,
+        undefined,
+        fixedNow,
+      );
 
       expect(periodType).toBe('month');
       expect(current.endDate.toISOString()).toBe('2026-11-21T12:00:00.000Z');
@@ -80,7 +100,12 @@ describe('AnalyticsService Unit Tests', () => {
     it('resolves custom date window correctly', () => {
       const start = '2026-10-01T00:00:00.000Z';
       const end = '2026-10-11T00:00:00.000Z'; // 10 days
-      const { current, previous, periodType } = resolvePeriodWindows('custom', start, end, fixedNow);
+      const { current, previous, periodType } = resolvePeriodWindows(
+        'custom',
+        start,
+        end,
+        fixedNow,
+      );
 
       expect(periodType).toBe('custom');
       expect(current.startDate.toISOString()).toBe(start);
@@ -190,16 +215,8 @@ describe('AnalyticsService Unit Tests', () => {
         branchId: 'branch_a',
       });
 
-      expect(getTransactionStats).toHaveBeenCalledWith(
-        'biz_123',
-        expect.anything(),
-        ['branch_a'],
-      );
-      expect(getCustomerStats).toHaveBeenCalledWith(
-        'biz_123',
-        expect.anything(),
-        ['branch_a'],
-      );
+      expect(getTransactionStats).toHaveBeenCalledWith('biz_123', expect.anything(), ['branch_a']);
+      expect(getCustomerStats).toHaveBeenCalledWith('biz_123', expect.anything(), ['branch_a']);
     });
   });
 });

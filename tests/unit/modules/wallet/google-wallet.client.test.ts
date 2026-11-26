@@ -163,7 +163,8 @@ describe('GoogleWalletClient', () => {
           return Promise.resolve({
             ok: false,
             status: 400,
-            text: () => Promise.resolve(JSON.stringify({ error: { message: 'Class already exists' } })),
+            text: () =>
+              Promise.resolve(JSON.stringify({ error: { message: 'Class already exists' } })),
           });
         }
         if (options.method === 'PUT') {

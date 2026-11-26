@@ -52,7 +52,7 @@ describe('WalletQueue', () => {
     const job = await queue.enqueue(
       'update_card_object',
       { cardId: 'c-1' },
-      { maxAttempts: 3, backoffMs: 100 }
+      { maxAttempts: 3, backoffMs: 100 },
     );
 
     // 1st attempt: runs immediately (delay 0)
@@ -79,7 +79,7 @@ describe('WalletQueue', () => {
     const job = await queue.enqueue(
       'update_card_object',
       { cardId: 'c-fatal' },
-      { maxAttempts: 2, backoffMs: 50 }
+      { maxAttempts: 2, backoffMs: 50 },
     );
 
     // 1st attempt

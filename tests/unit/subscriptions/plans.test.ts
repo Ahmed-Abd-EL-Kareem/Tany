@@ -133,7 +133,9 @@ describe('Phase 7.1 - Subscription Plans & Default Trial Assignment', () => {
       expect(createPlanBodySchema.safeParse(validBody).success).toBe(true);
 
       // Slug with uppercase or spaces is rejected
-      expect(createPlanBodySchema.safeParse({ ...validBody, slug: 'Growth Plan' }).success).toBe(false);
+      expect(createPlanBodySchema.safeParse({ ...validBody, slug: 'Growth Plan' }).success).toBe(
+        false,
+      );
       // Negative price is rejected
       expect(createPlanBodySchema.safeParse({ ...validBody, priceEgp: -10 }).success).toBe(false);
     });
@@ -394,7 +396,10 @@ describe('Phase 7.1 - Subscription Plans & Default Trial Assignment', () => {
       expiresAt: new Date(Date.now() + 3600000),
     };
 
-    const createMockAuth = (currentUser: User | null, currentRole: 'owner' | 'manager' | 'employee' | 'superadmin' = 'owner') => {
+    const createMockAuth = (
+      currentUser: User | null,
+      currentRole: 'owner' | 'manager' | 'employee' | 'superadmin' = 'owner',
+    ) => {
       const mockAuthEngine = {
         api: {
           getSession: vi.fn().mockImplementation(async () => {

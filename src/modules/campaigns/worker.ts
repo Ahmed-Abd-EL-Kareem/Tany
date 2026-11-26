@@ -14,12 +14,18 @@ import {
   type MessagingProvider,
   type MessageLogsRepository,
 } from '@/modules/messaging/index.js';
-import { walletService as defaultWalletService, type WalletService } from '@/modules/wallet/index.js';
+import {
+  walletService as defaultWalletService,
+  type WalletService,
+} from '@/modules/wallet/index.js';
 import {
   subscriptionPlanLimitChecker as defaultQuotaChecker,
   type MessageQuotaStatus,
 } from '@/modules/subscriptions/index.js';
-import { campaignsRepository as defaultRepository, type CampaignsRepository } from './repository.js';
+import {
+  campaignsRepository as defaultRepository,
+  type CampaignsRepository,
+} from './repository.js';
 import type { Campaign, CampaignSend } from '@/db/schema/campaigns.js';
 
 export interface CampaignQuotaChecker {

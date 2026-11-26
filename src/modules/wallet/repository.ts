@@ -1,7 +1,12 @@
 import { eq, and, inArray } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
-import type { WalletClass, NewWalletClass, WalletObject, NewWalletObject } from '@/db/schema/wallet.js';
+import type {
+  WalletClass,
+  NewWalletClass,
+  WalletObject,
+  NewWalletObject,
+} from '@/db/schema/wallet.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
 export interface WalletRepositoryDependencies {
@@ -24,8 +29,8 @@ export class WalletRepository {
       .where(
         and(
           eq(schema.walletClasses.programId, programId),
-          eq(schema.walletClasses.businessId, businessId)
-        )
+          eq(schema.walletClasses.businessId, businessId),
+        ),
       )
       .limit(1);
 
@@ -43,10 +48,7 @@ export class WalletRepository {
   }
 
   async create(data: NewWalletClass): Promise<WalletClass> {
-    const [created] = await this.db
-      .insert(schema.walletClasses)
-      .values(data)
-      .returning();
+    const [created] = await this.db.insert(schema.walletClasses).values(data).returning();
 
     return created;
   }
@@ -64,8 +66,8 @@ export class WalletRepository {
       .where(
         and(
           eq(schema.walletClasses.programId, programId),
-          eq(schema.walletClasses.businessId, businessId)
-        )
+          eq(schema.walletClasses.businessId, businessId),
+        ),
       )
       .returning();
 
@@ -85,8 +87,8 @@ export class WalletRepository {
         .where(
           and(
             eq(schema.walletClasses.programId, data.programId),
-            eq(schema.walletClasses.businessId, data.businessId)
-          )
+            eq(schema.walletClasses.businessId, data.businessId),
+          ),
         )
         .returning();
       return updated;
@@ -104,8 +106,8 @@ export class WalletRepository {
       .where(
         and(
           eq(schema.walletObjects.cardId, cardId),
-          eq(schema.walletObjects.businessId, businessId)
-        )
+          eq(schema.walletObjects.businessId, businessId),
+        ),
       )
       .limit(1);
 
@@ -123,10 +125,7 @@ export class WalletRepository {
   }
 
   async createObject(data: NewWalletObject): Promise<WalletObject> {
-    const [created] = await this.db
-      .insert(schema.walletObjects)
-      .values(data)
-      .returning();
+    const [created] = await this.db.insert(schema.walletObjects).values(data).returning();
 
     return created;
   }
@@ -147,8 +146,8 @@ export class WalletRepository {
         .where(
           and(
             eq(schema.walletObjects.cardId, data.cardId),
-            eq(schema.walletObjects.businessId, data.businessId)
-          )
+            eq(schema.walletObjects.businessId, data.businessId),
+          ),
         )
         .returning();
       return updated;
@@ -170,10 +169,7 @@ export class WalletRepository {
     return updated ?? null;
   }
 
-  async findActiveObjectsByCardIds(
-    businessId: string,
-    cardIds: string[],
-  ): Promise<WalletObject[]> {
+  async findActiveObjectsByCardIds(businessId: string, cardIds: string[]): Promise<WalletObject[]> {
     if (cardIds.length === 0) {
       return [];
     }
@@ -190,10 +186,7 @@ export class WalletRepository {
       );
   }
 
-  async deactivateObjectsByCardIds(
-    businessId: string,
-    cardIds: string[],
-  ): Promise<WalletObject[]> {
+  async deactivateObjectsByCardIds(businessId: string, cardIds: string[]): Promise<WalletObject[]> {
     if (cardIds.length === 0) {
       return [];
     }

@@ -132,13 +132,10 @@ describe('Phase 9 Integration Test Suite - Compliance & Hardening', () => {
     ownerCookieB = extractCookies(loginB);
 
     // Branch, Manager, Employee, Program in Shop A
-    const branchRes = await request(app)
-      .post('/api/v1/branches')
-      .set('Cookie', ownerCookieA)
-      .send({
-        name: 'Maadi Branch',
-        address: 'Road 9, Maadi',
-      });
+    const branchRes = await request(app).post('/api/v1/branches').set('Cookie', ownerCookieA).send({
+      name: 'Maadi Branch',
+      address: 'Road 9, Maadi',
+    });
     expect(branchRes.status).toBe(201);
     branchAId = branchRes.body.data.id;
 
@@ -184,15 +181,12 @@ describe('Phase 9 Integration Test Suite - Compliance & Hardening', () => {
     expect(empLogin.status).toBe(200);
     employeeCookieA = extractCookies(empLogin);
 
-    const progRes = await request(app)
-      .post('/api/v1/programs')
-      .set('Cookie', ownerCookieA)
-      .send({
-        name: 'Maadi Stamp Card',
-        slug: 'maadi-stamp-card',
-        stampsRequired: 3,
-        rewardText: 'Free Cortado',
-      });
+    const progRes = await request(app).post('/api/v1/programs').set('Cookie', ownerCookieA).send({
+      name: 'Maadi Stamp Card',
+      slug: 'maadi-stamp-card',
+      stampsRequired: 3,
+      rewardText: 'Free Cortado',
+    });
     expect(progRes.status).toBe(201);
     programASlug = progRes.body.data.slug;
     const progId = progRes.body.data.id;
@@ -238,9 +232,7 @@ describe('Phase 9 Integration Test Suite - Compliance & Hardening', () => {
     card2Id = c2Row.id;
 
     // Customer 2 saves Google Wallet pass
-    const walletRes = await request(app).get(
-      `/api/v1/public/cards/${card2PublicId}/google-wallet`,
-    );
+    const walletRes = await request(app).get(`/api/v1/public/cards/${card2PublicId}/google-wallet`);
     expect(walletRes.status).toBe(200);
     expect(walletRes.body.data.saveUrl).toContain('pay.google.com/gp/v/save');
 
@@ -260,26 +252,20 @@ describe('Phase 9 Integration Test Suite - Compliance & Hardening', () => {
     card3Id = c3Row.id;
 
     // Issue stamps and a redemption on Customer 1 & Customer 2 so analytics has baseline history
-    const stamp1 = await request(app)
-      .post('/api/v1/stamps')
-      .set('Cookie', ownerCookieA)
-      .send({
-        cardId: card1Id,
-        branchId: branchAId,
-        qty: 2,
-        idempotencyKey: 'idem_p9_stamp_cust1_01',
-      });
+    const stamp1 = await request(app).post('/api/v1/stamps').set('Cookie', ownerCookieA).send({
+      cardId: card1Id,
+      branchId: branchAId,
+      qty: 2,
+      idempotencyKey: 'idem_p9_stamp_cust1_01',
+    });
     expect(stamp1.status).toBe(200);
 
-    const stamp2 = await request(app)
-      .post('/api/v1/stamps')
-      .set('Cookie', ownerCookieA)
-      .send({
-        cardId: card2Id,
-        branchId: branchAId,
-        qty: 3,
-        idempotencyKey: 'idem_p9_stamp_cust2_01',
-      });
+    const stamp2 = await request(app).post('/api/v1/stamps').set('Cookie', ownerCookieA).send({
+      cardId: card2Id,
+      branchId: branchAId,
+      qty: 3,
+      idempotencyKey: 'idem_p9_stamp_cust2_01',
+    });
     expect(stamp2.status).toBe(200);
 
     const redeem2 = await request(app)
@@ -294,15 +280,12 @@ describe('Phase 9 Integration Test Suite - Compliance & Hardening', () => {
     expect(redeem2.status).toBe(200);
 
     // Join a customer in Shop B to verify export/isolation boundaries
-    const progBRes = await request(app)
-      .post('/api/v1/programs')
-      .set('Cookie', ownerCookieB)
-      .send({
-        name: 'Giza Tea Club',
-        slug: 'giza-tea-club-p9',
-        stampsRequired: 5,
-        rewardText: 'Free Mint Tea',
-      });
+    const progBRes = await request(app).post('/api/v1/programs').set('Cookie', ownerCookieB).send({
+      name: 'Giza Tea Club',
+      slug: 'giza-tea-club-p9',
+      stampsRequired: 5,
+      rewardText: 'Free Mint Tea',
+    });
     expect(progBRes.status).toBe(201);
 
     await request(app)
@@ -864,9 +847,7 @@ describe('Phase 9 Integration Test Suite - Compliance & Hardening', () => {
       .from(schema.auditLogs)
       .where(eq(schema.auditLogs.businessId, shopABusinessId));
     expect(
-      anomalyLogs.some(
-        (a) => a.action === 'security.anomaly_detected' && a.target === card3Id,
-      ),
+      anomalyLogs.some((a) => a.action === 'security.anomaly_detected' && a.target === card3Id),
     ).toBe(true);
   });
 });

@@ -11,7 +11,12 @@ export const publicCardParamSchema = z.object({
 });
 
 export const privacyRequestTypeSchema = z.enum(['export', 'delete']);
-export const privacyRequestStatusSchema = z.enum(['pending', 'processing', 'completed', 'rejected']);
+export const privacyRequestStatusSchema = z.enum([
+  'pending',
+  'processing',
+  'completed',
+  'rejected',
+]);
 export const privacyRequestSourceSchema = z.enum(['public_card', 'owner']);
 
 export const publicDataRequestBodySchema = z

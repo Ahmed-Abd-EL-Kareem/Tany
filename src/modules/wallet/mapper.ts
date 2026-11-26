@@ -7,13 +7,21 @@ export function sanitizeIdentifier(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_.-]/g, '_');
 }
 
-export function formatGoogleClassId(issuerId: string, classPrefix: string, programId: string): string {
+export function formatGoogleClassId(
+  issuerId: string,
+  classPrefix: string,
+  programId: string,
+): string {
   const sanitizedPrefix = sanitizeIdentifier(classPrefix);
   const sanitizedProgId = sanitizeIdentifier(programId.replace(/-/g, '_'));
   return `${issuerId}.${sanitizedPrefix}_${sanitizedProgId}`;
 }
 
-export function formatGoogleObjectId(issuerId: string, classPrefix: string, cardId: string): string {
+export function formatGoogleObjectId(
+  issuerId: string,
+  classPrefix: string,
+  cardId: string,
+): string {
   const sanitizedPrefix = sanitizeIdentifier(classPrefix);
   const sanitizedCardId = sanitizeIdentifier(cardId.replace(/-/g, '_'));
   return `${issuerId}.${sanitizedPrefix}_${sanitizedCardId}`;

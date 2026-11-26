@@ -113,11 +113,13 @@ describe('Void Stamp HTTP Route (POST /api/v1/stamps/:txId/void)', () => {
     } as unknown as StampsService;
   });
 
-  function buildApp(options: {
-    authenticated?: boolean;
-    role?: string;
-    isStaffActive?: boolean;
-  } = {}) {
+  function buildApp(
+    options: {
+      authenticated?: boolean;
+      role?: string;
+      isStaffActive?: boolean;
+    } = {},
+  ) {
     const app = express();
     app.use(express.json());
 
@@ -182,12 +184,10 @@ describe('Void Stamp HTTP Route (POST /api/v1/stamps/:txId/void)', () => {
 
   it('successfully voids stamp when caller is manager', async () => {
     const app = buildApp({ role: 'manager' });
-    const res = await request(app)
-      .post('/api/v1/stamps/tx_stamp_1/void')
-      .send({
-        reason: 'Accidental double stamp at POS checkout',
-        idempotencyKey: 'idem_void_12345678',
-      });
+    const res = await request(app).post('/api/v1/stamps/tx_stamp_1/void').send({
+      reason: 'Accidental double stamp at POS checkout',
+      idempotencyKey: 'idem_void_12345678',
+    });
 
     expect(res.status).toBe(200);
     expect(res.body.data.transaction.id).toBe('tx_void_1');
@@ -205,12 +205,10 @@ describe('Void Stamp HTTP Route (POST /api/v1/stamps/:txId/void)', () => {
 
   it('successfully voids stamp when caller is owner', async () => {
     const app = buildApp({ role: 'owner' });
-    const res = await request(app)
-      .post('/api/v1/stamps/tx_stamp_1/void')
-      .send({
-        reason: 'Accidental double stamp at POS checkout',
-        idempotencyKey: 'idem_void_12345678',
-      });
+    const res = await request(app).post('/api/v1/stamps/tx_stamp_1/void').send({
+      reason: 'Accidental double stamp at POS checkout',
+      idempotencyKey: 'idem_void_12345678',
+    });
 
     expect(res.status).toBe(200);
     expect(mockService.voidStampTransaction).toHaveBeenCalled();
@@ -226,14 +224,10 @@ describe('Void Stamp HTTP Route (POST /api/v1/stamps/:txId/void)', () => {
       });
 
     expect(res.status).toBe(200);
-    expect(mockService.voidStampTransaction).toHaveBeenCalledWith(
-      expect.anything(),
-      'tx_stamp_1',
-      {
-        reason: 'Accidental double stamp at POS checkout',
-        idempotencyKey: 'idem_hdr_12345678',
-      },
-    );
+    expect(mockService.voidStampTransaction).toHaveBeenCalledWith(expect.anything(), 'tx_stamp_1', {
+      reason: 'Accidental double stamp at POS checkout',
+      idempotencyKey: 'idem_hdr_12345678',
+    });
   });
 
   it('propagates NotFoundError when transaction does not exist', async () => {
@@ -242,12 +236,10 @@ describe('Void Stamp HTTP Route (POST /api/v1/stamps/:txId/void)', () => {
     );
 
     const app = buildApp();
-    const res = await request(app)
-      .post('/api/v1/stamps/tx_missing/void')
-      .send({
-        reason: 'Accidental double stamp at POS checkout',
-        idempotencyKey: 'idem_void_12345678',
-      });
+    const res = await request(app).post('/api/v1/stamps/tx_missing/void').send({
+      reason: 'Accidental double stamp at POS checkout',
+      idempotencyKey: 'idem_void_12345678',
+    });
 
     expect(res.status).toBe(404);
     expect(res.body.error.message).toBe('Transaction not found');
@@ -261,12 +253,10 @@ describe('Void Stamp HTTP Route (POST /api/v1/stamps/:txId/void)', () => {
     );
 
     const app = buildApp();
-    const res = await request(app)
-      .post('/api/v1/stamps/tx_stamp_1/void')
-      .send({
-        reason: 'Accidental double stamp at POS checkout',
-        idempotencyKey: 'idem_void_12345678',
-      });
+    const res = await request(app).post('/api/v1/stamps/tx_stamp_1/void').send({
+      reason: 'Accidental double stamp at POS checkout',
+      idempotencyKey: 'idem_void_12345678',
+    });
 
     expect(res.status).toBe(400);
     expect(res.body.error.message).toContain('already been redeemed');

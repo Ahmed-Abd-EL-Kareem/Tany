@@ -2,10 +2,7 @@ import { config } from '@/config/env.js';
 import { logger } from '@/config/logger.js';
 import { businessRepository } from '@/modules/business/index.js';
 import { messageLogsRepository } from '@/modules/messaging/index.js';
-import {
-  RetentionService,
-  type RetentionRunSummary,
-} from '@/modules/compliance/index.js';
+import { RetentionService, type RetentionRunSummary } from '@/modules/compliance/index.js';
 
 export interface RetentionSchedulerDependencies {
   service?: RetentionService;

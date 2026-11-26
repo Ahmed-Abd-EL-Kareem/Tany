@@ -112,11 +112,13 @@ describe('List Transactions HTTP Route (GET /api/v1/transactions)', () => {
     } as unknown as StampsService;
   });
 
-  function buildApp(options: {
-    authenticated?: boolean;
-    role?: string;
-    isStaffActive?: boolean;
-  } = {}) {
+  function buildApp(
+    options: {
+      authenticated?: boolean;
+      role?: string;
+      isStaffActive?: boolean;
+    } = {},
+  ) {
     const app = express();
     app.use(express.json());
 

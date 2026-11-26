@@ -119,9 +119,9 @@ describe('Messaging Module - Providers & Factory', () => {
       const provider = new BaileysMessagingProvider({ env: 'development' });
       process.env.NODE_ENV = 'production';
 
-      await expect(
-        provider.send({ to: '+201012345678', template: 'Hello' }),
-      ).rejects.toThrowError(ForbiddenError);
+      await expect(provider.send({ to: '+201012345678', template: 'Hello' })).rejects.toThrowError(
+        ForbiddenError,
+      );
     });
 
     it('dispatches simulated dev message when no WAHA baseUrl is configured', async () => {

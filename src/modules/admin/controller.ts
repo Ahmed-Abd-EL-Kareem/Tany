@@ -1,14 +1,9 @@
 import { type Request, type Response, type NextFunction } from 'express';
 import { adminService as defaultAdminService, type AdminService } from './service.js';
-import {
-  listAdminBusinessesQuerySchema,
-  listAdminAuditLogsQuerySchema,
-} from './schemas.js';
+import { listAdminBusinessesQuerySchema, listAdminAuditLogsQuerySchema } from './schemas.js';
 import { BadRequestError } from '@/platform/errors.js';
 
-export function createAdminListBusinessesHandler(
-  service: AdminService = defaultAdminService,
-) {
+export function createAdminListBusinessesHandler(service: AdminService = defaultAdminService) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const parsed = listAdminBusinessesQuerySchema.safeParse(req.query);
@@ -23,9 +18,7 @@ export function createAdminListBusinessesHandler(
   };
 }
 
-export function createAdminGetBusinessDetailsHandler(
-  service: AdminService = defaultAdminService,
-) {
+export function createAdminGetBusinessDetailsHandler(service: AdminService = defaultAdminService) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const id = req.params.id as string;
@@ -37,9 +30,7 @@ export function createAdminGetBusinessDetailsHandler(
   };
 }
 
-export function createAdminListAuditLogsHandler(
-  service: AdminService = defaultAdminService,
-) {
+export function createAdminListAuditLogsHandler(service: AdminService = defaultAdminService) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const parsed = listAdminAuditLogsQuerySchema.safeParse(req.query);
@@ -75,9 +66,7 @@ export function createAdminGetBusinessAuditLogsHandler(
   };
 }
 
-export function createAdminGetPlatformStatsHandler(
-  service: AdminService = defaultAdminService,
-) {
+export function createAdminGetPlatformStatsHandler(service: AdminService = defaultAdminService) {
   return async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const result = await service.getPlatformOverviewStats();

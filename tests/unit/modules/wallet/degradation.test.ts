@@ -89,19 +89,24 @@ describe('Wallet Degradation and Failure Isolation (Step 5.5)', () => {
       const service = new WalletService({
         repository: mockRepo,
         client: failingClient,
-        cardsService: mockCardsService as unknown as NonNullable<WalletServiceDependencies['cardsService']>,
+        cardsService: mockCardsService as unknown as NonNullable<
+          WalletServiceDependencies['cardsService']
+        >,
       });
 
       const queue = new WalletQueue();
-      queue.registerHandler('update_card_object', async (payload: { businessId: string; cardId: string }) => {
-        await service.patchCardWalletObject(payload.businessId, payload.cardId);
-      });
+      queue.registerHandler(
+        'update_card_object',
+        async (payload: { businessId: string; cardId: string }) => {
+          await service.patchCardWalletObject(payload.businessId, payload.cardId);
+        },
+      );
 
       // Enqueue job with maxAttempts = 2 and backoff = 1ms
       const job = await queue.enqueue(
         'update_card_object',
         { cardId: 'card-1', businessId: 'biz-1' },
-        { maxAttempts: 2, backoffMs: 1 }
+        { maxAttempts: 2, backoffMs: 1 },
       );
 
       // Execute first attempt

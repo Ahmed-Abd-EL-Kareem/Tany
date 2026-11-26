@@ -284,11 +284,14 @@ describe('Phase 7.2 - Subscriptions (Manual Billing, State Machine & Expiry Job)
 
         const expectedExpiresAt = new Date(futureExpiresAt.getTime() + 30 * 86400000);
 
-        vi.mocked(mockRepo.updateSubscription).mockImplementation(async (_id, data) => ({
-          ...currentActiveSub,
-          ...data,
-          updatedAt: new Date(),
-        } as Subscription));
+        vi.mocked(mockRepo.updateSubscription).mockImplementation(
+          async (_id, data) =>
+            ({
+              ...currentActiveSub,
+              ...data,
+              updatedAt: new Date(),
+            }) as Subscription,
+        );
 
         const result = await service.activateOrExtendSubscription(sampleBusiness.id, {
           paymentMethod: 'bank_transfer',
@@ -311,11 +314,14 @@ describe('Phase 7.2 - Subscriptions (Manual Billing, State Machine & Expiry Job)
         vi.mocked(mockRepo.findSubscriptionByBusinessId).mockResolvedValue(currentActiveSub);
         vi.mocked(mockRepo.findPlanById).mockResolvedValue(sampleGrowthPlan);
 
-        vi.mocked(mockRepo.updateSubscription).mockImplementation(async (_id, data) => ({
-          ...currentActiveSub,
-          ...data,
-          updatedAt: new Date(),
-        } as Subscription));
+        vi.mocked(mockRepo.updateSubscription).mockImplementation(
+          async (_id, data) =>
+            ({
+              ...currentActiveSub,
+              ...data,
+              updatedAt: new Date(),
+            }) as Subscription,
+        );
 
         const result = await service.activateOrExtendSubscription(sampleBusiness.id, {
           planId: sampleGrowthPlan.id,
@@ -340,11 +346,14 @@ describe('Phase 7.2 - Subscriptions (Manual Billing, State Machine & Expiry Job)
         vi.mocked(mockRepo.findSubscriptionByBusinessId).mockResolvedValue(expiredSub);
         vi.mocked(mockRepo.findPlanById).mockResolvedValue(samplePlan);
 
-        vi.mocked(mockRepo.updateSubscription).mockImplementation(async (_id, data) => ({
-          ...expiredSub,
-          ...data,
-          updatedAt: new Date(),
-        } as Subscription));
+        vi.mocked(mockRepo.updateSubscription).mockImplementation(
+          async (_id, data) =>
+            ({
+              ...expiredSub,
+              ...data,
+              updatedAt: new Date(),
+            }) as Subscription,
+        );
 
         const result = await service.activateOrExtendSubscription(sampleBusiness.id, {
           paymentMethod: 'cash',
@@ -385,11 +394,14 @@ describe('Phase 7.2 - Subscriptions (Manual Billing, State Machine & Expiry Job)
           plan: samplePlan,
         });
 
-        vi.mocked(mockRepo.updateSubscription).mockImplementation(async (_id, data) => ({
-          ...sampleTrialSub,
-          ...data,
-          updatedAt: new Date(),
-        } as Subscription));
+        vi.mocked(mockRepo.updateSubscription).mockImplementation(
+          async (_id, data) =>
+            ({
+              ...sampleTrialSub,
+              ...data,
+              updatedAt: new Date(),
+            }) as Subscription,
+        );
 
         const result = await service.cancelSubscription(sampleBusiness.id, 'Fraud risk');
 
@@ -747,14 +759,12 @@ describe('Phase 7.2 - Subscriptions (Manual Billing, State Machine & Expiry Job)
 
     it('POST /api/v1/admin/businesses/:id/subscription returns 200 for superadmin on valid payment', async () => {
       app = buildTestApp(superadminUser, 'superadmin');
-      const res = await request(app)
-        .post('/api/v1/admin/businesses/biz_cafe_1/subscription')
-        .send({
-          planId: 'plan_starter_123',
-          paymentMethod: 'instapay',
-          paymentReference: 'IP-998811',
-          durationDays: 30,
-        });
+      const res = await request(app).post('/api/v1/admin/businesses/biz_cafe_1/subscription').send({
+        planId: 'plan_starter_123',
+        paymentMethod: 'instapay',
+        paymentReference: 'IP-998811',
+        durationDays: 30,
+      });
 
       expect(res.status).toBe(200);
       expect(res.body.data.status).toBe('active');

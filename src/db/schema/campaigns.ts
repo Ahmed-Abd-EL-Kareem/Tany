@@ -1,12 +1,4 @@
-import {
-  pgTable,
-  text,
-  integer,
-  timestamp,
-  jsonb,
-  index,
-  uniqueIndex,
-} from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, timestamp, jsonb, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { businesses } from './business.js';
 import { customers } from './customers.js';
 import { user } from './auth.js';
@@ -33,10 +25,7 @@ export const campaigns = pgTable(
     message: text('message').notNull(),
     channel: text('channel').$type<CampaignChannel>().default('whatsapp').notNull(),
     segmentType: text('segment_type').$type<CampaignSegmentType>().default('all').notNull(),
-    segmentConfig: jsonb('segment_config')
-      .$type<CampaignSegmentConfig>()
-      .default({})
-      .notNull(),
+    segmentConfig: jsonb('segment_config').$type<CampaignSegmentConfig>().default({}).notNull(),
     status: text('status').$type<CampaignStatus>().default('draft').notNull(),
     scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
     sentAt: timestamp('sent_at', { withTimezone: true }),
@@ -82,10 +71,7 @@ export const campaignSends = pgTable(
     index('campaign_sends_business_id_idx').on(table.businessId),
     index('campaign_sends_campaign_id_idx').on(table.campaignId),
     index('campaign_sends_customer_id_idx').on(table.customerId),
-    uniqueIndex('campaign_sends_campaign_customer_unique').on(
-      table.campaignId,
-      table.customerId,
-    ),
+    uniqueIndex('campaign_sends_campaign_customer_unique').on(table.campaignId, table.customerId),
   ],
 );
 

@@ -196,7 +196,9 @@ describe('Wallet Event Subscribers & Background Sync (Step 5.4)', () => {
         loyaltyPoints: { balance: 7, label: 'Stamps' },
       });
 
-      const count = await mockService.deactivateCustomerWalletObjects('biz-1', 'cust-1', ['card-1']);
+      const count = await mockService.deactivateCustomerWalletObjects('biz-1', 'cust-1', [
+        'card-1',
+      ]);
 
       expect(count).toBe(1);
       expect(mockRepository.deactivateObjectsByCardIds).toHaveBeenCalledWith('biz-1', ['card-1']);
@@ -235,7 +237,7 @@ describe('Wallet Event Subscribers & Background Sync (Step 5.4)', () => {
       expect(mockRepository.upsertObject).toHaveBeenCalledWith(
         expect.objectContaining({
           objectId: sampleWalletObject.objectId,
-        })
+        }),
       );
     });
 

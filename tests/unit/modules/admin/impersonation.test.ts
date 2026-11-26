@@ -7,22 +7,14 @@ import {
   createAdminStopImpersonatingHandler,
   impersonateUserBodySchema,
 } from '@/modules/admin/index.js';
-import {
-  BadRequestError,
-  NotFoundError,
-  ForbiddenError,
-} from '@/platform/errors.js';
+import { BadRequestError, NotFoundError, ForbiddenError } from '@/platform/errors.js';
 import { errorHandler } from '@/middleware/error-handler.js';
 import { validateBody } from '@/middleware/validate.js';
 import type { User, Session } from '@/db/schema/auth.js';
 import type { AuditService } from '@/modules/audit/service.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type * as schema from '@/db/schema/index.js';
-import {
-  requireAuth,
-  requireSuperadmin,
-  type AuthMiddlewareOptions,
-} from '@/middleware/auth.js';
+import { requireAuth, requireSuperadmin, type AuthMiddlewareOptions } from '@/middleware/auth.js';
 
 describe('Superadmin Impersonation (Step 7.6)', () => {
   const mockDate = new Date('2026-11-21T12:00:00.000Z');
@@ -215,11 +207,11 @@ describe('Superadmin Impersonation (Step 7.6)', () => {
           where: vi.fn().mockImplementation(() => {
             callCount++;
             return {
-              limit: vi.fn().mockResolvedValue(
-                callCount === 1
-                  ? [targetMerchantUser]
-                  : [{ organizationId: 'biz_cairo_cafe' }],
-              ),
+              limit: vi
+                .fn()
+                .mockResolvedValue(
+                  callCount === 1 ? [targetMerchantUser] : [{ organizationId: 'biz_cairo_cafe' }],
+                ),
             };
           }),
         }),
@@ -314,9 +306,9 @@ describe('Superadmin Impersonation (Step 7.6)', () => {
         }),
       });
 
-      await expect(
-        service.stopImpersonating('tok_regular', 'usr_merchant_1'),
-      ).rejects.toThrow(BadRequestError);
+      await expect(service.stopImpersonating('tok_regular', 'usr_merchant_1')).rejects.toThrow(
+        BadRequestError,
+      );
 
       expect(mockDb.delete).not.toHaveBeenCalled();
     });
@@ -389,7 +381,10 @@ describe('Superadmin Impersonation (Step 7.6)', () => {
       app.use(express.json());
 
       const authOpts: AuthMiddlewareOptions = {
-        auth: createMockAuth(currentUser, currentSession) as unknown as AuthMiddlewareOptions['auth'],
+        auth: createMockAuth(
+          currentUser,
+          currentSession,
+        ) as unknown as AuthMiddlewareOptions['auth'],
       };
 
       app.post(
@@ -503,9 +498,7 @@ describe('Superadmin Impersonation (Step 7.6)', () => {
         impersonatedSession,
       );
 
-      const res = await request(app)
-        .post('/api/v1/admin/impersonate/stop')
-        .expect(200);
+      const res = await request(app).post('/api/v1/admin/impersonate/stop').expect(200);
 
       expect(res.body.data.success).toBe(true);
       expect(mockService.stopImpersonating).toHaveBeenCalledWith(

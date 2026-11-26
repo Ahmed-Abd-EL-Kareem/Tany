@@ -69,7 +69,12 @@ export const createPlanBodySchema = z
       .min(2)
       .max(50)
       .openapi({ example: 'growth' }),
-    description: z.string().trim().max(500).optional().openapi({ example: 'For growing businesses' }),
+    description: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .openapi({ example: 'For growing businesses' }),
     priceEgp: z.number().int().min(0, 'Price must be non-negative').openapi({ example: 999 }),
     billingPeriod: z
       .enum(['monthly', 'yearly', 'custom'])
@@ -92,9 +97,23 @@ export const updatePlanBodySchema = z
       .max(50)
       .optional()
       .openapi({ example: 'growth-plus' }),
-    description: z.string().trim().max(500).nullable().optional().openapi({ example: 'Updated description' }),
-    priceEgp: z.number().int().min(0, 'Price must be non-negative').optional().openapi({ example: 1099 }),
-    billingPeriod: z.enum(['monthly', 'yearly', 'custom']).optional().openapi({ example: 'monthly' }),
+    description: z
+      .string()
+      .trim()
+      .max(500)
+      .nullable()
+      .optional()
+      .openapi({ example: 'Updated description' }),
+    priceEgp: z
+      .number()
+      .int()
+      .min(0, 'Price must be non-negative')
+      .optional()
+      .openapi({ example: 1099 }),
+    billingPeriod: z
+      .enum(['monthly', 'yearly', 'custom'])
+      .optional()
+      .openapi({ example: 'monthly' }),
     limits: planLimitsSchema.optional(),
     isTrial: z.boolean().optional().openapi({ example: false }),
     isActive: z.boolean().optional().openapi({ example: true }),
@@ -109,20 +128,9 @@ export const planResponseSchema = z.object({
   data: planSchema,
 });
 
-export const subscriptionStatusEnum = z.enum([
-  'trial',
-  'active',
-  'grace',
-  'expired',
-  'cancelled',
-]);
+export const subscriptionStatusEnum = z.enum(['trial', 'active', 'grace', 'expired', 'cancelled']);
 
-export const paymentMethodEnum = z.enum([
-  'instapay',
-  'bank_transfer',
-  'cash',
-  'complimentary',
-]);
+export const paymentMethodEnum = z.enum(['instapay', 'bank_transfer', 'cash', 'complimentary']);
 
 export const subscriptionSchema = z.object({
   id: z.string().openapi({ example: 'sub_01hy4abc123' }),
@@ -146,8 +154,18 @@ export const activateSubscriptionBodySchema = z
       description: 'Target plan ID (defaults to current plan if extending)',
     }),
     paymentMethod: paymentMethodEnum.openapi({ example: 'instapay' }),
-    paymentReference: z.string().trim().max(100).optional().openapi({ example: 'IP-20261121-8842' }),
-    notes: z.string().trim().max(500).optional().openapi({ example: 'Payment verified via InstaPay' }),
+    paymentReference: z
+      .string()
+      .trim()
+      .max(100)
+      .optional()
+      .openapi({ example: 'IP-20261121-8842' }),
+    notes: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .openapi({ example: 'Payment verified via InstaPay' }),
     durationDays: z.number().int().min(1).max(3650).optional().openapi({ example: 30 }),
     months: z.number().int().min(1).max(120).optional().openapi({ example: 1 }),
   })
@@ -155,7 +173,12 @@ export const activateSubscriptionBodySchema = z
 
 export const cancelSubscriptionBodySchema = z
   .object({
-    reason: z.string().trim().max(500).optional().openapi({ example: 'Merchant requested cancellation' }),
+    reason: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .openapi({ example: 'Merchant requested cancellation' }),
   })
   .strict();
 

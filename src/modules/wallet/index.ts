@@ -14,7 +14,11 @@ export * from './controller.js';
 export * from './queue.js';
 export * from './subscribers.js';
 export { walletRouter } from './routes.js';
-export { WalletRepository, walletRepository, type WalletRepositoryDependencies } from './repository.js';
+export {
+  WalletRepository,
+  walletRepository,
+  type WalletRepositoryDependencies,
+} from './repository.js';
 export { WalletService, walletService, type WalletServiceDependencies } from './service.js';
 export { FakeWalletClient } from './clients/fake-wallet.client.js';
 export { GoogleWalletClient } from './clients/google-wallet.client.js';
@@ -34,11 +38,14 @@ export function getWalletClient(): WalletClient {
       defaultWalletClient = new GoogleWalletClient(walletConfig);
       logger.info(
         { issuerId: walletConfig.issuerId, classPrefix: walletConfig.classPrefix },
-        'Google Wallet client initialized with live credentials'
+        'Google Wallet client initialized with live credentials',
       );
       return defaultWalletClient;
     } catch (err) {
-      logger.warn({ err }, 'Failed to parse Google Wallet config, falling back to FakeWalletClient');
+      logger.warn(
+        { err },
+        'Failed to parse Google Wallet config, falling back to FakeWalletClient',
+      );
     }
   } else {
     logger.debug('Google Wallet credentials not configured; using FakeWalletClient');

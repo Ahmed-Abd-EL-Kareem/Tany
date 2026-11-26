@@ -23,13 +23,7 @@ export interface VelocityRecordOptions {
 export async function recordVelocity(options: VelocityRecordOptions): Promise<number> {
   const { redisClient, key, windowSeconds, incrementBy = 1 } = options;
   try {
-    const result = await redisClient.eval(
-      VELOCITY_COUNTER_LUA,
-      1,
-      key,
-      incrementBy,
-      windowSeconds,
-    );
+    const result = await redisClient.eval(VELOCITY_COUNTER_LUA, 1, key, incrementBy, windowSeconds);
     return Number(result);
   } catch (error) {
     logger.warn(

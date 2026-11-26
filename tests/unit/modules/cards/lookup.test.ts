@@ -145,7 +145,10 @@ describe('Cards Lookup (Step 4.1)', () => {
       });
 
       expect(mockRepo.findByTokenHash).toHaveBeenCalledWith(tokenHash);
-      expect(mockCustomersService.getCustomerById).toHaveBeenCalledWith('biz_cafe_1', 'cst_ahmed_1');
+      expect(mockCustomersService.getCustomerById).toHaveBeenCalledWith(
+        'biz_cafe_1',
+        'cst_ahmed_1',
+      );
       expect(mockProgramsService.getProgramById).toHaveBeenCalledWith('biz_cafe_1', 'prg_coffee_1');
     });
 
@@ -157,7 +160,10 @@ describe('Cards Lookup (Step 4.1)', () => {
 
       const result = await service.lookupCard(defaultTenant, { phone: '01012345678' });
 
-      expect(mockCustomersService.getCustomerByPhone).toHaveBeenCalledWith('biz_cafe_1', '+201012345678');
+      expect(mockCustomersService.getCustomerByPhone).toHaveBeenCalledWith(
+        'biz_cafe_1',
+        '+201012345678',
+      );
       expect(result.customer.phone).toBe('+201012345678');
       expect(result.card.id).toBe(mockCard.id);
       expect(result.progress.stampsUntilReward).toBe(3);
@@ -181,9 +187,9 @@ describe('Cards Lookup (Step 4.1)', () => {
     it('throws NotFoundError if token does not exist', async () => {
       mockRepo.findByTokenHash.mockResolvedValue(null);
 
-      await expect(
-        service.lookupCard(defaultTenant, { token: plainToken }),
-      ).rejects.toThrow(NotFoundError);
+      await expect(service.lookupCard(defaultTenant, { token: plainToken })).rejects.toThrow(
+        NotFoundError,
+      );
     });
 
     it('throws NotFoundError if token belongs to another merchant (cross-tenant)', async () => {
@@ -192,26 +198,26 @@ describe('Cards Lookup (Step 4.1)', () => {
         businessId: 'biz_other_shop',
       });
 
-      await expect(
-        service.lookupCard(defaultTenant, { token: plainToken }),
-      ).rejects.toThrow(NotFoundError);
+      await expect(service.lookupCard(defaultTenant, { token: plainToken })).rejects.toThrow(
+        NotFoundError,
+      );
     });
 
     it('throws NotFoundError if customer does not exist for the phone', async () => {
       mockCustomersService.getCustomerByPhone.mockResolvedValue(null);
 
-      await expect(
-        service.lookupCard(defaultTenant, { phone: '01012345678' }),
-      ).rejects.toThrow(NotFoundError);
+      await expect(service.lookupCard(defaultTenant, { phone: '01012345678' })).rejects.toThrow(
+        NotFoundError,
+      );
     });
 
     it('throws NotFoundError if customer has no cards enrolled', async () => {
       mockCustomersService.getCustomerByPhone.mockResolvedValue(mockCustomer);
       mockRepo.findCardsByCustomer.mockResolvedValue([]);
 
-      await expect(
-        service.lookupCard(defaultTenant, { phone: '01012345678' }),
-      ).rejects.toThrow(NotFoundError);
+      await expect(service.lookupCard(defaultTenant, { phone: '01012345678' })).rejects.toThrow(
+        NotFoundError,
+      );
     });
 
     it('throws ForbiddenError if employee attempts lookup for an unauthorized branchId', async () => {
@@ -287,7 +293,9 @@ describe('Cards Lookup (Step 4.1)', () => {
       } as unknown as Auth;
     }
 
-    function createMockDb(options: { role?: string; isStaffActive?: boolean; staffBranchIds?: string[] } = {}) {
+    function createMockDb(
+      options: { role?: string; isStaffActive?: boolean; staffBranchIds?: string[] } = {},
+    ) {
       const role = options.role ?? 'employee';
       const isStaffActive = options.isStaffActive ?? true;
       const staffBranchIds = options.staffBranchIds ?? ['brn_main_1'];
@@ -388,9 +396,7 @@ describe('Cards Lookup (Step 4.1)', () => {
 
       const app = createTestApp(auth, db, mockService as unknown as CardsService);
 
-      const res = await request(app)
-        .get(`/api/v1/cards/lookup?token=${plainToken}`)
-        .expect(200);
+      const res = await request(app).get(`/api/v1/cards/lookup?token=${plainToken}`).expect(200);
 
       expect(res.body.data).toBeDefined();
       expect(res.body.data.card.id).toBe(mockCard.id);
@@ -430,9 +436,7 @@ describe('Cards Lookup (Step 4.1)', () => {
 
       const app = createTestApp(auth, db, mockService as unknown as CardsService);
 
-      const res = await request(app)
-        .get('/api/v1/cards/lookup?phone=01012345678')
-        .expect(200);
+      const res = await request(app).get('/api/v1/cards/lookup?phone=01012345678').expect(200);
 
       expect(res.body.data.customer.phone).toBe('+201012345678');
       expect(res.body.data.progress.stampsUntilReward).toBe(6);
@@ -485,9 +489,7 @@ describe('Cards Lookup (Step 4.1)', () => {
       const db = createMockDb({ role: 'employee' });
       const app = createTestApp(auth, db, mockService as unknown as CardsService);
 
-      const res = await request(app)
-        .get('/api/v1/cards/lookup?phone=123456')
-        .expect(400);
+      const res = await request(app).get('/api/v1/cards/lookup?phone=123456').expect(400);
 
       expect(res.body.error.code).toBe('BAD_REQUEST');
       expect(res.body.error.details.fieldErrors.phone[0]).toContain(
@@ -500,9 +502,7 @@ describe('Cards Lookup (Step 4.1)', () => {
       const db = createMockDb({ role: 'employee' });
       const app = createTestApp(auth, db, mockService as unknown as CardsService);
 
-      const res = await request(app)
-        .get(`/api/v1/cards/lookup?token=${plainToken}`)
-        .expect(401);
+      const res = await request(app).get(`/api/v1/cards/lookup?token=${plainToken}`).expect(401);
 
       expect(res.body.error.code).toBe('UNAUTHORIZED');
     });
@@ -512,9 +512,7 @@ describe('Cards Lookup (Step 4.1)', () => {
       const db = createMockDb({ role: 'employee', isStaffActive: false });
       const app = createTestApp(auth, db, mockService as unknown as CardsService);
 
-      const res = await request(app)
-        .get(`/api/v1/cards/lookup?token=${plainToken}`)
-        .expect(403);
+      const res = await request(app).get(`/api/v1/cards/lookup?token=${plainToken}`).expect(403);
 
       expect(res.body.error.code).toBe('FORBIDDEN');
       expect(res.body.error.message).toContain('deactivated');
@@ -527,9 +525,7 @@ describe('Cards Lookup (Step 4.1)', () => {
 
       const app = createTestApp(auth, db, mockService as unknown as CardsService);
 
-      const res = await request(app)
-        .get(`/api/v1/cards/lookup?token=${plainToken}`)
-        .expect(404);
+      const res = await request(app).get(`/api/v1/cards/lookup?token=${plainToken}`).expect(404);
 
       expect(res.body.error.code).toBe('NOT_FOUND');
       expect(res.body.error.message).toBe('Card not found');

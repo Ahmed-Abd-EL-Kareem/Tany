@@ -100,7 +100,10 @@ describe('Analytics Cache Module', () => {
   describe('invalidateAnalyticsCache', () => {
     it('scans and deletes matching keys', async () => {
       vi.mocked(mockRedis.scan)
-        .mockResolvedValueOnce(['10', ['analytics:biz_123:overview:a1b2', 'analytics:biz_123:branches:c3d4']])
+        .mockResolvedValueOnce([
+          '10',
+          ['analytics:biz_123:overview:a1b2', 'analytics:biz_123:branches:c3d4'],
+        ])
         .mockResolvedValueOnce(['0', ['analytics:biz_123:rewards:e5f6']]);
 
       await invalidateAnalyticsCache('biz_123', mockRedis);

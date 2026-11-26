@@ -71,11 +71,7 @@ export class BusinessService {
     return updated;
   }
 
-  async suspendBusiness(
-    businessId: string,
-    actorId: string,
-    reason?: string,
-  ): Promise<Business> {
+  async suspendBusiness(businessId: string, actorId: string, reason?: string): Promise<Business> {
     const business = await this.repository.findById(businessId);
     if (!business) {
       throw new NotFoundError(`Business with ID '${businessId}' was not found`);

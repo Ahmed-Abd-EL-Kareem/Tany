@@ -201,7 +201,10 @@ describe('Brute-Force Lockout Protection', () => {
       });
 
       const app = createTestApp(guard);
-      const res = await request(app).post('/login').send({ email: 'locked@example.com' }).expect(429);
+      const res = await request(app)
+        .post('/login')
+        .send({ email: 'locked@example.com' })
+        .expect(429);
 
       expect(res.body.error.code).toBe('TOO_MANY_REQUESTS');
       expect(res.body.error.message).toContain('Account temporarily locked');

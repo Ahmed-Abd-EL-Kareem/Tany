@@ -15,7 +15,9 @@ MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC3
     it('normalizes escaped newline characters', () => {
       const escaped = '-----BEGIN PRIVATE KEY-----\\nMIIEvgIB...\\n-----END PRIVATE KEY-----';
       const normalized = normalizePrivateKey(escaped);
-      expect(normalized).toBe('-----BEGIN PRIVATE KEY-----\nMIIEvgIB...\n-----END PRIVATE KEY-----');
+      expect(normalized).toBe(
+        '-----BEGIN PRIVATE KEY-----\nMIIEvgIB...\n-----END PRIVATE KEY-----',
+      );
     });
 
     it('strips enclosing double and single quotes', () => {
@@ -37,21 +39,21 @@ MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC3
           GOOGLE_WALLET_ISSUER_ID: '',
           GOOGLE_WALLET_SA_EMAIL: 'sa@test.iam.gserviceaccount.com',
           GOOGLE_WALLET_PRIVATE_KEY: sampleKey,
-        })
+        }),
       ).toBe(false);
       expect(
         isWalletConfigured({
           GOOGLE_WALLET_ISSUER_ID: '123456',
           GOOGLE_WALLET_SA_EMAIL: '',
           GOOGLE_WALLET_PRIVATE_KEY: sampleKey,
-        })
+        }),
       ).toBe(false);
       expect(
         isWalletConfigured({
           GOOGLE_WALLET_ISSUER_ID: '123456',
           GOOGLE_WALLET_SA_EMAIL: 'sa@test.iam.gserviceaccount.com',
           GOOGLE_WALLET_PRIVATE_KEY: '   ',
-        })
+        }),
       ).toBe(false);
     });
 
@@ -61,7 +63,7 @@ MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC3
           GOOGLE_WALLET_ISSUER_ID: '123456',
           GOOGLE_WALLET_SA_EMAIL: 'sa@test.iam.gserviceaccount.com',
           GOOGLE_WALLET_PRIVATE_KEY: sampleKey,
-        })
+        }),
       ).toBe(true);
     });
   });
@@ -97,7 +99,7 @@ MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC3
           GOOGLE_WALLET_ISSUER_ID: '',
           GOOGLE_WALLET_SA_EMAIL: 'wallet-sa@myproject.iam.gserviceaccount.com',
           GOOGLE_WALLET_PRIVATE_KEY: sampleKey,
-        })
+        }),
       ).toThrow(AppError);
     });
 
@@ -107,7 +109,7 @@ MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC3
           GOOGLE_WALLET_ISSUER_ID: '123456',
           GOOGLE_WALLET_SA_EMAIL: 'not-an-email',
           GOOGLE_WALLET_PRIVATE_KEY: sampleKey,
-        })
+        }),
       ).toThrow(AppError);
     });
 
@@ -117,7 +119,7 @@ MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC3
           GOOGLE_WALLET_ISSUER_ID: '123456',
           GOOGLE_WALLET_SA_EMAIL: 'wallet-sa@myproject.iam.gserviceaccount.com',
           GOOGLE_WALLET_PRIVATE_KEY: 'invalid-non-pem-key',
-        })
+        }),
       ).toThrow(AppError);
     });
   });

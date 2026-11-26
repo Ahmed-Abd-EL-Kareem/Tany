@@ -100,8 +100,7 @@ registerRoute({
   method: 'get',
   path: '/api/v1/admin/businesses/{id}/audit-logs',
   summary: 'Admin Business Audit Logs',
-  description:
-    'Retrieve paginated audit logs scoped to a specific business. Superadmin only.',
+  description: 'Retrieve paginated audit logs scoped to a specific business. Superadmin only.',
   tags: ['Admin', 'Audit'],
   request: {
     params: businessIdParamSchema,
@@ -222,7 +221,8 @@ registerRoute({
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     403: {
-      description: 'Forbidden: superadmin access required or cannot impersonate superadmin/banned user',
+      description:
+        'Forbidden: superadmin access required or cannot impersonate superadmin/banned user',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     404: {
@@ -237,8 +237,7 @@ registerRoute({
   method: 'post',
   path: '/api/v1/admin/impersonate/stop',
   summary: 'Stop Active Impersonation',
-  description:
-    'Terminates the active impersonated session and logs termination audit event.',
+  description: 'Terminates the active impersonated session and logs termination audit event.',
   tags: ['Admin', 'Impersonation'],
   responses: {
     200: {

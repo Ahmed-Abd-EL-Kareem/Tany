@@ -1,14 +1,8 @@
 import { generatePrefixedId } from '@/platform/ids.js';
 import { NotFoundError, ConflictError, BadRequestError } from '@/platform/errors.js';
 import { logger } from '@/config/logger.js';
-import {
-  eventBus as defaultEventBus,
-  type TypedEventBus,
-} from '@/platform/events.js';
-import {
-  SubscriptionsRepository,
-  subscriptionsRepository as defaultRepo,
-} from './repository.js';
+import { eventBus as defaultEventBus, type TypedEventBus } from '@/platform/events.js';
+import { SubscriptionsRepository, subscriptionsRepository as defaultRepo } from './repository.js';
 import type {
   CreatePlanDTO,
   UpdatePlanDTO,
@@ -168,7 +162,9 @@ export class SubscriptionsService {
 
     const targetPlan = await this.getPlanById(targetPlanId);
     if (!targetPlan.isActive) {
-      throw new BadRequestError(`Plan '${targetPlan.name}' is inactive and cannot be subscribed to`);
+      throw new BadRequestError(
+        `Plan '${targetPlan.name}' is inactive and cannot be subscribed to`,
+      );
     }
 
     const daysToAdd = this.calculateDurationDays(input.durationDays, input.months);

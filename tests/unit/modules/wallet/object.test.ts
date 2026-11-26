@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { WalletService } from '@/modules/wallet/service.js';
 import { FakeWalletClient } from '@/modules/wallet/clients/fake-wallet.client.js';
-import {
-  mapCardToWalletObject,
-  formatGoogleObjectId,
-} from '@/modules/wallet/mapper.js';
+import { mapCardToWalletObject, formatGoogleObjectId } from '@/modules/wallet/mapper.js';
 import type { WalletRepository } from '@/modules/wallet/repository.js';
-import type { WalletClass, WalletObject, NewWalletObject, NewWalletClass } from '@/db/schema/wallet.js';
+import type {
+  WalletClass,
+  WalletObject,
+  NewWalletObject,
+  NewWalletClass,
+} from '@/db/schema/wallet.js';
 import type { Card } from '@/db/schema/cards.js';
 import type { Customer } from '@/db/schema/customers.js';
 import type { Program } from '@/db/schema/programs.js';
@@ -130,9 +132,11 @@ describe('Wallet Object Mapping & Save Link', () => {
       storedObjects = new Map();
 
       mockRepository = {
-        findByProgramId: vi.fn().mockImplementation(async (businessId: string, programId: string) => {
-          return storedClasses.get(`${businessId}:${programId}`) || null;
-        }),
+        findByProgramId: vi
+          .fn()
+          .mockImplementation(async (businessId: string, programId: string) => {
+            return storedClasses.get(`${businessId}:${programId}`) || null;
+          }),
         findByClassId: vi.fn(),
         create: vi.fn(),
         updateVersion: vi.fn(),
@@ -149,9 +153,11 @@ describe('Wallet Object Mapping & Save Link', () => {
           storedClasses.set(`${data.businessId}:${data.programId}`, record);
           return record;
         }),
-        findObjectByCardId: vi.fn().mockImplementation(async (businessId: string, cardId: string) => {
-          return storedObjects.get(`${businessId}:${cardId}`) || null;
-        }),
+        findObjectByCardId: vi
+          .fn()
+          .mockImplementation(async (businessId: string, cardId: string) => {
+            return storedObjects.get(`${businessId}:${cardId}`) || null;
+          }),
         findObjectByObjectId: vi.fn(),
         createObject: vi.fn(),
         upsertObject: vi.fn().mockImplementation(async (data: NewWalletObject) => {
@@ -220,13 +226,13 @@ describe('Wallet Object Mapping & Save Link', () => {
           cardId: 'card-uuid-1',
           classId: '3388000000023247971.tany_dev_prog_1',
           objectId: '3388000000023247971.tany_dev_card_uuid_1',
-        })
+        }),
       );
     });
 
     it('throws NotFoundError when card publicId does not exist', async () => {
       await expect(
-        service.getOrCreateCardSaveLink('crd_000000000000000000000000000000000000')
+        service.getOrCreateCardSaveLink('crd_000000000000000000000000000000000000'),
       ).rejects.toThrow(NotFoundError);
     });
   });

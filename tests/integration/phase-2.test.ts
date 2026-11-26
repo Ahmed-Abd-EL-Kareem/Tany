@@ -77,14 +77,12 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
 
   describe('1. Business Registration & Initial Profiles', () => {
     it('registers Shop A (Cairo Roastery) and acquires owner session', async () => {
-      const regRes = await request(app)
-        .post('/api/v1/auth/register-business')
-        .send({
-          businessName: 'Cairo Roastery',
-          ownerName: 'Ahmed Founder',
-          email: 'founder@cairoroastery.eg',
-          password: 'Password123!',
-        });
+      const regRes = await request(app).post('/api/v1/auth/register-business').send({
+        businessName: 'Cairo Roastery',
+        ownerName: 'Ahmed Founder',
+        email: 'founder@cairoroastery.eg',
+        password: 'Password123!',
+      });
 
       expect(regRes.status).toBe(201);
       shopABusinessId = regRes.body.data.business.id;
@@ -92,12 +90,10 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
       branch1Id = regRes.body.data.branch.id;
       ownerAUserId = regRes.body.data.user.id;
 
-      const loginRes = await request(app)
-        .post('/api/auth/sign-in/email')
-        .send({
-          email: 'founder@cairoroastery.eg',
-          password: 'Password123!',
-        });
+      const loginRes = await request(app).post('/api/auth/sign-in/email').send({
+        email: 'founder@cairoroastery.eg',
+        password: 'Password123!',
+      });
 
       expect(loginRes.status).toBe(200);
       ownerACookie = extractCookies(loginRes.headers['set-cookie']);
@@ -105,35 +101,29 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
     });
 
     it('registers Shop B (Alex Bakery) for cross-tenant testing and acquires owner session', async () => {
-      const regRes = await request(app)
-        .post('/api/v1/auth/register-business')
-        .send({
-          businessName: 'Alex Bakery',
-          ownerName: 'Mona Baker',
-          email: 'mona@alexbakery.eg',
-          password: 'Password123!',
-        });
+      const regRes = await request(app).post('/api/v1/auth/register-business').send({
+        businessName: 'Alex Bakery',
+        ownerName: 'Mona Baker',
+        email: 'mona@alexbakery.eg',
+        password: 'Password123!',
+      });
 
       expect(regRes.status).toBe(201);
       shopBBusinessId = regRes.body.data.business.id;
       shopBSlug = regRes.body.data.business.slug;
       expect(shopBSlug).toBe('alex-bakery');
 
-      const loginRes = await request(app)
-        .post('/api/auth/sign-in/email')
-        .send({
-          email: 'mona@alexbakery.eg',
-          password: 'Password123!',
-        });
+      const loginRes = await request(app).post('/api/auth/sign-in/email').send({
+        email: 'mona@alexbakery.eg',
+        password: 'Password123!',
+      });
 
       expect(loginRes.status).toBe(200);
       ownerBCookie = extractCookies(loginRes.headers['set-cookie']);
     });
 
     it('GET /api/v1/business returns Shop A profile with locale and status', async () => {
-      const res = await request(app)
-        .get('/api/v1/business')
-        .set('Cookie', ownerACookie);
+      const res = await request(app).get('/api/v1/business').set('Cookie', ownerACookie);
 
       expect(res.status).toBe(200);
       expect(res.body.data.id).toBe(shopABusinessId);
@@ -144,13 +134,10 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
     });
 
     it('PATCH /api/v1/business updates shop contactPhone and contactEmail', async () => {
-      const res = await request(app)
-        .patch('/api/v1/business')
-        .set('Cookie', ownerACookie)
-        .send({
-          contactPhone: '+201012345678',
-          contactEmail: 'contact@cairoroastery.eg',
-        });
+      const res = await request(app).patch('/api/v1/business').set('Cookie', ownerACookie).send({
+        contactPhone: '+201012345678',
+        contactEmail: 'contact@cairoroastery.eg',
+      });
 
       expect(res.status).toBe(200);
       expect(res.body.data.contactPhone).toBe('+201012345678');
@@ -160,15 +147,12 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
 
   describe('2. Branches CRUD, Tenant Scoping & Soft Deactivation', () => {
     it('creates a second branch (Maadi) for Shop A', async () => {
-      const res = await request(app)
-        .post('/api/v1/branches')
-        .set('Cookie', ownerACookie)
-        .send({
-          name: 'فرع المعادي',
-          slug: 'maadi',
-          phone: '+201099887766',
-          address: 'Street 9, Maadi, Cairo',
-        });
+      const res = await request(app).post('/api/v1/branches').set('Cookie', ownerACookie).send({
+        name: 'فرع المعادي',
+        slug: 'maadi',
+        phone: '+201099887766',
+        address: 'Street 9, Maadi, Cairo',
+      });
 
       expect(res.status).toBe(201);
       expect(res.body.data.name).toBe('فرع المعادي');
@@ -180,9 +164,7 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
     });
 
     it('lists branches for Shop A and verifies both branches exist', async () => {
-      const res = await request(app)
-        .get('/api/v1/branches')
-        .set('Cookie', ownerACookie);
+      const res = await request(app).get('/api/v1/branches').set('Cookie', ownerACookie);
 
       expect(res.status).toBe(200);
       expect(res.body.data).toHaveLength(2);
@@ -272,36 +254,28 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
     });
 
     it('authenticates Manager and Cashier', async () => {
-      const mgrLogin = await request(app)
-        .post('/api/auth/sign-in/email')
-        .send({
-          email: 'kareem.mgr@cairoroastery.eg',
-          password: 'Password123!',
-        });
+      const mgrLogin = await request(app).post('/api/auth/sign-in/email').send({
+        email: 'kareem.mgr@cairoroastery.eg',
+        password: 'Password123!',
+      });
       expect(mgrLogin.status).toBe(200);
       managerCookie = extractCookies(mgrLogin.headers['set-cookie']);
       expect(managerCookie).toContain('tany');
 
-      const cashierLogin = await request(app)
-        .post('/api/auth/sign-in/email')
-        .send({
-          email: 'omar.barista@cairoroastery.eg',
-          password: 'Password123!',
-        });
+      const cashierLogin = await request(app).post('/api/auth/sign-in/email').send({
+        email: 'omar.barista@cairoroastery.eg',
+        password: 'Password123!',
+      });
       expect(cashierLogin.status).toBe(200);
       cashierCookie = extractCookies(cashierLogin.headers['set-cookie']);
       expect(cashierCookie).toContain('tany');
     });
 
     it('cashier (employee) is blocked from staff, branch, and brand management with 403', async () => {
-      const staffRes = await request(app)
-        .get('/api/v1/staff')
-        .set('Cookie', cashierCookie);
+      const staffRes = await request(app).get('/api/v1/staff').set('Cookie', cashierCookie);
       expect(staffRes.status).toBe(403);
 
-      const branchRes = await request(app)
-        .get('/api/v1/branches')
-        .set('Cookie', cashierCookie);
+      const branchRes = await request(app).get('/api/v1/branches').set('Cookie', cashierCookie);
       expect(branchRes.status).toBe(403);
 
       const brandRes = await request(app)
@@ -350,9 +324,7 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
       expect(outOfScopeRes.body.error.message).toContain('outside your assigned scope');
 
       // Manager listing branches only sees their assigned branch
-      const listRes = await request(app)
-        .get('/api/v1/branches')
-        .set('Cookie', managerCookie);
+      const listRes = await request(app).get('/api/v1/branches').set('Cookie', managerCookie);
 
       expect(listRes.status).toBe(200);
       expect(listRes.body.data).toHaveLength(1);
@@ -394,29 +366,23 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
       expect(deactivateRes.body.data.isActive).toBe(false);
 
       // Session was revoked in DB; accessing protected route with former cookie fails
-      const meRes = await request(app)
-        .get('/api/v1/me')
-        .set('Cookie', cashierCookie);
+      const meRes = await request(app).get('/api/v1/me').set('Cookie', cashierCookie);
 
       expect([401, 403]).toContain(meRes.status);
     });
 
     it('deactivated staff is blocked from accessing tenant resources even with fresh login', async () => {
       // Attempt login with credentials
-      const loginRes = await request(app)
-        .post('/api/auth/sign-in/email')
-        .send({
-          email: 'omar.barista@cairoroastery.eg',
-          password: 'Password123!',
-        });
+      const loginRes = await request(app).post('/api/auth/sign-in/email').send({
+        email: 'omar.barista@cairoroastery.eg',
+        password: 'Password123!',
+      });
 
       expect(loginRes.status).toBe(200);
       const freshCookie = extractCookies(loginRes.headers['set-cookie']);
 
       // Tenant resolution middleware blocks deactivated staff with 403
-      const meRes = await request(app)
-        .get('/api/v1/me')
-        .set('Cookie', freshCookie);
+      const meRes = await request(app).get('/api/v1/me').set('Cookie', freshCookie);
 
       expect(meRes.status).toBe(403);
       expect(meRes.body.error.message).toContain('deactivated');
@@ -425,12 +391,9 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
 
   describe('5. Brand Customization, WCAG Contrast & Token Derivation', () => {
     it('rejects brand updates with invalid hex color', async () => {
-      const res = await request(app)
-        .put('/api/v1/brand')
-        .set('Cookie', ownerACookie)
-        .send({
-          primaryColor: '#XYZ123',
-        });
+      const res = await request(app).put('/api/v1/brand').set('Cookie', ownerACookie).send({
+        primaryColor: '#XYZ123',
+      });
 
       expect(res.status).toBe(400);
       expect(res.body.error).toBeDefined();
@@ -438,14 +401,11 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
 
     it('rejects brand updates with failing WCAG 2.1 contrast ratio (< 4.5:1)', async () => {
       // White text (#FFFFFF) on bright yellow background (#FEF08A) has contrast ~ 1.2:1
-      const res = await request(app)
-        .put('/api/v1/brand')
-        .set('Cookie', ownerACookie)
-        .send({
-          primaryColor: '#0F766E',
-          backgroundColor: '#FEF08A',
-          textColor: '#FFFFFF',
-        });
+      const res = await request(app).put('/api/v1/brand').set('Cookie', ownerACookie).send({
+        primaryColor: '#0F766E',
+        backgroundColor: '#FEF08A',
+        textColor: '#FFFFFF',
+      });
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('BAD_REQUEST');
@@ -453,18 +413,15 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
     });
 
     it('creates initial custom brand record with valid WCAG colors', async () => {
-      const res = await request(app)
-        .put('/api/v1/brand')
-        .set('Cookie', ownerACookie)
-        .send({
-          primaryColor: '#1E293B',
-          secondaryColor: '#475569',
-          accentColor: '#3B82F6',
-          backgroundColor: '#FFFFFF',
-          textColor: '#0F172A',
-          fontKey: 'cairo',
-          radius: 'md',
-        });
+      const res = await request(app).put('/api/v1/brand').set('Cookie', ownerACookie).send({
+        primaryColor: '#1E293B',
+        secondaryColor: '#475569',
+        accentColor: '#3B82F6',
+        backgroundColor: '#FFFFFF',
+        textColor: '#0F172A',
+        fontKey: 'cairo',
+        radius: 'md',
+      });
 
       expect(res.status).toBe(200);
       expect(res.body.data.primaryColor).toBe('#1E293B');
@@ -472,18 +429,15 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
     });
 
     it('updates brand with new primary color and increments version to 2', async () => {
-      const res = await request(app)
-        .put('/api/v1/brand')
-        .set('Cookie', ownerACookie)
-        .send({
-          primaryColor: '#0F766E',
-          secondaryColor: '#475569',
-          accentColor: '#F59E0B',
-          backgroundColor: '#FFFFFF',
-          textColor: '#0F172A',
-          fontKey: 'cairo',
-          radius: 'full',
-        });
+      const res = await request(app).put('/api/v1/brand').set('Cookie', ownerACookie).send({
+        primaryColor: '#0F766E',
+        secondaryColor: '#475569',
+        accentColor: '#F59E0B',
+        backgroundColor: '#FFFFFF',
+        textColor: '#0F172A',
+        fontKey: 'cairo',
+        radius: 'full',
+      });
 
       expect(res.status).toBe(200);
       expect(res.body.data.primaryColor).toBe('#0F766E');
@@ -503,9 +457,7 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
     });
 
     it('employee calling /me sees the updated brand tokens and incremented version', async () => {
-      const res = await request(app)
-        .get('/api/v1/me')
-        .set('Cookie', managerCookie);
+      const res = await request(app).get('/api/v1/me').set('Cookie', managerCookie);
 
       expect(res.status).toBe(200);
       expect(res.body.data.brand).toBeDefined();
@@ -515,9 +467,7 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
     });
 
     it('cross-tenant: Shop B brand is unaffected by Shop A updates', async () => {
-      const res = await request(app)
-        .get('/api/v1/me')
-        .set('Cookie', ownerBCookie);
+      const res = await request(app).get('/api/v1/me').set('Cookie', ownerBCookie);
 
       expect(res.status).toBe(200);
       expect(res.body.data.business.id).toBe(shopBBusinessId);
@@ -529,7 +479,9 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
 
   describe('6. Logo & Asset Upload with Strict Security Validation', () => {
     const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const svgMalicious = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert("xss")</script></svg>');
+    const svgMalicious = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert("xss")</script></svg>',
+    );
 
     it('strictly rejects SVG uploads with 400 Bad Request', async () => {
       const res = await request(app)
@@ -587,9 +539,7 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
       expect(res.body.data.logoUrl).toContain('cloudinary');
 
       // Verify /me immediately reflects the newly uploaded logoUrl
-      const meRes = await request(app)
-        .get('/api/v1/me')
-        .set('Cookie', ownerACookie);
+      const meRes = await request(app).get('/api/v1/me').set('Cookie', ownerACookie);
 
       expect(meRes.status).toBe(200);
       expect(meRes.body.data.brand.logoUrl).toBe(res.body.data.logoUrl);
@@ -598,8 +548,7 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
 
   describe('7. Public Brand Sanitization Endpoint', () => {
     it('GET /api/v1/public/brand/:slug returns sanitized styling and strips internal IDs', async () => {
-      const res = await request(app)
-        .get(`/api/v1/public/brand/${shopASlug}`);
+      const res = await request(app).get(`/api/v1/public/brand/${shopASlug}`);
 
       expect(res.status).toBe(200);
       expect(res.body.data).toBeDefined();
@@ -619,8 +568,7 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
     });
 
     it('GET /api/v1/public/brand/non-existent-slug returns 404', async () => {
-      const res = await request(app)
-        .get('/api/v1/public/brand/completely-unknown-shop-slug-12345');
+      const res = await request(app).get('/api/v1/public/brand/completely-unknown-shop-slug-12345');
 
       expect(res.status).toBe(404);
       expect(res.body.error).toBeDefined();

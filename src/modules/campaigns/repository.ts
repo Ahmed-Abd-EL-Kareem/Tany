@@ -38,9 +38,7 @@ export class CampaignsRepository {
     const [campaign] = await this.db
       .select()
       .from(schema.campaigns)
-      .where(
-        and(eq(schema.campaigns.businessId, businessId), eq(schema.campaigns.id, campaignId)),
-      )
+      .where(and(eq(schema.campaigns.businessId, businessId), eq(schema.campaigns.id, campaignId)))
       .limit(1);
 
     return campaign ?? null;
@@ -106,9 +104,7 @@ export class CampaignsRepository {
         ...data,
         updatedAt: new Date(),
       })
-      .where(
-        and(eq(schema.campaigns.businessId, businessId), eq(schema.campaigns.id, campaignId)),
-      )
+      .where(and(eq(schema.campaigns.businessId, businessId), eq(schema.campaigns.id, campaignId)))
       .returning();
 
     return updated ?? null;
@@ -117,9 +113,7 @@ export class CampaignsRepository {
   async delete(businessId: string, campaignId: string): Promise<boolean> {
     const deleted = await this.db
       .delete(schema.campaigns)
-      .where(
-        and(eq(schema.campaigns.businessId, businessId), eq(schema.campaigns.id, campaignId)),
-      )
+      .where(and(eq(schema.campaigns.businessId, businessId), eq(schema.campaigns.id, campaignId)))
       .returning({ id: schema.campaigns.id });
 
     return deleted.length > 0;
@@ -163,9 +157,7 @@ export class CampaignsRepository {
     const [updated] = await this.db
       .update(schema.campaigns)
       .set(setPayload)
-      .where(
-        and(eq(schema.campaigns.businessId, businessId), eq(schema.campaigns.id, campaignId)),
-      )
+      .where(and(eq(schema.campaigns.businessId, businessId), eq(schema.campaigns.id, campaignId)))
       .returning();
 
     return updated ?? null;
@@ -189,10 +181,7 @@ export class CampaignsRepository {
       .select()
       .from(schema.campaignSends)
       .where(
-        and(
-          eq(schema.campaignSends.businessId, businessId),
-          eq(schema.campaignSends.id, sendId),
-        ),
+        and(eq(schema.campaignSends.businessId, businessId), eq(schema.campaignSends.id, sendId)),
       )
       .limit(1);
 
@@ -228,10 +217,7 @@ export class CampaignsRepository {
         sentAt,
       })
       .where(
-        and(
-          eq(schema.campaignSends.businessId, businessId),
-          eq(schema.campaignSends.id, sendId),
-        ),
+        and(eq(schema.campaignSends.businessId, businessId), eq(schema.campaignSends.id, sendId)),
       )
       .returning();
 
@@ -250,10 +236,7 @@ export class CampaignsRepository {
         errorMessage,
       })
       .where(
-        and(
-          eq(schema.campaignSends.businessId, businessId),
-          eq(schema.campaignSends.id, sendId),
-        ),
+        and(eq(schema.campaignSends.businessId, businessId), eq(schema.campaignSends.id, sendId)),
       )
       .returning();
 

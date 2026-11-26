@@ -122,4 +122,3 @@ export interface StopImpersonatingDto {
   success: boolean;
   message: string;
 }
-

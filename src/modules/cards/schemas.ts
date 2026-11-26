@@ -5,38 +5,22 @@ import { isValidEgyptianPhone } from '@/platform/phone.js';
 
 export const cardsLookupQuerySchema = z
   .object({
-    token: z
-      .string()
-      .trim()
-      .optional()
-      .openapi({
-        example: 'tok_0123456789abcdef0123456789abcdef0123456789abcdef',
-        description: 'Plain card token scanned from customer card QR/barcode',
-      }),
-    phone: z
-      .string()
-      .trim()
-      .optional()
-      .openapi({
-        example: '01012345678',
-        description: 'Customer Egyptian mobile phone number',
-      }),
-    programId: z
-      .string()
-      .trim()
-      .optional()
-      .openapi({
-        example: 'prg_01hy4abc123',
-        description: 'Optional program ID to disambiguate when customer has multiple cards',
-      }),
-    branchId: z
-      .string()
-      .trim()
-      .optional()
-      .openapi({
-        example: 'brn_main_1',
-        description: 'Optional branch ID for staff terminal context',
-      }),
+    token: z.string().trim().optional().openapi({
+      example: 'tok_0123456789abcdef0123456789abcdef0123456789abcdef',
+      description: 'Plain card token scanned from customer card QR/barcode',
+    }),
+    phone: z.string().trim().optional().openapi({
+      example: '01012345678',
+      description: 'Customer Egyptian mobile phone number',
+    }),
+    programId: z.string().trim().optional().openapi({
+      example: 'prg_01hy4abc123',
+      description: 'Optional program ID to disambiguate when customer has multiple cards',
+    }),
+    branchId: z.string().trim().optional().openapi({
+      example: 'brn_main_1',
+      description: 'Optional branch ID for staff terminal context',
+    }),
   })
   .superRefine((data, ctx) => {
     const hasToken = Boolean(data.token);

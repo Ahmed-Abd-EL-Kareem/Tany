@@ -6,20 +6,14 @@ export const googleCallbackBodySchema = z.object({
   eventType: z
     .enum(['save', 'del', 'delete'])
     .openapi({ example: 'save', description: 'Google Wallet pass event type' }),
-  objectId: z
-    .string()
-    .min(1)
-    .openapi({
-      example: '3388000000023247971.tany_dev_card_1',
-      description: 'Google Wallet pass object ID',
-    }),
-  classId: z
-    .string()
-    .optional()
-    .openapi({
-      example: '3388000000023247971.tany_dev_prog_1',
-      description: 'Optional Google Wallet class ID',
-    }),
+  objectId: z.string().min(1).openapi({
+    example: '3388000000023247971.tany_dev_card_1',
+    description: 'Google Wallet pass object ID',
+  }),
+  classId: z.string().optional().openapi({
+    example: '3388000000023247971.tany_dev_prog_1',
+    description: 'Optional Google Wallet class ID',
+  }),
 });
 
 export const googleCallbackResponseSchema = z.object({
@@ -36,20 +30,23 @@ export type GoogleCallbackResponse = z.infer<typeof googleCallbackResponseSchema
 export function verifyCallbackSignature(
   signatureHeader: string | undefined,
   body: unknown,
-  secret: string
+  secret: string,
 ): boolean {
   if (!signatureHeader || !secret || typeof signatureHeader !== 'string') {
     return false;
   }
 
   // Support direct secret token matching (e.g. Bearer <token>) or HMAC-SHA256 signature
-  const cleanHeader = signatureHeader.replace(/^Bearer\s+/i, '').replace(/^sha256=/i, '').trim();
+  const cleanHeader = signatureHeader
+    .replace(/^Bearer\s+/i, '')
+    .replace(/^sha256=/i, '')
+    .trim();
 
   // If header directly matches secret token
   if (cleanHeader.length === secret.length) {
     const isTokenMatch = crypto.timingSafeEqual(
       Buffer.from(cleanHeader, 'utf-8'),
-      Buffer.from(secret, 'utf-8')
+      Buffer.from(secret, 'utf-8'),
     );
     if (isTokenMatch) return true;
   }
@@ -64,6 +61,6 @@ export function verifyCallbackSignature(
 
   return crypto.timingSafeEqual(
     Buffer.from(cleanHeader, 'utf-8'),
-    Buffer.from(expectedHmac, 'utf-8')
+    Buffer.from(expectedHmac, 'utf-8'),
   );
 }

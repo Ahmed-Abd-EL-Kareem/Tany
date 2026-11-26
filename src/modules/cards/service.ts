@@ -109,7 +109,10 @@ export class CardsService {
       // Concurrency resilience: if a race condition occurred and another request
       // inserted the card between findByProgramAndCustomer and create, fetch and return it
       const isUniqueViolation =
-        (typeof err === 'object' && err !== null && 'code' in err && (err as { code: string }).code === '23505') ||
+        (typeof err === 'object' &&
+          err !== null &&
+          'code' in err &&
+          (err as { code: string }).code === '23505') ||
         (typeof err === 'object' &&
           err !== null &&
           'cause' in err &&

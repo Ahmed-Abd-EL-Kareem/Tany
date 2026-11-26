@@ -13,12 +13,7 @@ import {
 } from './upload.js';
 import { NotFoundError } from '@/platform/errors.js';
 import type { BusinessBrand } from '@/db/schema/brand.js';
-import type {
-  UpdateBrandInput,
-  PublicBrandDto,
-  BrandRadius,
-  BrandFontKey,
-} from './schemas.js';
+import type { UpdateBrandInput, PublicBrandDto, BrandRadius, BrandFontKey } from './schemas.js';
 
 export interface BrandServiceDependencies {
   repository?: BrandRepository;

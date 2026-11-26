@@ -174,7 +174,9 @@ registerRoute({
   tags: ['Admin', 'Business'],
   request: {
     params: z.object({
-      id: z.string().openapi({ description: 'Business ID to reactivate', example: 'biz_01hy4abc123' }),
+      id: z
+        .string()
+        .openapi({ description: 'Business ID to reactivate', example: 'biz_01hy4abc123' }),
     }),
   },
   responses: {

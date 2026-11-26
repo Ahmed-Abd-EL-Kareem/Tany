@@ -16,7 +16,10 @@ describe('Middleware / Rate Limiter (Redis-backed)', () => {
     };
   });
 
-  function createTestApp(limiter: ReturnType<typeof createRateLimiter>, trustProxy: boolean | number = false) {
+  function createTestApp(
+    limiter: ReturnType<typeof createRateLimiter>,
+    trustProxy: boolean | number = false,
+  ) {
     const app = express();
     app.set('trust proxy', trustProxy);
     app.use(limiter);

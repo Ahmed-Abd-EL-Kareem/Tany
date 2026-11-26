@@ -40,8 +40,7 @@ export async function recordFailedAttempt(
   const redis = options.redisClient ?? getRedisClient();
   const maxAttempts = options.maxAttempts ?? config.LOCKOUT_MAX_ATTEMPTS;
   const windowSeconds = options.windowSeconds ?? config.LOCKOUT_WINDOW_SECONDS;
-  const lockoutDurationSeconds =
-    options.lockoutDurationSeconds ?? config.LOCKOUT_WINDOW_SECONDS;
+  const lockoutDurationSeconds = options.lockoutDurationSeconds ?? config.LOCKOUT_WINDOW_SECONDS;
   const bus = options.eventBus ?? defaultEventBus;
 
   const idHash = hashLockoutIdentifier(options.identifier);

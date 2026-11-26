@@ -47,4 +47,3 @@ describe('Platform / OpenAPI Registry', () => {
     );
   });
 });
-

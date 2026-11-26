@@ -7,7 +7,7 @@ import { assertSafeGoogleWalletRedirect } from '@/platform/security.js';
 import { config as globalConfig } from '@/config/env.js';
 
 export function createGetGoogleWalletSaveLinkHandler(
-  service: WalletService = defaultWalletService
+  service: WalletService = defaultWalletService,
 ): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -34,17 +34,14 @@ export function createGetGoogleWalletSaveLinkHandler(
 
 export function createGoogleCallbackHandler(
   service: WalletService = defaultWalletService,
-  callbackSecret?: string
+  callbackSecret?: string,
 ): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const signatureHeader =
-        (req.headers['x-goog-signature'] as string) ||
-        (req.headers['authorization'] as string);
+        (req.headers['x-goog-signature'] as string) || (req.headers['authorization'] as string);
 
-      const secret =
-        callbackSecret ??
-        globalConfig.GOOGLE_WALLET_CALLBACK_SECRET;
+      const secret = callbackSecret ?? globalConfig.GOOGLE_WALLET_CALLBACK_SECRET;
 
       if (!secret) {
         throw new UnauthorizedError('Google Wallet callback secret is not configured');

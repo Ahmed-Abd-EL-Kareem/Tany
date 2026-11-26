@@ -1,8 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-  validateSuperadminPassword,
-  seedSuperadmin,
-} from '@/modules/auth/superadmin.js';
+import { validateSuperadminPassword, seedSuperadmin } from '@/modules/auth/superadmin.js';
 import { AppError } from '@/platform/errors.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '@/db/schema/index.js';
@@ -12,12 +9,8 @@ describe('Superadmin Seed and Password Validation', () => {
     it('throws AppError if password is missing or empty', () => {
       expect(() => validateSuperadminPassword('')).toThrow(AppError);
       expect(() => validateSuperadminPassword('   ')).toThrow(AppError);
-      expect(() =>
-        validateSuperadminPassword(null as unknown as string),
-      ).toThrow(AppError);
-      expect(() =>
-        validateSuperadminPassword(undefined as unknown as string),
-      ).toThrow(AppError);
+      expect(() => validateSuperadminPassword(null as unknown as string)).toThrow(AppError);
+      expect(() => validateSuperadminPassword(undefined as unknown as string)).toThrow(AppError);
     });
 
     it('throws AppError if password is shorter than 8 characters', () => {
@@ -27,9 +20,7 @@ describe('Superadmin Seed and Password Validation', () => {
 
     it('passes without error when password is at least 8 characters long', () => {
       expect(() => validateSuperadminPassword('12345678')).not.toThrow();
-      expect(() =>
-        validateSuperadminPassword('secure_superadmin_password_123!'),
-      ).not.toThrow();
+      expect(() => validateSuperadminPassword('secure_superadmin_password_123!')).not.toThrow();
     });
   });
 

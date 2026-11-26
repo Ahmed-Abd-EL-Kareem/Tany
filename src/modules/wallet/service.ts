@@ -28,7 +28,10 @@ export interface WalletServiceDependencies {
     getProgramById(businessId: string, id: string): Promise<Program | null>;
   };
   programsRepository?: {
-    list(businessId: string, filters: { page: number; limit: number }): Promise<{ items: Program[] }>;
+    list(
+      businessId: string,
+      filters: { page: number; limit: number },
+    ): Promise<{ items: Program[] }>;
   };
   brandService?: {
     getBrand(explicitBusinessId?: string): Promise<BusinessBrand>;
@@ -53,7 +56,10 @@ export class WalletService {
     getProgramById(businessId: string, id: string): Promise<Program | null>;
   };
   private programsRepository: {
-    list(businessId: string, filters: { page: number; limit: number }): Promise<{ items: Program[] }>;
+    list(
+      businessId: string,
+      filters: { page: number; limit: number },
+    ): Promise<{ items: Program[] }>;
   };
   private brandService: {
     getBrand(explicitBusinessId?: string): Promise<BusinessBrand>;
@@ -117,7 +123,9 @@ export class WalletService {
   async syncProgramClass(businessId: string, programId: string): Promise<WalletClass> {
     const program = await this.programsService.getProgramById(businessId, programId);
     if (!program) {
-      throw new NotFoundError(`Program with id '${programId}' not found for business '${businessId}'`);
+      throw new NotFoundError(
+        `Program with id '${programId}' not found for business '${businessId}'`,
+      );
     }
 
     let brand: BusinessBrand | null = null;
@@ -260,7 +268,7 @@ export class WalletService {
   }
 
   async handleWalletCallback(
-    body: GoogleCallbackBody
+    body: GoogleCallbackBody,
   ): Promise<{ received: boolean; eventType: string; objectId: string }> {
     const isInactive = body.eventType === 'del' || body.eventType === 'delete';
     const newState = isInactive ? 'INACTIVE' : 'ACTIVE';
@@ -269,7 +277,7 @@ export class WalletService {
     if (!updated) {
       logger.warn(
         { objectId: body.objectId, eventType: body.eventType },
-        'Received wallet callback for unknown object ID'
+        'Received wallet callback for unknown object ID',
       );
     }
 
@@ -350,10 +358,7 @@ export class WalletService {
       return 0;
     }
 
-    const deactivated = await this.repository.deactivateObjectsByCardIds(
-      businessId,
-      targetCardIds,
-    );
+    const deactivated = await this.repository.deactivateObjectsByCardIds(businessId, targetCardIds);
     if (deactivated.length === 0) {
       return 0;
     }

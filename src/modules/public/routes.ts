@@ -14,11 +14,7 @@ import {
   requestPublicOtpHandler,
   verifyPublicOtpHandler,
 } from './controller.js';
-import {
-  joinIpRateLimiter,
-  joinPhoneRateLimiter,
-  publicCardRateLimiter,
-} from './rate-limit.js';
+import { joinIpRateLimiter, joinPhoneRateLimiter, publicCardRateLimiter } from './rate-limit.js';
 
 export const publicRouter = Router();
 

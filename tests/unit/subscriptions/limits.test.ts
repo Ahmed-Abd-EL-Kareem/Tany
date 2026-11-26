@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Request, Response, NextFunction } from 'express';
-import {
-  SubscriptionPlanLimitChecker,
-  requireFeature,
-} from '@/modules/subscriptions/index.js';
+import { SubscriptionPlanLimitChecker, requireFeature } from '@/modules/subscriptions/index.js';
 import { runWithTenantContext, type TenantContext } from '@/platform/tenant-context.js';
 import {
   ForbiddenError,
@@ -92,7 +89,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
   describe('Branches Limit Enforcement', () => {
     it('permits branch creation when active branches count is below plan limit', async () => {
       mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValue({
-        plan: createMockPlan({ limits: { maxBranches: 3, maxStaff: 5, maxPrograms: 2, features: {} } }),
+        plan: createMockPlan({
+          limits: { maxBranches: 3, maxStaff: 5, maxPrograms: 2, features: {} },
+        }),
       });
       mockBranchesRepo.countActive.mockResolvedValue(2);
 
@@ -102,7 +101,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
 
     it('rejects branch creation with 403 PLAN_LIMIT_EXCEEDED when limit is reached', async () => {
       mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValue({
-        plan: createMockPlan({ limits: { maxBranches: 1, maxStaff: 5, maxPrograms: 2, features: {} } }),
+        plan: createMockPlan({
+          limits: { maxBranches: 1, maxStaff: 5, maxPrograms: 2, features: {} },
+        }),
       });
       mockBranchesRepo.countActive.mockResolvedValue(1);
 
@@ -124,7 +125,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
 
     it('always permits branch creation when plan has unlimited branches (-1)', async () => {
       mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValue({
-        plan: createMockPlan({ limits: { maxBranches: -1, maxStaff: 5, maxPrograms: 2, features: {} } }),
+        plan: createMockPlan({
+          limits: { maxBranches: -1, maxStaff: 5, maxPrograms: 2, features: {} },
+        }),
       });
       mockBranchesRepo.countActive.mockResolvedValue(50);
 
@@ -136,7 +139,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
   describe('Staff Limit Enforcement', () => {
     it('permits staff creation when active staff count is below limit', async () => {
       mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValue({
-        plan: createMockPlan({ limits: { maxBranches: 1, maxStaff: 3, maxPrograms: 1, features: {} } }),
+        plan: createMockPlan({
+          limits: { maxBranches: 1, maxStaff: 3, maxPrograms: 1, features: {} },
+        }),
       });
       mockStaffRepo.countActive.mockResolvedValue(2);
 
@@ -146,7 +151,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
 
     it('rejects staff creation with 403 PLAN_LIMIT_EXCEEDED when limit is reached', async () => {
       mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValue({
-        plan: createMockPlan({ limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 1, features: {} } }),
+        plan: createMockPlan({
+          limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 1, features: {} },
+        }),
       });
       mockStaffRepo.countActive.mockResolvedValue(2);
 
@@ -168,7 +175,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
 
     it('always permits staff creation when plan has unlimited staff (-1)', async () => {
       mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValue({
-        plan: createMockPlan({ limits: { maxBranches: 1, maxStaff: -1, maxPrograms: 1, features: {} } }),
+        plan: createMockPlan({
+          limits: { maxBranches: 1, maxStaff: -1, maxPrograms: 1, features: {} },
+        }),
       });
       mockStaffRepo.countActive.mockResolvedValue(100);
 
@@ -180,7 +189,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
   describe('Programs Limit Enforcement', () => {
     it('permits program creation when non-archived programs count is below limit', async () => {
       mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValue({
-        plan: createMockPlan({ limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 2, features: {} } }),
+        plan: createMockPlan({
+          limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 2, features: {} },
+        }),
       });
       mockProgramsRepo.countNonArchived.mockResolvedValue(1);
 
@@ -190,7 +201,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
 
     it('rejects program creation with 403 PLAN_LIMIT_EXCEEDED when limit is reached', async () => {
       mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValue({
-        plan: createMockPlan({ limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 1, features: {} } }),
+        plan: createMockPlan({
+          limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 1, features: {} },
+        }),
       });
       mockProgramsRepo.countNonArchived.mockResolvedValue(1);
 
@@ -212,7 +225,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
 
     it('always permits program creation when plan has unlimited programs (-1)', async () => {
       mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValue({
-        plan: createMockPlan({ limits: { maxBranches: 1, maxStaff: 2, maxPrograms: -1, features: {} } }),
+        plan: createMockPlan({
+          limits: { maxBranches: 1, maxStaff: 2, maxPrograms: -1, features: {} },
+        }),
       });
       mockProgramsRepo.countNonArchived.mockResolvedValue(20);
 
@@ -223,13 +238,19 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
 
   describe('Immediate Unblocking on Plan Upgrade', () => {
     it('blocks when count matches Starter plan (1 branch) then immediately allows when upgraded to Growth (5 branches)', async () => {
-      const starterPlan = createMockPlan({ limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 1, features: {} } });
-      const growthPlan = createMockPlan({ limits: { maxBranches: 5, maxStaff: 10, maxPrograms: 5, features: {} } });
+      const starterPlan = createMockPlan({
+        limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 1, features: {} },
+      });
+      const growthPlan = createMockPlan({
+        limits: { maxBranches: 5, maxStaff: 10, maxPrograms: 5, features: {} },
+      });
 
       mockBranchesRepo.countActive.mockResolvedValue(1);
 
       // 1. On starter plan, count = 1 -> blocked
-      mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValueOnce({ plan: starterPlan });
+      mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValueOnce({
+        plan: starterPlan,
+      });
       await expect(checker.checkBranchLimit(businessId)).rejects.toThrow(PlanLimitExceededError);
 
       // 2. Upgraded to growth plan, count = 1 -> allowed
@@ -241,7 +262,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
   describe('Feature Flag Gating', () => {
     it('allows access when feature is enabled in plan', async () => {
       mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValue({
-        plan: createMockPlan({ limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 1, features: { export: true } } }),
+        plan: createMockPlan({
+          limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 1, features: { export: true } },
+        }),
       });
 
       await expect(checker.checkFeature(businessId, 'export')).resolves.toBeUndefined();
@@ -249,7 +272,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
 
     it('rejects with 403 FEATURE_NOT_INCLUDED when feature is disabled or missing', async () => {
       mockSubsRepo.findSubscriptionWithPlanByBusinessId.mockResolvedValue({
-        plan: createMockPlan({ limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 1, features: { export: false } } }),
+        plan: createMockPlan({
+          limits: { maxBranches: 1, maxStaff: 2, maxPrograms: 1, features: { export: false } },
+        }),
       });
 
       try {
@@ -325,7 +350,9 @@ describe('Subscriptions Plan Limits & Feature Gating (Step 7.3)', () => {
     });
 
     it('passes FeatureNotIncludedError to next() when feature is missing', async () => {
-      const expectedError = new FeatureNotIncludedError('Feature not included', { feature: 'export' });
+      const expectedError = new FeatureNotIncludedError('Feature not included', {
+        feature: 'export',
+      });
       checker.checkFeature = vi.fn().mockRejectedValue(expectedError);
       const middleware = requireFeature('export', checker);
 

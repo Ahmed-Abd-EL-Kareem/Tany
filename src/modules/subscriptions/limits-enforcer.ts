@@ -3,10 +3,7 @@ import {
   SubscriptionsRepository,
   subscriptionsRepository as defaultSubsRepo,
 } from './repository.js';
-import {
-  SubscriptionsService,
-  subscriptionsService as defaultSubsService,
-} from './service.js';
+import { SubscriptionsService, subscriptionsService as defaultSubsService } from './service.js';
 import {
   BranchesRepository,
   branchesRepository as defaultBranchesRepo,
@@ -121,10 +118,11 @@ export class SubscriptionPlanLimitChecker
 
     const current = await this.branchesRepo.countActive(businessId);
     if (current >= limit) {
-      throw new PlanLimitExceededError(
-        `Plan limit for branches reached (${current}/${limit})`,
-        { resource: 'branches', limit, current },
-      );
+      throw new PlanLimitExceededError(`Plan limit for branches reached (${current}/${limit})`, {
+        resource: 'branches',
+        limit,
+        current,
+      });
     }
   }
 
@@ -137,10 +135,11 @@ export class SubscriptionPlanLimitChecker
 
     const current = await this.staffRepo.countActive(businessId);
     if (current >= limit) {
-      throw new PlanLimitExceededError(
-        `Plan limit for staff reached (${current}/${limit})`,
-        { resource: 'staff', limit, current },
-      );
+      throw new PlanLimitExceededError(`Plan limit for staff reached (${current}/${limit})`, {
+        resource: 'staff',
+        limit,
+        current,
+      });
     }
   }
 
@@ -153,10 +152,11 @@ export class SubscriptionPlanLimitChecker
 
     const current = await this.programsRepo.countNonArchived(businessId);
     if (current >= limit) {
-      throw new PlanLimitExceededError(
-        `Plan limit for programs reached (${current}/${limit})`,
-        { resource: 'programs', limit, current },
-      );
+      throw new PlanLimitExceededError(`Plan limit for programs reached (${current}/${limit})`, {
+        resource: 'programs',
+        limit,
+        current,
+      });
     }
   }
 
@@ -164,17 +164,18 @@ export class SubscriptionPlanLimitChecker
     const plan = await this.getEffectivePlan(businessId);
     const hasFeature = Boolean(plan.limits?.features?.[feature]);
     if (!hasFeature) {
-      throw new FeatureNotIncludedError(
-        `Feature '${feature}' is not included in current plan`,
-        { feature },
-      );
+      throw new FeatureNotIncludedError(`Feature '${feature}' is not included in current plan`, {
+        feature,
+      });
     }
   }
 
-  async getMonthlyMessageQuota(businessId: string, now: Date = new Date()): Promise<MessageQuotaStatus> {
+  async getMonthlyMessageQuota(
+    businessId: string,
+    now: Date = new Date(),
+  ): Promise<MessageQuotaStatus> {
     const plan = await this.getEffectivePlan(businessId);
-    const limit =
-      plan.limits?.maxMonthlyMessages ?? DEFAULT_PLAN_MESSAGE_LIMITS[plan.slug] ?? 100;
+    const limit = plan.limits?.maxMonthlyMessages ?? DEFAULT_PLAN_MESSAGE_LIMITS[plan.slug] ?? 100;
     const used = await this.messageLogsRepo.countMonthlySent(businessId, now);
 
     if (limit === -1) {

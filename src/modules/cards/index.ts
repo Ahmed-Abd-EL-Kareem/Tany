@@ -22,10 +22,7 @@ export {
   isValidCardTokenFormat,
   verifyCardToken,
 } from './tokens.js';
-export {
-  createCardsLookupHandler,
-  cardsLookupHandler,
-} from './controller.js';
+export { createCardsLookupHandler, cardsLookupHandler } from './controller.js';
 export { registerCardsSubscribers } from './subscribers.js';
 export {
   cardsLookupQuerySchema,

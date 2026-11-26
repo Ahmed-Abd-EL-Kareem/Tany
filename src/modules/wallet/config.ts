@@ -34,12 +34,15 @@ export const walletConfigSchema = z.object({
       {
         message:
           'GOOGLE_WALLET_PRIVATE_KEY must contain valid PEM markers (-----BEGIN PRIVATE KEY----- ... -----END PRIVATE KEY-----)',
-      }
+      },
     ),
   classPrefix: z
     .string()
     .min(1)
-    .regex(/^[a-zA-Z0-9_-]+$/, 'GOOGLE_WALLET_CLASS_PREFIX must contain only alphanumeric, underscores, or dashes')
+    .regex(
+      /^[a-zA-Z0-9_-]+$/,
+      'GOOGLE_WALLET_CLASS_PREFIX must contain only alphanumeric, underscores, or dashes',
+    )
     .default('tany'),
 });
 
@@ -58,7 +61,9 @@ export function isWalletConfigured(env: Partial<Record<string, unknown>> = globa
   );
 }
 
-export function parseWalletConfig(env: Partial<Record<string, unknown>> = globalConfig): WalletConfig {
+export function parseWalletConfig(
+  env: Partial<Record<string, unknown>> = globalConfig,
+): WalletConfig {
   const rawIssuerId = env.GOOGLE_WALLET_ISSUER_ID;
   const rawSaEmail = env.GOOGLE_WALLET_SA_EMAIL;
   const rawPrivateKey = env.GOOGLE_WALLET_PRIVATE_KEY;
@@ -72,8 +77,14 @@ export function parseWalletConfig(env: Partial<Record<string, unknown>> = global
   });
 
   if (!result.success) {
-    const errorDetails = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', ');
-    throw new AppError(500, 'WALLET_CONFIG_ERROR', `Google Wallet configuration error: ${errorDetails}`);
+    const errorDetails = result.error.issues
+      .map((i) => `${i.path.join('.')}: ${i.message}`)
+      .join(', ');
+    throw new AppError(
+      500,
+      'WALLET_CONFIG_ERROR',
+      `Google Wallet configuration error: ${errorDetails}`,
+    );
   }
 
   return {

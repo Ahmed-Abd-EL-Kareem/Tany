@@ -1,12 +1,7 @@
 import { eq, and, count, not, desc, lte, isNotNull, inArray } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
-import type {
-  Plan,
-  NewPlan,
-  Subscription,
-  NewSubscription,
-} from '@/db/schema/subscriptions.js';
+import type { Plan, NewPlan, Subscription, NewSubscription } from '@/db/schema/subscriptions.js';
 import type { SubscriptionWithPlan } from './types.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 

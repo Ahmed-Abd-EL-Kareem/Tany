@@ -56,8 +56,7 @@ export class CustomersService {
     this.idGenerator = deps.idGenerator ?? generateUuid;
     this.defaultPrivacyPolicyVersion =
       deps.defaultPrivacyPolicyVersion ?? config.PRIVACY_POLICY_VERSION;
-    this.defaultConsentTextVersion =
-      deps.defaultConsentTextVersion ?? config.CONSENT_TEXT_VERSION;
+    this.defaultConsentTextVersion = deps.defaultConsentTextVersion ?? config.CONSENT_TEXT_VERSION;
   }
 
   async findOrCreateCustomer(input: FindOrCreateCustomerInput): Promise<{
@@ -70,8 +69,7 @@ export class CustomersService {
       normalizedPhone,
     );
 
-    const privacyPolicyVersion =
-      input.privacyPolicyVersion ?? this.defaultPrivacyPolicyVersion;
+    const privacyPolicyVersion = input.privacyPolicyVersion ?? this.defaultPrivacyPolicyVersion;
     const consentTextVersion = input.consentTextVersion ?? this.defaultConsentTextVersion;
 
     if (existing) {
@@ -169,7 +167,10 @@ export class CustomersService {
     } catch (err: unknown) {
       // Concurrency resilience: handle duplicate key error if another request created the customer concurrently
       const isUniqueViolation =
-        (typeof err === 'object' && err !== null && 'code' in err && (err as { code: string }).code === '23505') ||
+        (typeof err === 'object' &&
+          err !== null &&
+          'code' in err &&
+          (err as { code: string }).code === '23505') ||
         (typeof err === 'object' &&
           err !== null &&
           'cause' in err &&
@@ -177,7 +178,10 @@ export class CustomersService {
           (err as { cause: { code?: string } }).cause?.code === '23505');
 
       if (isUniqueViolation) {
-        const fallback = await this.repository.findByBusinessAndPhone(input.businessId, normalizedPhone);
+        const fallback = await this.repository.findByBusinessAndPhone(
+          input.businessId,
+          normalizedPhone,
+        );
         if (fallback) {
           return { customer: fallback, isNew: false };
         }
@@ -253,8 +257,7 @@ export class CustomersService {
     }
 
     const consentSource = input.source ?? 'card_page';
-    const privacyPolicyVersion =
-      input.privacyPolicyVersion ?? this.defaultPrivacyPolicyVersion;
+    const privacyPolicyVersion = input.privacyPolicyVersion ?? this.defaultPrivacyPolicyVersion;
     const consentTextVersion = input.consentTextVersion ?? this.defaultConsentTextVersion;
     const now = new Date();
 
@@ -297,10 +300,7 @@ export class CustomersService {
     return updated;
   }
 
-  async getConsentHistory(
-    businessId: string,
-    customerId: string,
-  ): Promise<ConsentHistoryEntry[]> {
+  async getConsentHistory(businessId: string, customerId: string): Promise<ConsentHistoryEntry[]> {
     const existing = await this.repository.findById(businessId, customerId);
     if (!existing) {
       throw new NotFoundError('Customer not found');

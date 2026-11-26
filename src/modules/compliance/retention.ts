@@ -10,7 +10,10 @@ import { cardsService as defaultCardsService, type CardsService } from '@/module
 import { auditService as defaultAuditService, type AuditService } from '@/modules/audit/index.js';
 import type { LegalHold, LegalHoldScope, RetentionPolicy } from '@/db/schema/compliance.js';
 import { complianceRepository, type ComplianceRepository } from './repository.js';
-import { complianceService as defaultComplianceService, type ComplianceService } from './service.js';
+import {
+  complianceService as defaultComplianceService,
+  type ComplianceService,
+} from './service.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 export const MAX_RETENTION_DAYS = 36500; // 100 years upper bound prevents JS Date overflow

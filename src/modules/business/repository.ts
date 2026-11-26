@@ -41,10 +41,7 @@ export class BusinessRepository {
     return updated ?? null;
   }
 
-  async updateStatus(
-    businessId: string,
-    status: 'active' | 'suspended',
-  ): Promise<Business | null> {
+  async updateStatus(businessId: string, status: 'active' | 'suspended'): Promise<Business | null> {
     const [updated] = await this.db
       .update(schema.businesses)
       .set({
@@ -85,9 +82,7 @@ export class BusinessRepository {
   }
 
   async listAllIds(): Promise<string[]> {
-    const rows = await this.db
-      .select({ id: schema.businesses.id })
-      .from(schema.businesses);
+    const rows = await this.db.select({ id: schema.businesses.id }).from(schema.businesses);
     return rows.map((r) => r.id);
   }
 }

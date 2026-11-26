@@ -4,11 +4,7 @@ export {
   stampsRepository,
   type StampsRepositoryDependencies,
 } from './repository.js';
-export {
-  StampsService,
-  stampsService,
-  type StampsServiceDependencies,
-} from './service.js';
+export { StampsService, stampsService, type StampsServiceDependencies } from './service.js';
 export {
   StampingAnomalyDetector,
   stampingAnomalyDetector,

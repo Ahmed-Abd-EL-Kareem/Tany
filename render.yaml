@@ -11,11 +11,11 @@ services:
       - key: NODE_ENV
         value: production
       - key: PORT
-        value: "4000"
+        value: '4000'
       - key: TRUST_PROXY
-        value: "1"
+        value: '1'
       - key: ENABLE_API_DOCS
-        value: "false"
+        value: 'false'
       - key: JOB_RUNNER_BACKEND
         value: postgres
       - key: MESSAGING_PROVIDER

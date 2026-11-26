@@ -111,7 +111,10 @@ export function registerAuditSubscribers(
         },
       });
     } catch (error) {
-      logger.warn({ error, payload }, 'Failed to record audit log for security.anomaly_detected event');
+      logger.warn(
+        { error, payload },
+        'Failed to record audit log for security.anomaly_detected event',
+      );
     }
   };
 
@@ -132,7 +135,10 @@ export function registerAuditSubscribers(
         },
       });
     } catch (error) {
-      logger.warn({ error, payload }, 'Failed to record audit log for security.lockout_triggered event');
+      logger.warn(
+        { error, payload },
+        'Failed to record audit log for security.lockout_triggered event',
+      );
     }
   };
 

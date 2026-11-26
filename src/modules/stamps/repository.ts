@@ -40,12 +40,7 @@ export class StampsRepository {
     const [transaction] = await this.db
       .select()
       .from(schema.transactions)
-      .where(
-        and(
-          eq(schema.transactions.businessId, businessId),
-          eq(schema.transactions.id, id),
-        ),
-      )
+      .where(and(eq(schema.transactions.businessId, businessId), eq(schema.transactions.id, id)))
       .limit(1);
 
     return transaction ?? null;
@@ -61,11 +56,7 @@ export class StampsRepository {
     return transaction ?? null;
   }
 
-  async getStaffDailyStampCount(
-    businessId: string,
-    staffId: string,
-    since: Date,
-  ): Promise<number> {
+  async getStaffDailyStampCount(businessId: string, staffId: string, since: Date): Promise<number> {
     const [result] = await this.db
       .select({
         total: sql<number>`coalesce(sum(${schema.transactions.qty}), 0)::int`,
@@ -295,7 +286,9 @@ export class StampsRepository {
       }
 
       if (originalTx.type !== 'stamp') {
-        throw new BadRequestError(`Only stamp transactions can be voided (type is ${originalTx.type})`);
+        throw new BadRequestError(
+          `Only stamp transactions can be voided (type is ${originalTx.type})`,
+        );
       }
 
       const origMeta = (originalTx.metadata as Record<string, unknown>) ?? {};
@@ -321,8 +314,7 @@ export class StampsRepository {
       }
 
       // 3. Consistency checks
-      const rewardsEarned =
-        typeof origMeta.rewardsEarned === 'number' ? origMeta.rewardsEarned : 0;
+      const rewardsEarned = typeof origMeta.rewardsEarned === 'number' ? origMeta.rewardsEarned : 0;
       const stampsAdded =
         typeof origMeta.stampsAdded === 'number' ? origMeta.stampsAdded : originalTx.qty;
 
@@ -336,8 +328,7 @@ export class StampsRepository {
       if (rewardsEarned > 0) {
         const prevStamps =
           typeof origMeta.previousStamps === 'number' ? origMeta.previousStamps : 0;
-        const newStamps =
-          typeof origMeta.newStampsTotal === 'number' ? origMeta.newStampsTotal : 0;
+        const newStamps = typeof origMeta.newStampsTotal === 'number' ? origMeta.newStampsTotal : 0;
         stampsDelta = newStamps - prevStamps;
       }
 

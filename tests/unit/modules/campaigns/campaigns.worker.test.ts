@@ -219,7 +219,13 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
       findSubscriptionWithPlanByBusinessId: vi.fn(async () => ({
         plan: {
           slug: 'starter',
-          limits: { maxBranches: 1, maxStaff: 3, maxPrograms: 2, maxMonthlyMessages: 50, features: {} },
+          limits: {
+            maxBranches: 1,
+            maxStaff: 3,
+            maxPrograms: 2,
+            maxMonthlyMessages: 50,
+            features: {},
+          },
         },
       })),
     };

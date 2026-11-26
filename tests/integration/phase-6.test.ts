@@ -160,7 +160,8 @@ describe('Phase 6 Integration Test Suite - Analytics & Reporting', () => {
         name: 'Ali Customer',
       })
       .expect(201);
-    const [c1] = await sql`SELECT id FROM cards WHERE public_id = ${joinC1.body.data.card.publicId}`;
+    const [c1] =
+      await sql`SELECT id FROM cards WHERE public_id = ${joinC1.body.data.card.publicId}`;
     cardA1Id = c1.id;
 
     // Join Customer 2 (Sara) -> Card A2
@@ -171,7 +172,8 @@ describe('Phase 6 Integration Test Suite - Analytics & Reporting', () => {
         name: 'Sara Customer',
       })
       .expect(201);
-    const [c2] = await sql`SELECT id FROM cards WHERE public_id = ${joinC2.body.data.card.publicId}`;
+    const [c2] =
+      await sql`SELECT id FROM cards WHERE public_id = ${joinC2.body.data.card.publicId}`;
     cardA2Id = c2.id;
 
     // Join Customer 3 (Omar) -> Card A3 (Inactive customer)
@@ -182,7 +184,8 @@ describe('Phase 6 Integration Test Suite - Analytics & Reporting', () => {
         name: 'Omar Inactive',
       })
       .expect(201);
-    const [c3] = await sql`SELECT id FROM cards WHERE public_id = ${joinC3.body.data.card.publicId}`;
+    const [c3] =
+      await sql`SELECT id FROM cards WHERE public_id = ${joinC3.body.data.card.publicId}`;
     cardA3Id = c3.id;
 
     // Stamp Card A1: 5 stamps at Branch A1 by Manager
@@ -458,7 +461,9 @@ describe('Phase 6 Integration Test Suite - Analytics & Reporting', () => {
 
       expect(res.body.data.staff.length).toBeGreaterThanOrEqual(2);
 
-      const mona = res.body.data.staff.find((s: { staffId: string }) => s.staffId === managerAUserId);
+      const mona = res.body.data.staff.find(
+        (s: { staffId: string }) => s.staffId === managerAUserId,
+      );
       expect(mona).toBeDefined();
       expect(mona.metrics.stampsIssued).toBe(11);
       expect(mona.metrics.redemptions).toBe(1);
@@ -496,8 +501,12 @@ describe('Phase 6 Integration Test Suite - Analytics & Reporting', () => {
 
       expect(res.body.data.branches).toHaveLength(2);
 
-      const b1 = res.body.data.branches.find((b: { branchId: string }) => b.branchId === branchA1Id);
-      const b2 = res.body.data.branches.find((b: { branchId: string }) => b.branchId === branchA2Id);
+      const b1 = res.body.data.branches.find(
+        (b: { branchId: string }) => b.branchId === branchA1Id,
+      );
+      const b2 = res.body.data.branches.find(
+        (b: { branchId: string }) => b.branchId === branchA2Id,
+      );
 
       expect(b1).toBeDefined();
       expect(b1.visits).toBe(3);
@@ -531,9 +540,7 @@ describe('Phase 6 Integration Test Suite - Analytics & Reporting', () => {
     });
 
     it('rejects unauthenticated request with 401 Unauthorized', async () => {
-      const res = await request(app)
-        .get('/api/v1/analytics/branches')
-        .expect(401);
+      const res = await request(app).get('/api/v1/analytics/branches').expect(401);
 
       expect(res.body.error.code).toBe('UNAUTHORIZED');
     });
@@ -578,7 +585,9 @@ describe('Phase 6 Integration Test Suite - Analytics & Reporting', () => {
   describe('8. Parameter Validation & Date Guardrails', () => {
     it('rejects custom date range where startDate is after endDate with 400', async () => {
       const res = await request(app)
-        .get('/api/v1/analytics/overview?period=custom&startDate=2026-11-20T00:00:00.000Z&endDate=2026-11-10T00:00:00.000Z')
+        .get(
+          '/api/v1/analytics/overview?period=custom&startDate=2026-11-20T00:00:00.000Z&endDate=2026-11-10T00:00:00.000Z',
+        )
         .set('Cookie', ownerACookie)
         .expect(400);
 
@@ -587,7 +596,9 @@ describe('Phase 6 Integration Test Suite - Analytics & Reporting', () => {
 
     it('rejects date range exceeding 366 days with 400', async () => {
       const res = await request(app)
-        .get('/api/v1/analytics/overview?period=custom&startDate=2024-01-01T00:00:00.000Z&endDate=2026-11-20T00:00:00.000Z')
+        .get(
+          '/api/v1/analytics/overview?period=custom&startDate=2024-01-01T00:00:00.000Z&endDate=2026-11-20T00:00:00.000Z',
+        )
         .set('Cookie', ownerACookie)
         .expect(400);
 

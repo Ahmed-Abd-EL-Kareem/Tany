@@ -136,7 +136,9 @@ describe('Inactive Customers Controller & Route (GET /api/v1/analytics/inactive-
   it('allows store owner to retrieve inactive customers with pagination', async () => {
     const app = setupApp(mockService, undefined, { role: 'owner' });
 
-    const res = await request(app).get('/api/v1/analytics/inactive-customers?inactiveDays=30&page=1&limit=10');
+    const res = await request(app).get(
+      '/api/v1/analytics/inactive-customers?inactiveDays=30&page=1&limit=10',
+    );
 
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual([mockCustomerItem]);
@@ -207,7 +209,9 @@ describe('Inactive Customers Controller & Route (GET /api/v1/analytics/inactive-
       staffBranchIds: ['br_branch_1'],
     });
 
-    const res = await request(app).get('/api/v1/analytics/inactive-customers?branchId=br_forbidden');
+    const res = await request(app).get(
+      '/api/v1/analytics/inactive-customers?branchId=br_forbidden',
+    );
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('FORBIDDEN');

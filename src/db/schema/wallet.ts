@@ -22,7 +22,7 @@ export const walletClasses = pgTable(
     index('wallet_classes_business_id_idx').on(table.businessId),
     uniqueIndex('wallet_classes_program_id_unique').on(table.programId),
     uniqueIndex('wallet_classes_class_id_unique').on(table.classId),
-  ]
+  ],
 );
 
 export const walletObjects = pgTable(
@@ -47,7 +47,7 @@ export const walletObjects = pgTable(
     index('wallet_objects_business_id_idx').on(table.businessId),
     uniqueIndex('wallet_objects_card_id_unique').on(table.cardId),
     uniqueIndex('wallet_objects_object_id_unique').on(table.objectId),
-  ]
+  ],
 );
 
 export type WalletClass = typeof walletClasses.$inferSelect;

@@ -225,10 +225,8 @@ describe('Middleware / Auth and Tenancy', () => {
 
       const app = express();
       app.use(resolveTenantContext({ auth: mockAuth, db: mockDb }));
-      app.get(
-        '/owner-or-manager',
-        requireRole('owner', 'manager'),
-        (_req, res) => res.json({ access: 'granted' }),
+      app.get('/owner-or-manager', requireRole('owner', 'manager'), (_req, res) =>
+        res.json({ access: 'granted' }),
       );
       app.use(errorHandler);
 
@@ -259,11 +257,7 @@ describe('Middleware / Auth and Tenancy', () => {
 
       const app = express();
       app.use(resolveTenantContext({ auth: mockAuth, db: mockDb }));
-      app.get(
-        '/owner-only',
-        requireRole('owner'),
-        (_req, res) => res.json({ access: 'granted' }),
-      );
+      app.get('/owner-only', requireRole('owner'), (_req, res) => res.json({ access: 'granted' }));
       app.use(errorHandler);
 
       const res = await request(app).get('/owner-only');

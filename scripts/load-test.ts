@@ -180,7 +180,9 @@ async function main(): Promise<void> {
     });
 
     if (!signInRes.ok) {
-      throw new Error(`Failed to sign in to test account: ${signInRes.status} ${await signInRes.text()}`);
+      throw new Error(
+        `Failed to sign in to test account: ${signInRes.status} ${await signInRes.text()}`,
+      );
     }
 
     const setCookies = signInRes.headers.getSetCookie();
@@ -343,9 +345,15 @@ async function main(): Promise<void> {
   }
 
   // Print Formatted Report
-  console.log('========================================================================================');
-  console.log('                               LOAD TEST RESULTS SUMMARY                                ');
-  console.log('========================================================================================');
+  console.log(
+    '========================================================================================',
+  );
+  console.log(
+    '                               LOAD TEST RESULTS SUMMARY                                ',
+  );
+  console.log(
+    '========================================================================================',
+  );
   console.log(
     'Scenario'.padEnd(38) +
       'Reqs'.padEnd(8) +
@@ -376,7 +384,9 @@ async function main(): Promise<void> {
         statusText,
     );
   }
-  console.log('========================================================================================\n');
+  console.log(
+    '========================================================================================\n',
+  );
 
   console.log('Status code distribution across scenarios:');
   for (const s of statsList) {
@@ -384,10 +394,14 @@ async function main(): Promise<void> {
   }
 
   if (allPassed) {
-    console.log('\nAll performance and resilience gates passed successfully! (Zero 500s, p95 within targets)');
+    console.log(
+      '\nAll performance and resilience gates passed successfully! (Zero 500s, p95 within targets)',
+    );
     process.exit(0);
   } else {
-    console.error('\nFailure: One or more scenarios reported latencies above targets or internal server errors.');
+    console.error(
+      '\nFailure: One or more scenarios reported latencies above targets or internal server errors.',
+    );
     process.exit(1);
   }
 }

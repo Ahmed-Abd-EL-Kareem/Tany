@@ -227,7 +227,9 @@ export class AdminRepository {
       this.db
         .select({ total: count() })
         .from(schema.staffProfiles)
-        .where(and(eq(schema.staffProfiles.businessId, biz.id), eq(schema.staffProfiles.isActive, true))),
+        .where(
+          and(eq(schema.staffProfiles.businessId, biz.id), eq(schema.staffProfiles.isActive, true)),
+        ),
       this.db
         .select({ total: count() })
         .from(schema.programs)
@@ -235,7 +237,9 @@ export class AdminRepository {
       this.db
         .select({ total: count() })
         .from(schema.programs)
-        .where(and(eq(schema.programs.businessId, biz.id), eq(schema.programs.status, 'published'))),
+        .where(
+          and(eq(schema.programs.businessId, biz.id), eq(schema.programs.status, 'published')),
+        ),
       this.db
         .select({ total: count() })
         .from(schema.customers)
@@ -429,25 +433,20 @@ export class AdminRepository {
     }
 
     // 4. Loyalty platform totals
-    const [
-      [programsRes],
-      [customersRes],
-      [cardsRes],
-      [stampsRes],
-      [redeemsRes],
-    ] = await Promise.all([
-      this.db.select({ total: count() }).from(schema.programs),
-      this.db.select({ total: count() }).from(schema.customers),
-      this.db.select({ total: count() }).from(schema.cards),
-      this.db
-        .select({ total: sum(schema.transactions.qty) })
-        .from(schema.transactions)
-        .where(eq(schema.transactions.type, 'stamp')),
-      this.db
-        .select({ total: count() })
-        .from(schema.transactions)
-        .where(eq(schema.transactions.type, 'redeem')),
-    ]);
+    const [[programsRes], [customersRes], [cardsRes], [stampsRes], [redeemsRes]] =
+      await Promise.all([
+        this.db.select({ total: count() }).from(schema.programs),
+        this.db.select({ total: count() }).from(schema.customers),
+        this.db.select({ total: count() }).from(schema.cards),
+        this.db
+          .select({ total: sum(schema.transactions.qty) })
+          .from(schema.transactions)
+          .where(eq(schema.transactions.type, 'stamp')),
+        this.db
+          .select({ total: count() })
+          .from(schema.transactions)
+          .where(eq(schema.transactions.type, 'redeem')),
+      ]);
 
     return {
       businesses: {

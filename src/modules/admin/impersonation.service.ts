@@ -5,16 +5,8 @@ import * as schema from '@/db/schema/index.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { auditService as defaultAuditService, type AuditService } from '@/modules/audit/service.js';
 import { generateUuid } from '@/platform/ids.js';
-import {
-  BadRequestError,
-  NotFoundError,
-  ForbiddenError,
-} from '@/platform/errors.js';
-import type {
-  ImpersonateUserInput,
-  ImpersonateSessionDto,
-  StopImpersonatingDto,
-} from './types.js';
+import { BadRequestError, NotFoundError, ForbiddenError } from '@/platform/errors.js';
+import type { ImpersonateUserInput, ImpersonateSessionDto, StopImpersonatingDto } from './types.js';
 
 export interface ImpersonationServiceDependencies {
   db?: PostgresJsDatabase<typeof schema>;

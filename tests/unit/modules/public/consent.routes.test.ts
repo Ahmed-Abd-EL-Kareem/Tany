@@ -90,10 +90,7 @@ describe('Public Card Consent Route (PATCH /api/v1/public/cards/:publicId/consen
     const app = createTestApp(mockService);
 
     // Missing field
-    await request(app)
-      .patch(`/api/v1/public/cards/${validPublicId}/consent`)
-      .send({})
-      .expect(400);
+    await request(app).patch(`/api/v1/public/cards/${validPublicId}/consent`).send({}).expect(400);
 
     // String instead of boolean
     await request(app)

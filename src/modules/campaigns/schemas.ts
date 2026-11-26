@@ -174,7 +174,10 @@ export const campaignSendSchema = z.object({
   status: campaignSendStatusSchema.openapi({ example: 'sent' }),
   externalId: z.string().nullable().openapi({ example: 'msg_ext_123' }),
   errorMessage: z.string().nullable().openapi({ example: null }),
-  sentAt: z.union([z.string(), z.date()]).nullable().openapi({ example: '2026-11-25T15:30:00.000Z' }),
+  sentAt: z
+    .union([z.string(), z.date()])
+    .nullable()
+    .openapi({ example: '2026-11-25T15:30:00.000Z' }),
   createdAt: z.union([z.string(), z.date()]).openapi({ example: '2026-11-25T15:30:00.000Z' }),
 });
 

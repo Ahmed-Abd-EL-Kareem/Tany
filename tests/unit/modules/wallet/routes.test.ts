@@ -60,7 +60,7 @@ describe('Wallet HTTP Routes (Step 5.3)', () => {
 
     it('returns 404 Not Found when card does not exist', async () => {
       vi.spyOn(walletService, 'getOrCreateCardSaveLink').mockRejectedValue(
-        new NotFoundError('Card not found')
+        new NotFoundError('Card not found'),
       );
 
       const res = await request(app)

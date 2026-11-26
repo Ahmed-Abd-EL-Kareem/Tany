@@ -62,10 +62,7 @@ export class PlanLimitExceededError extends AppError {
 }
 
 export class FeatureNotIncludedError extends AppError {
-  constructor(
-    message = 'Feature not included in current plan',
-    details?: { feature: string },
-  ) {
+  constructor(message = 'Feature not included in current plan', details?: { feature: string }) {
     super(403, 'FEATURE_NOT_INCLUDED', message, details);
   }
 }

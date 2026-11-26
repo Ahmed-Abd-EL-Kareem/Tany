@@ -75,9 +75,9 @@ describe('List Transactions Service (Step 4.6)', () => {
   });
 
   it('rejects employee with 403 Forbidden', async () => {
-    await expect(
-      service.listTransactions(employeeTenant, { page: 1, limit: 20 }),
-    ).rejects.toThrow(ForbiddenError);
+    await expect(service.listTransactions(employeeTenant, { page: 1, limit: 20 })).rejects.toThrow(
+      ForbiddenError,
+    );
   });
 
   it('allows owner to list all transactions across all branches', async () => {

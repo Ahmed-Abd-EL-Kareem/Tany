@@ -268,7 +268,8 @@ registerRoute({
       },
     },
     403: {
-      description: 'Forbidden - only manager or owner can view transactions, or unauthorized branch',
+      description:
+        'Forbidden - only manager or owner can view transactions, or unauthorized branch',
       content: {
         'application/json': {
           schema: errorResponseSchema,

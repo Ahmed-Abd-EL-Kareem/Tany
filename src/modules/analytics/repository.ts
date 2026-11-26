@@ -239,10 +239,7 @@ export class AnalyticsRepository {
             sql`${schema.programs.stampsRequired} - ${schema.cards.stamps}`,
             filter.stampsToReward,
           ),
-          gt(
-            sql`${schema.programs.stampsRequired} - ${schema.cards.stamps}`,
-            0,
-          ),
+          gt(sql`${schema.programs.stampsRequired} - ${schema.cards.stamps}`, 0),
         )!,
       );
     }
@@ -277,21 +274,13 @@ export class AnalyticsRepository {
 
     let orderBy: SQL;
     if (filter.sortBy === 'stamps') {
-      orderBy =
-        filter.sortOrder === 'desc'
-          ? desc(schema.cards.stamps)
-          : asc(schema.cards.stamps);
+      orderBy = filter.sortOrder === 'desc' ? desc(schema.cards.stamps) : asc(schema.cards.stamps);
     } else if (filter.sortBy === 'name') {
       orderBy =
-        filter.sortOrder === 'desc'
-          ? desc(schema.customers.name)
-          : asc(schema.customers.name);
+        filter.sortOrder === 'desc' ? desc(schema.customers.name) : asc(schema.customers.name);
     } else {
       const visitCoalesce = sql`COALESCE(${schema.cards.lastVisitAt}, ${schema.cards.createdAt})`;
-      orderBy =
-        filter.sortOrder === 'desc'
-          ? desc(visitCoalesce)
-          : asc(visitCoalesce);
+      orderBy = filter.sortOrder === 'desc' ? desc(visitCoalesce) : asc(visitCoalesce);
     }
 
     const offset = (filter.page - 1) * filter.limit;
@@ -488,9 +477,7 @@ export class AnalyticsRepository {
       });
     }
 
-    const cardConditions: SQL[] = [
-      eq(schema.cards.businessId, businessId),
-    ];
+    const cardConditions: SQL[] = [eq(schema.cards.businessId, businessId)];
 
     if (branchIds && branchIds.length > 0) {
       cardConditions.push(
@@ -520,10 +507,7 @@ export class AnalyticsRepository {
 
     const outstandingStats = new Map<string, number>();
     for (const r of outstandingRows) {
-      outstandingStats.set(
-        r.programId,
-        Math.max(0, Number(r.rewardsOutstanding ?? 0)),
-      );
+      outstandingStats.set(r.programId, Math.max(0, Number(r.rewardsOutstanding ?? 0)));
     }
 
     return {

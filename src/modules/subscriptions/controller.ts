@@ -1,8 +1,5 @@
 import { type Request, type Response, type NextFunction } from 'express';
-import {
-  subscriptionsService as defaultService,
-  type SubscriptionsService,
-} from './service.js';
+import { subscriptionsService as defaultService, type SubscriptionsService } from './service.js';
 import {
   createPlanBodySchema,
   updatePlanBodySchema,

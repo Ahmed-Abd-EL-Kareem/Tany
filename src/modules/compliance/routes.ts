@@ -2,10 +2,7 @@ import { Router } from 'express';
 import { requireAuth, resolveTenantContext, requireRole } from '@/middleware/auth.js';
 import { validateBody } from '@/middleware/validate.js';
 import { createRateLimiter } from '@/middleware/rate-limit.js';
-import {
-  publicDataRequestBodySchema,
-  handlePrivacyRequestBodySchema,
-} from './schemas.js';
+import { publicDataRequestBodySchema, handlePrivacyRequestBodySchema } from './schemas.js';
 import {
   publicDataRequestHandler,
   listPrivacyRequestsHandler,

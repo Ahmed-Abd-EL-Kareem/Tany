@@ -73,16 +73,16 @@ describe('Card Tokens and Identifiers', () => {
       expect(isValidCardTokenFormat(undefined)).toBe(false);
       expect(isValidCardTokenFormat(12345)).toBe(false);
       expect(isValidCardTokenFormat('')).toBe(false);
-      expect(
-        isValidCardTokenFormat('crd_0123456789abcdef0123456789abcdef0123456789abcdef'),
-      ).toBe(false);
+      expect(isValidCardTokenFormat('crd_0123456789abcdef0123456789abcdef0123456789abcdef')).toBe(
+        false,
+      );
       expect(isValidCardTokenFormat('tok_0123456789abcdef')).toBe(false); // too short
       expect(
         isValidCardTokenFormat('tok_0123456789abcdef0123456789abcdef0123456789abcdef9999'),
       ).toBe(false); // too long
-      expect(
-        isValidCardTokenFormat('tok_0123456789ABCDEF0123456789abcdef0123456789abcdef'),
-      ).toBe(false); // uppercase hex
+      expect(isValidCardTokenFormat('tok_0123456789ABCDEF0123456789abcdef0123456789abcdef')).toBe(
+        false,
+      ); // uppercase hex
       expect(isValidCardTokenFormat('tok_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz')).toBe(
         false,
       ); // non-hex

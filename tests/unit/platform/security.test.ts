@@ -186,7 +186,9 @@ describe('Security Review & Hardening (Step 9.4)', () => {
       } as unknown as ComplianceService;
 
       const mockWalletService = {
-        getOrCreateCardSaveLink: vi.fn().mockResolvedValue({ saveUrl: 'https://pay.google.com/ok' }),
+        getOrCreateCardSaveLink: vi
+          .fn()
+          .mockResolvedValue({ saveUrl: 'https://pay.google.com/ok' }),
       } as unknown as WalletService;
 
       const mockBrandService = {

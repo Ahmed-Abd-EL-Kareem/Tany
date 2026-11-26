@@ -107,9 +107,7 @@ export class ComplianceService {
       input.type,
     );
     if (existingPending) {
-      throw new ConflictError(
-        `A pending ${input.type} request already exists for this customer`,
-      );
+      throw new ConflictError(`A pending ${input.type} request already exists for this customer`);
     }
 
     const created = await this.repository.create({

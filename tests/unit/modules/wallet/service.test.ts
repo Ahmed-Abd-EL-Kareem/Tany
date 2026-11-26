@@ -151,7 +151,7 @@ describe('WalletService', () => {
 
     it('throws NotFoundError if program does not exist or belongs to another business', async () => {
       await expect(service.syncProgramClass('biz-1', 'nonexistent-prog')).rejects.toThrow(
-        NotFoundError
+        NotFoundError,
       );
       await expect(service.syncProgramClass('other-biz', 'prog-1')).rejects.toThrow(NotFoundError);
     });

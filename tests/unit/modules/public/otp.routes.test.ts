@@ -97,9 +97,7 @@ describe('Public OTP Routes & Join Verification (Step 8.3)', () => {
     });
 
     it('rejects missing or invalid phone number', async () => {
-      const res = await request(app)
-        .post('/api/v1/public/otp/send')
-        .send({ phone: '123' });
+      const res = await request(app).post('/api/v1/public/otp/send').send({ phone: '123' });
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('BAD_REQUEST');
@@ -107,9 +105,7 @@ describe('Public OTP Routes & Join Verification (Step 8.3)', () => {
     });
 
     it('handles cooldown rate-limit error with 429', async () => {
-      const res = await request(app)
-        .post('/api/v1/public/otp/send')
-        .send({ phone: '01099999999' });
+      const res = await request(app).post('/api/v1/public/otp/send').send({ phone: '01099999999' });
 
       expect(res.status).toBe(429);
       expect(res.body.error.code).toBe('TOO_MANY_REQUESTS');
@@ -155,13 +151,11 @@ describe('Public OTP Routes & Join Verification (Step 8.3)', () => {
   describe('Join Program Feature-Flag Enforcement', () => {
     it('allows join without OTP when PHONE_OTP_ENABLED is false (default)', async () => {
       // In default config, PHONE_OTP_ENABLED is false
-      const res = await request(app)
-        .post('/api/v1/public/join/morning-coffee')
-        .send({
-          name: 'أحمد محمود',
-          phone: '01012345678',
-          marketingConsent: true,
-        });
+      const res = await request(app).post('/api/v1/public/join/morning-coffee').send({
+        name: 'أحمد محمود',
+        phone: '01012345678',
+        marketingConsent: true,
+      });
 
       expect(res.status).toBe(201);
       expect(res.body.data.card.publicId).toBe('crd_123');
@@ -204,7 +198,7 @@ describe('Public OTP Routes & Join Verification (Step 8.3)', () => {
         })),
       };
       const mockBrandService = {
-        getBrand: vi.fn(async () => ({} as unknown as never)),
+        getBrand: vi.fn(async () => ({}) as unknown as never),
       };
 
       const realService = new PublicJoinService({

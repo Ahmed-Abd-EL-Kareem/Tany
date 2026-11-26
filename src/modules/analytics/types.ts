@@ -269,5 +269,3 @@ export interface GetBranchComparisonOptions {
   referenceDate?: Date;
   bypassCache?: boolean;
 }
-
-

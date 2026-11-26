@@ -1,8 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import {
-  CustomersService,
-  isCustomerEligibleForMarketing,
-} from '@/modules/customers/index.js';
+import { CustomersService, isCustomerEligibleForMarketing } from '@/modules/customers/index.js';
 import type { CustomersRepository } from '@/modules/customers/repository.js';
 import { NotFoundError } from '@/platform/errors.js';
 import type {
@@ -92,7 +89,9 @@ describe('Customers Consent Model & Eligibility', () => {
           return mockCustomers.find((c) => c.businessId === businessId && c.id === id) ?? null;
         },
         findByBusinessAndPhone: async (businessId: string, phone: string) => {
-          return mockCustomers.find((c) => c.businessId === businessId && c.phone === phone) ?? null;
+          return (
+            mockCustomers.find((c) => c.businessId === businessId && c.phone === phone) ?? null
+          );
         },
         create: async (data: NewCustomer) => {
           const created: Customer = {

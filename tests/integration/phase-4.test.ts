@@ -576,10 +576,7 @@ describe('Phase 4 Integration & Concurrency Test Suite - Core Loyalty Engine', (
 
   describe('6. Transactions List & Manager Scoping (Step 4.6)', () => {
     it('rejects employees from viewing transaction history (403)', async () => {
-      await request(app)
-        .get('/api/v1/transactions')
-        .set('Cookie', cashierBCookie)
-        .expect(403);
+      await request(app).get('/api/v1/transactions').set('Cookie', cashierBCookie).expect(403);
     });
 
     it('restricts manager to transactions from their assigned branch', async () => {
@@ -654,15 +651,12 @@ describe('Phase 4 Integration & Concurrency Test Suite - Core Loyalty Engine', (
       const PARALLEL_SUBMISSIONS = 10;
 
       const requests = Array.from({ length: PARALLEL_SUBMISSIONS }, () => {
-        return request(app)
-          .post('/api/v1/stamps')
-          .set('Cookie', ownerACookie)
-          .send({
-            cardId: cardCId,
-            branchId: branch1Id,
-            qty: 2,
-            idempotencyKey: DUPLICATE_KEY,
-          });
+        return request(app).post('/api/v1/stamps').set('Cookie', ownerACookie).send({
+          cardId: cardCId,
+          branchId: branch1Id,
+          qty: 2,
+          idempotencyKey: DUPLICATE_KEY,
+        });
       });
 
       const responses = await Promise.all(requests);
