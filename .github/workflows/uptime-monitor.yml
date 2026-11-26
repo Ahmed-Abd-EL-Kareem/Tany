@@ -1,0 +1,35 @@
+name: Uptime Monitor
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health-check:
+    name: Probe Staging & Production Health
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check staging health endpoint
+        if: vars.STAGING_HEALTH_URL != ''
+        env:
+          HEALTH_URL: ${{ vars.STAGING_HEALTH_URL }}
+        run: |
+          BODY=$(curl -fsSL --max-time 25 "$HEALTH_URL")
+          echo "$BODY" | grep -q '"status":"ok"'
+
+      - name: Check production health endpoint
+        if: vars.PROD_HEALTH_URL != ''
+        env:
+          HEALTH_URL: ${{ vars.PROD_HEALTH_URL }}
+        run: |
+          BODY=$(curl -fsSL --max-time 25 "$HEALTH_URL")
+          echo "$BODY" | grep -q '"status":"ok"'
+
+      - name: Summary when no health URL variables are configured
+        if: vars.STAGING_HEALTH_URL == '' && vars.PROD_HEALTH_URL == ''
+        run: |
+          echo "No STAGING_HEALTH_URL or PROD_HEALTH_URL repository variables configured yet."

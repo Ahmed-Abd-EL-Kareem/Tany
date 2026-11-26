@@ -254,5 +254,27 @@ describe('Config / env validation', () => {
       });
       expect(qstashValid.JOB_RUNNER_BACKEND).toBe('qstash');
     });
+
+    it('validates SENTRY_DSN URL format when provided and treats empty string as undefined', () => {
+      const emptyDsn = parseEnv({
+        ...validBaseEnv,
+        SENTRY_DSN: '   ',
+      });
+      expect(emptyDsn.SENTRY_DSN).toBeUndefined();
+      expect(emptyDsn.SENTRY_TRACES_SAMPLE_RATE).toBe(0);
+
+      const validDsn = parseEnv({
+        ...validBaseEnv,
+        SENTRY_DSN: 'https://publicKey@o123.ingest.sentry.io/456',
+      });
+      expect(validDsn.SENTRY_DSN).toBe('https://publicKey@o123.ingest.sentry.io/456');
+
+      expect(() =>
+        parseEnv({
+          ...validBaseEnv,
+          SENTRY_DSN: 'sntrys_not_a_dsn_url',
+        }),
+      ).toThrowError(/SENTRY_DSN must be a valid http\/https Sentry ingest URL/);
+    });
   });
 });

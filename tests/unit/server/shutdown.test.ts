@@ -1,9 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  createShutdownController,
-  stopServer,
-  resetServerShutdownForTesting,
-} from '@/server.js';
+import { createShutdownController, stopServer, resetServerShutdownForTesting } from '@/server.js';
 
 describe('Server / Graceful Shutdown (Step 10.3)', () => {
   beforeEach(() => {
@@ -18,6 +14,7 @@ describe('Server / Graceful Shutdown (Step 10.3)', () => {
     const clearWalletQueue = vi.fn();
     const closeDb = vi.fn().mockResolvedValue(undefined);
     const closeRedis = vi.fn().mockResolvedValue(undefined);
+    const flushSentry = vi.fn().mockResolvedValue(undefined);
 
     const deps = {
       server: { close: closeHttp },
@@ -27,6 +24,7 @@ describe('Server / Graceful Shutdown (Step 10.3)', () => {
       clearWalletQueue,
       closeDb,
       closeRedis,
+      flushSentry,
     };
 
     const [p1, p2] = [stopServer(deps), stopServer(deps)];
@@ -41,6 +39,7 @@ describe('Server / Graceful Shutdown (Step 10.3)', () => {
     expect(closeHttp).toHaveBeenCalledTimes(1);
     expect(closeDb).toHaveBeenCalledTimes(1);
     expect(closeRedis).toHaveBeenCalledTimes(1);
+    expect(flushSentry).toHaveBeenCalledTimes(1);
   });
 
   it('closes DB and Redis even when HTTP server was never started (server: null)', async () => {

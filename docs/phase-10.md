@@ -25,9 +25,9 @@
 - Updated `.github/workflows/ci.yml` (format, lint, typecheck, `build`, OpenAPI init check, unit/integration tests, Docker build check), added `.github/workflows/deploy.yml` (staging on `main`/`master`, production on `v*` tag, `dry_run` dispatch, GHCR push, pre-deploy Neon recovery branch + migration, and automatic container rollback on failed `/api/v1/health`), updated `docker-compose.prod.yml`, and documented secrets/rollback in `docs/operations/deploy-and-rollback-runbook.md`.
 - Verified via local dry-run deploy checks (Prettier, ESLint, TypeScript, `build`, `docker compose -f docker-compose.prod.yml config`, compiled migration check against Neon, and YAML validation).
 
-### 10.5 Monitoring
-- Uptime monitor, Sentry free tier, log retention, alert on health failures and error spikes.
-- Unit tests: Sentry init only when DSN set; PII scrubbing config.
+### 10.5 Monitoring [Completed]
+- Integrated `@sentry/node` in `src/platform/sentry.ts` (initializes only when `SENTRY_DSN` is set, strict `dataCollection` PII restrictions + `beforeSend`/`beforeBreadcrumb` PII scrubbing, wired to unhandled 500s in `src/middleware/error-handler.ts` and graceful shutdown flush in `src/server.ts`), added bounded Docker log rotation (`docker-compose.prod.yml`), added `.github/workflows/uptime-monitor.yml`, and documented monitoring/alerts in `docs/operations/monitoring-and-alerts.md`.
+- Unit tests: Sentry init only when DSN set, PII scrubbing config, error-handler 500-only capture, and `SENTRY_DSN` URL validation (`tests/unit/platform/sentry.test.ts`, `tests/unit/config/env.test.ts`).
 
 ### 10.6 Smoke tests and pilot checklist
 - Smoke script against staging and production: register, brand, program, join, stamp, wallet link, analytics. Pilot onboarding checklist for the first shops.

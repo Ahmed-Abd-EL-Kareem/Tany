@@ -3,6 +3,7 @@ import { config } from '@/config/env.js';
 import { logger } from '@/config/logger.js';
 import { closeDb } from '@/db/client.js';
 import { closeRedis } from '@/platform/redis.js';
+import { initSentry, flushSentry } from '@/platform/sentry.js';
 import { registerAuditSubscribers } from '@/modules/audit/index.js';
 import { registerCardsSubscribers } from '@/modules/cards/index.js';
 import { registerWalletSubscribers, walletQueue } from '@/modules/wallet/index.js';
@@ -24,6 +25,7 @@ export interface ShutdownDependencies {
   clearWalletQueue?: () => void;
   closeDb?: () => Promise<void>;
   closeRedis?: () => Promise<void>;
+  flushSentry?: () => Promise<void>;
 }
 
 let server: Server | null = null;
@@ -64,6 +66,7 @@ export function createShutdownController(deps: ShutdownDependencies = {}) {
         closeHttpServer(deps.server),
         (deps.closeDb ?? (() => closeDb()))(),
         (deps.closeRedis ?? (() => closeRedis()))(),
+        (deps.flushSentry ?? (() => flushSentry()))(),
       ]);
 
       const failures = results.filter(
@@ -87,6 +90,7 @@ export function createShutdownController(deps: ShutdownDependencies = {}) {
 
 export function startServer(): Server {
   shutdownPromise = null;
+  initSentry();
   registerAuditSubscribers();
   registerCardsSubscribers();
   registerWalletSubscribers();

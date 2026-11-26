@@ -42,97 +42,110 @@ export const envSchema = z
     APP_BASE_URL: z.string().url().default('http://localhost:3000'),
     CORS_ORIGINS: z.string().default('http://localhost:3000'),
 
-    DATABASE_URL: z.string({ error: 'DATABASE_URL is required' }).min(1, 'DATABASE_URL is required'),
+    DATABASE_URL: z
+      .string({ error: 'DATABASE_URL is required' })
+      .min(1, 'DATABASE_URL is required'),
     DATABASE_URL_UNPOOLED: z.string().optional(),
     REDIS_URL: z.string({ error: 'REDIS_URL is required' }).min(1, 'REDIS_URL is required'),
 
-  BETTER_AUTH_SECRET: z
-    .string({ error: 'BETTER_AUTH_SECRET is required' })
-    .min(16, 'BETTER_AUTH_SECRET must be at least 16 characters'),
-  BETTER_AUTH_URL: z.string().url().default('http://localhost:4000'),
-  BETTER_AUTH_API_KEY: z.string().optional(),
-  CARD_TOKEN_SECRET: z
-    .string({ error: 'CARD_TOKEN_SECRET is required' })
-    .min(16, 'CARD_TOKEN_SECRET must be at least 16 characters'),
+    BETTER_AUTH_SECRET: z
+      .string({ error: 'BETTER_AUTH_SECRET is required' })
+      .min(16, 'BETTER_AUTH_SECRET must be at least 16 characters'),
+    BETTER_AUTH_URL: z.string().url().default('http://localhost:4000'),
+    BETTER_AUTH_API_KEY: z.string().optional(),
+    CARD_TOKEN_SECRET: z
+      .string({ error: 'CARD_TOKEN_SECRET is required' })
+      .min(16, 'CARD_TOKEN_SECRET must be at least 16 characters'),
 
-  SUPERADMIN_EMAIL: z.string().email().default('admin@tany.local'),
-  SUPERADMIN_PASSWORD: z.string().min(8).default('change_me_superadmin_password_123!'),
+    SUPERADMIN_EMAIL: z.string().email().default('admin@tany.local'),
+    SUPERADMIN_PASSWORD: z.string().min(8).default('change_me_superadmin_password_123!'),
 
-  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
-  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
-  RATE_LIMIT_AUTH_MAX: z.coerce.number().int().positive().default(10),
-  STAMP_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(60),
+    RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+    RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+    RATE_LIMIT_AUTH_MAX: z.coerce.number().int().positive().default(10),
+    STAMP_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(60),
 
-  ANOMALY_RAPID_STAMP_MAX: z.coerce.number().int().positive().default(5),
-  ANOMALY_RAPID_STAMP_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
-  LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
-  LOCKOUT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
+    ANOMALY_RAPID_STAMP_MAX: z.coerce.number().int().positive().default(5),
+    ANOMALY_RAPID_STAMP_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+    LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+    LOCKOUT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
 
-  MESSAGING_PROVIDER: z.enum(['console', 'baileys', 'cloudapi', 'manual']).default('console'),
-  WHATSAPP_CLOUD_API_TOKEN: z.string().optional(),
-  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
-  WAHA_BASE_URL: z.string().optional(),
-  WAHA_API_KEY: z.string().optional(),
+    MESSAGING_PROVIDER: z.enum(['console', 'baileys', 'cloudapi', 'manual']).default('console'),
+    WHATSAPP_CLOUD_API_TOKEN: z.string().optional(),
+    WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+    WAHA_BASE_URL: z.string().optional(),
+    WAHA_API_KEY: z.string().optional(),
 
-  PHONE_OTP_ENABLED: z
-    .preprocess((val) => val === 'true' || val === true, z.boolean())
-    .default(false),
-  OTP_EXPIRY_SECONDS: z.coerce.number().int().positive().default(300),
-  OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(3),
-  OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().positive().default(60),
+    PHONE_OTP_ENABLED: z
+      .preprocess((val) => val === 'true' || val === true, z.boolean())
+      .default(false),
+    OTP_EXPIRY_SECONDS: z.coerce.number().int().positive().default(300),
+    OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(3),
+    OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().positive().default(60),
 
-  GOOGLE_WALLET_ISSUER_ID: z.string().optional(),
-  GOOGLE_WALLET_SA_EMAIL: z.string().optional(),
-  GOOGLE_WALLET_PRIVATE_KEY: z.string().optional(),
-  GOOGLE_WALLET_CLASS_PREFIX: z.string().default('tany'),
-  GOOGLE_WALLET_CALLBACK_SECRET: z.string().min(16).optional(),
+    GOOGLE_WALLET_ISSUER_ID: z.string().optional(),
+    GOOGLE_WALLET_SA_EMAIL: z.string().optional(),
+    GOOGLE_WALLET_PRIVATE_KEY: z.string().optional(),
+    GOOGLE_WALLET_CLASS_PREFIX: z.string().default('tany'),
+    GOOGLE_WALLET_CALLBACK_SECRET: z.string().min(16).optional(),
 
-  CLOUDINARY_CLOUD_NAME: z.string().optional(),
-  CLOUDINARY_API_KEY: z.string().optional(),
-  CLOUDINARY_API_SECRET: z.string().optional(),
+    CLOUDINARY_CLOUD_NAME: z.string().optional(),
+    CLOUDINARY_API_KEY: z.string().optional(),
+    CLOUDINARY_API_SECRET: z.string().optional(),
 
-  EMAIL_PROVIDER: z.enum(['resend', 'brevo', 'console']).default('resend'),
-  BREVO_API_KEY: z.string().optional(),
-  BREVO_SMTP_HOST: z.string().default('smtp-relay.brevo.com'),
-  BREVO_SMTP_PORT: z.coerce.number().int().default(587),
-  BREVO_SMTP_USER: z.string().optional(),
-  BREVO_SMTP_KEY: z.string().optional(),
-  RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().default('Tany <noreply@itqan.isroot.in>'),
+    EMAIL_PROVIDER: z.enum(['resend', 'brevo', 'console']).default('resend'),
+    BREVO_API_KEY: z.string().optional(),
+    BREVO_SMTP_HOST: z.string().default('smtp-relay.brevo.com'),
+    BREVO_SMTP_PORT: z.coerce.number().int().default(587),
+    BREVO_SMTP_USER: z.string().optional(),
+    BREVO_SMTP_KEY: z.string().optional(),
+    RESEND_API_KEY: z.string().optional(),
+    EMAIL_FROM: z.string().default('Tany <noreply@itqan.isroot.in>'),
 
-  SENTRY_DSN: z.string().optional(),
+    SENTRY_DSN: z.preprocess(
+      (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+      z
+        .string()
+        .url('SENTRY_DSN must be a valid http/https Sentry ingest URL')
+        .refine(
+          (val) => val.startsWith('https://') || val.startsWith('http://'),
+          'SENTRY_DSN must use http:// or https://',
+        )
+        .optional(),
+    ),
+    SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
 
-  PRIVACY_POLICY_VERSION: z
-    .string()
-    .trim()
-    .regex(/^[a-zA-Z0-9._-]{1,40}$/, 'PRIVACY_POLICY_VERSION must match ^[a-zA-Z0-9._-]{1,40}$')
-    .default('2026-11-v1'),
-  CONSENT_TEXT_VERSION: z
-    .string()
-    .trim()
-    .regex(/^[a-zA-Z0-9._-]{1,40}$/, 'CONSENT_TEXT_VERSION must match ^[a-zA-Z0-9._-]{1,40}$')
-    .default('2026-11-v1'),
+    PRIVACY_POLICY_VERSION: z
+      .string()
+      .trim()
+      .regex(/^[a-zA-Z0-9._-]{1,40}$/, 'PRIVACY_POLICY_VERSION must match ^[a-zA-Z0-9._-]{1,40}$')
+      .default('2026-11-v1'),
+    CONSENT_TEXT_VERSION: z
+      .string()
+      .trim()
+      .regex(/^[a-zA-Z0-9._-]{1,40}$/, 'CONSENT_TEXT_VERSION must match ^[a-zA-Z0-9._-]{1,40}$')
+      .default('2026-11-v1'),
 
-  RETENTION_INACTIVE_CUSTOMER_DAYS: z.coerce.number().int().min(30).max(36500).default(730),
-  RETENTION_AUDIT_LOG_DAYS: z.coerce.number().int().min(30).max(36500).default(365),
-  RETENTION_MESSAGE_LOG_DAYS: z.coerce.number().int().min(7).max(36500).default(180),
-  RETENTION_JOB_INTERVAL_MS: z.coerce.number().int().min(0).max(2147483647).default(86400000),
-  RETENTION_BATCH_SIZE: z.coerce.number().int().min(1).max(1000).default(100),
+    RETENTION_INACTIVE_CUSTOMER_DAYS: z.coerce.number().int().min(30).max(36500).default(730),
+    RETENTION_AUDIT_LOG_DAYS: z.coerce.number().int().min(30).max(36500).default(365),
+    RETENTION_MESSAGE_LOG_DAYS: z.coerce.number().int().min(7).max(36500).default(180),
+    RETENTION_JOB_INTERVAL_MS: z.coerce.number().int().min(0).max(2147483647).default(86400000),
+    RETENTION_BATCH_SIZE: z.coerce.number().int().min(1).max(1000).default(100),
 
-  TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(1),
-  ENABLE_API_DOCS: z
-    .preprocess(
-      (val) => (val === undefined || val === '' ? undefined : val === 'true' || val === true),
-      z.boolean().optional(),
-    )
-    .optional(),
+    TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(1),
+    ENABLE_API_DOCS: z
+      .preprocess(
+        (val) => (val === undefined || val === '' ? undefined : val === 'true' || val === true),
+        z.boolean().optional(),
+      )
+      .optional(),
 
-  JOB_RUNNER_BACKEND: z.enum(['memory', 'postgres', 'qstash']).default('memory'),
-  JOB_RUNNER_POLL_INTERVAL_MS: z.coerce.number().int().min(100).max(3600000).default(5000),
-  QSTASH_URL: z.string().url().optional(),
-  QSTASH_TOKEN: z.string().optional(),
-  QSTASH_CURRENT_SIGNING_KEY: z.string().optional(),
-  QSTASH_NEXT_SIGNING_KEY: z.string().optional(),
+    JOB_RUNNER_BACKEND: z.enum(['memory', 'postgres', 'qstash']).default('memory'),
+    JOB_RUNNER_POLL_INTERVAL_MS: z.coerce.number().int().min(100).max(3600000).default(5000),
+    QSTASH_URL: z.string().url().optional(),
+    QSTASH_TOKEN: z.string().optional(),
+    QSTASH_CURRENT_SIGNING_KEY: z.string().optional(),
+    QSTASH_NEXT_SIGNING_KEY: z.string().optional(),
   })
   .superRefine((env, ctx) => {
     if (env.JOB_RUNNER_BACKEND === 'qstash') {
@@ -190,7 +203,11 @@ export const envSchema = z
       });
     }
 
-    const secretFields = ['BETTER_AUTH_SECRET', 'CARD_TOKEN_SECRET', 'SUPERADMIN_PASSWORD'] as const;
+    const secretFields = [
+      'BETTER_AUTH_SECRET',
+      'CARD_TOKEN_SECRET',
+      'SUPERADMIN_PASSWORD',
+    ] as const;
     for (const field of secretFields) {
       if (isPlaceholderSecret(env[field])) {
         ctx.addIssue({
