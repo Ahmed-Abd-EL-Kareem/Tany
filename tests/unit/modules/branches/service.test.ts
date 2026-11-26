@@ -218,8 +218,13 @@ describe('BranchesService', () => {
         create: vi.fn().mockImplementation((val) => Promise.resolve(val)),
       } as unknown as BranchesRepository;
 
+      const mockLimitChecker: BranchPlanLimitChecker = {
+        checkBranchLimit: vi.fn().mockResolvedValue(undefined),
+      };
+
       const service = new BranchesService({
         repository: mockRepo,
+        limitChecker: mockLimitChecker,
         getTenantContext: () => mockOwnerContext,
         idGenerator: () => 'brn_gen_456',
       });
@@ -238,8 +243,13 @@ describe('BranchesService', () => {
         create: vi.fn(),
       } as unknown as BranchesRepository;
 
+      const mockLimitChecker: BranchPlanLimitChecker = {
+        checkBranchLimit: vi.fn().mockResolvedValue(undefined),
+      };
+
       const service = new BranchesService({
         repository: mockRepo,
+        limitChecker: mockLimitChecker,
         getTenantContext: () => mockOwnerContext,
       });
 

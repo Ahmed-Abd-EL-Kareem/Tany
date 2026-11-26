@@ -68,8 +68,13 @@ describe('StaffService', () => {
         }),
       } as unknown as StaffRepository;
 
+      const mockLimitChecker: StaffPlanLimitChecker = {
+        checkStaffLimit: vi.fn().mockResolvedValue(undefined),
+      };
+
       const service = new StaffService({
         repository: mockRepo,
+        limitChecker: mockLimitChecker,
         getTenantContext: () => mockOwnerContext,
       });
 
@@ -118,8 +123,13 @@ describe('StaffService', () => {
         findById: vi.fn().mockResolvedValue(mockEmployeeStaff),
       } as unknown as StaffRepository;
 
+      const mockLimitChecker: StaffPlanLimitChecker = {
+        checkStaffLimit: vi.fn().mockResolvedValue(undefined),
+      };
+
       const service = new StaffService({
         repository: mockRepo,
+        limitChecker: mockLimitChecker,
         getTenantContext: () => mockOwnerContext,
       });
 
@@ -150,8 +160,13 @@ describe('StaffService', () => {
         findById: vi.fn().mockResolvedValue(null),
       } as unknown as StaffRepository;
 
+      const mockLimitChecker: StaffPlanLimitChecker = {
+        checkStaffLimit: vi.fn().mockResolvedValue(undefined),
+      };
+
       const service = new StaffService({
         repository: mockRepo,
+        limitChecker: mockLimitChecker,
         getTenantContext: () => mockOwnerContext,
       });
 
@@ -253,8 +268,13 @@ describe('StaffService', () => {
         findByUserId: vi.fn().mockResolvedValue(mockEmployeeStaff),
       } as unknown as StaffRepository;
 
+      const mockLimitChecker: StaffPlanLimitChecker = {
+        checkStaffLimit: vi.fn().mockResolvedValue(undefined),
+      };
+
       const service = new StaffService({
         repository: mockRepo,
+        limitChecker: mockLimitChecker,
         getTenantContext: () => mockOwnerContext,
       });
 
@@ -311,8 +331,13 @@ describe('StaffService', () => {
         findById: vi.fn().mockResolvedValue(ownerStaffProfile),
       } as unknown as StaffRepository;
 
+      const mockLimitChecker: StaffPlanLimitChecker = {
+        checkStaffLimit: vi.fn().mockResolvedValue(undefined),
+      };
+
       const service = new StaffService({
         repository: mockRepo,
+        limitChecker: mockLimitChecker,
         getTenantContext: () => mockOwnerContext,
       });
 

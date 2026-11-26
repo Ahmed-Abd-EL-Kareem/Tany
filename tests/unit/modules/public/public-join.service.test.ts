@@ -6,11 +6,16 @@ import type { BusinessBrand } from '@/db/schema/brand.js';
 import type { Customer } from '@/db/schema/customers.js';
 import type { Card } from '@/db/schema/cards.js';
 import type { ProgramsRepository } from '@/modules/programs/index.js';
+import type { BusinessRepository } from '@/modules/business/index.js';
 import type { BrandService, ThemeTokens } from '@/modules/brand/index.js';
 import type { CustomersService } from '@/modules/customers/index.js';
 import type { CardsService } from '@/modules/cards/index.js';
 
 describe('PublicJoinService', () => {
+  const createMockBusinessRepo = (): BusinessRepository =>
+    ({
+      findById: vi.fn().mockResolvedValue({ id: 'biz_cafe_1', status: 'active' }),
+    }) as unknown as BusinessRepository;
   const mockPublishedProgram: Program = {
     id: 'prg_pub_1',
     businessId: 'biz_cafe_1',
@@ -98,6 +103,7 @@ describe('PublicJoinService', () => {
 
       const service = new PublicJoinService({
         programsRepository: mockProgramsRepo,
+        businessRepository: createMockBusinessRepo(),
         brandService: mockBrandService,
         defaultPrivacyPolicyVersion: '2026-11-v1',
         defaultConsentTextVersion: '2026-11-v1',
@@ -172,6 +178,7 @@ describe('PublicJoinService', () => {
 
       const service = new PublicJoinService({
         programsRepository: mockProgramsRepo,
+        businessRepository: createMockBusinessRepo(),
         customersService: mockCustomersService,
         cardsService: mockCardsService,
         brandService: mockBrandService,
@@ -218,6 +225,7 @@ describe('PublicJoinService', () => {
 
       const service = new PublicJoinService({
         programsRepository: mockProgramsRepo,
+        businessRepository: createMockBusinessRepo(),
         customersService: mockCustomersService,
         cardsService: mockCardsService,
         brandService: mockBrandService,
@@ -283,6 +291,7 @@ describe('PublicJoinService', () => {
 
       const service = new PublicJoinService({
         cardsService: mockCardsService,
+        businessRepository: createMockBusinessRepo(),
         programsRepository: mockProgramsRepo,
         customersService: mockCustomersService,
         brandService: mockBrandService,
@@ -334,6 +343,7 @@ describe('PublicJoinService', () => {
 
       const service = new PublicJoinService({
         cardsService: mockCardsService,
+        businessRepository: createMockBusinessRepo(),
         programsRepository: mockProgramsRepo,
         customersService: mockCustomersService,
         brandService: mockBrandService,
@@ -361,6 +371,7 @@ describe('PublicJoinService', () => {
 
       const service = new PublicJoinService({
         cardsService: mockCardsService,
+        businessRepository: createMockBusinessRepo(),
         programsRepository: mockProgramsRepo,
         customersService: mockCustomersService,
         brandService: mockBrandService,
@@ -392,6 +403,7 @@ describe('PublicJoinService', () => {
 
       const service = new PublicJoinService({
         programsRepository: mockProgramsRepo,
+        businessRepository: createMockBusinessRepo(),
         customersService: mockCustomersService,
         cardsService: mockCardsService,
         brandService: mockBrandService,
@@ -438,6 +450,7 @@ describe('PublicJoinService', () => {
 
       const service = new PublicJoinService({
         cardsService: mockCardsService,
+        businessRepository: createMockBusinessRepo(),
         customersService: mockCustomersService,
       });
 

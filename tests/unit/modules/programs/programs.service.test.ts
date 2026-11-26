@@ -178,8 +178,13 @@ describe('ProgramsService', () => {
           ),
       } as unknown as ProgramsRepository;
 
+      const mockLimitChecker = {
+        checkProgramLimit: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ProgramPlanLimitChecker;
+
       const service = new ProgramsService({
         repository: mockRepo,
+        limitChecker: mockLimitChecker,
         getTenantContext: () => mockOwnerContext,
         idGenerator: () => 'prg_custom_1',
       });
@@ -200,8 +205,13 @@ describe('ProgramsService', () => {
         slugExists: vi.fn().mockResolvedValue(true),
       } as unknown as ProgramsRepository;
 
+      const mockLimitChecker = {
+        checkProgramLimit: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ProgramPlanLimitChecker;
+
       const service = new ProgramsService({
         repository: mockRepo,
+        limitChecker: mockLimitChecker,
         getTenantContext: () => mockOwnerContext,
       });
 
