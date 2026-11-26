@@ -52,3 +52,22 @@ export function createJoinPhoneRateLimiter(options: RateLimitOptions = {}) {
 
 export const joinIpRateLimiter = createJoinIpRateLimiter();
 export const joinPhoneRateLimiter = createJoinPhoneRateLimiter();
+
+export const PUBLIC_CARD_WINDOW_MS = 60 * 1000; // 1 minute
+export const PUBLIC_CARD_MAX = 60; // max 60 public card views per IP per minute
+
+/**
+ * Creates rate limiter middleware targeting client IP for public card views.
+ * Prevents automated publicId enumeration and scraping.
+ */
+export function createPublicCardRateLimiter(options: RateLimitOptions = {}) {
+  return createRateLimiter({
+    keyPrefix: 'public_card',
+    windowMs: options.windowMs ?? PUBLIC_CARD_WINDOW_MS,
+    maxRequests: options.maxRequests ?? PUBLIC_CARD_MAX,
+    message: 'Too many requests for card details. Please try again later.',
+    ...options,
+  });
+}
+
+export const publicCardRateLimiter = createPublicCardRateLimiter();

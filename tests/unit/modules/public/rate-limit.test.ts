@@ -5,8 +5,10 @@ import crypto from 'node:crypto';
 import {
   createJoinIpRateLimiter,
   createJoinPhoneRateLimiter,
+  createPublicCardRateLimiter,
   JOIN_IP_MAX,
   JOIN_PHONE_MAX,
+  PUBLIC_CARD_MAX,
 } from '@/modules/public/rate-limit.js';
 import { errorHandler } from '@/middleware/error-handler.js';
 import { buildOpenApiDocument } from '@/platform/openapi.js';
@@ -175,6 +177,58 @@ describe('Public Join Abuse Protection & Rate Limiting', () => {
     });
   });
 
+  describe('createPublicCardRateLimiter', () => {
+    function createTestApp(limiter: ReturnType<typeof createPublicCardRateLimiter>) {
+      const app = express();
+      app.set('trust proxy', 1);
+      app.use(limiter);
+      app.get('/cards/:publicId', (_req: Request, res: Response) => res.json({ success: true }));
+      app.use(errorHandler);
+      return app;
+    }
+
+    it('uses rl:public_card:<clientIp> key and allows request under limit', async () => {
+      mockRedis.eval.mockResolvedValue([1, 60000]);
+
+      const limiter = createPublicCardRateLimiter({
+        redisClient: mockRedis as unknown as Redis,
+      });
+
+      const app = createTestApp(limiter);
+      const res = await request(app)
+        .get('/cards/crd_123')
+        .set('X-Forwarded-For', '197.34.12.5')
+        .expect(200);
+
+      expect(res.body.success).toBe(true);
+      expect(mockRedis.eval).toHaveBeenCalledWith(
+        expect.any(String),
+        1,
+        'rl:public_card:197.34.12.5',
+        expect.any(Number),
+      );
+      expect(res.headers['ratelimit-limit']).toBe(String(PUBLIC_CARD_MAX));
+    });
+
+    it('rejects with 429 Too Many Requests when threshold is exceeded', async () => {
+      mockRedis.eval.mockResolvedValue([PUBLIC_CARD_MAX + 1, 30000]);
+
+      const limiter = createPublicCardRateLimiter({
+        redisClient: mockRedis as unknown as Redis,
+      });
+
+      const app = createTestApp(limiter);
+      const res = await request(app)
+        .get('/cards/crd_123')
+        .set('X-Forwarded-For', '197.34.12.5')
+        .expect(429);
+
+      expect(res.body.error.code).toBe('TOO_MANY_REQUESTS');
+      expect(res.body.error.message).toContain('Too many requests for card details');
+      expect(res.headers['retry-after']).toBeDefined();
+    });
+  });
+
   describe('OpenAPI Documentation', () => {
     it('documents 429 Too Many Requests response for POST /api/v1/public/join/{programSlug}', async () => {
       await import('@/modules/public/openapi.js');
@@ -183,6 +237,15 @@ describe('Public Join Abuse Protection & Rate Limiting', () => {
 
       expect(endpoint?.responses?.['429']).toBeDefined();
       expect(endpoint?.responses?.['429']?.description).toContain('Too many join attempts');
+    });
+
+    it('documents 429 Too Many Requests response for GET /api/v1/public/cards/{publicId}', async () => {
+      await import('@/modules/public/openapi.js');
+      const spec = buildOpenApiDocument();
+      const endpoint = spec.paths?.['/api/v1/public/cards/{publicId}']?.get;
+
+      expect(endpoint?.responses?.['429']).toBeDefined();
+      expect(endpoint?.responses?.['429']?.description).toContain('Too many card view requests');
     });
   });
 });

@@ -49,6 +49,10 @@ export {
   JOIN_IP_MAX,
   JOIN_PHONE_WINDOW_MS,
   JOIN_PHONE_MAX,
+  PUBLIC_CARD_WINDOW_MS,
+  PUBLIC_CARD_MAX,
+  createPublicCardRateLimiter,
+  publicCardRateLimiter,
 } from './rate-limit.js';
 
 import './openapi.js';

@@ -140,4 +140,74 @@ describe('Audit Subscribers (Step 4.6)', () => {
 
     cleanup();
   });
+
+  it('subscribes to security.anomaly_detected and records an audit log', async () => {
+    const bus = new TypedEventBus();
+    const mockAudit = {
+      record: vi.fn().mockResolvedValue({}),
+    } as unknown as AuditService;
+
+    const cleanup = registerAuditSubscribers(bus, mockAudit);
+
+    await bus.emit('security.anomaly_detected', {
+      businessId: 'biz_cafe_1',
+      anomalyType: 'rapid_card_stamping',
+      actorId: 'usr_emp_1',
+      cardId: 'crd_1',
+      branchId: 'brn_1',
+      details: { count: 6, threshold: 5 },
+      detectedAt: '2026-11-26T12:00:00.000Z',
+    });
+
+    expect(mockAudit.record).toHaveBeenCalledWith({
+      action: 'security.anomaly_detected',
+      target: 'crd_1',
+      actorId: 'usr_emp_1',
+      businessId: 'biz_cafe_1',
+      metadata: {
+        anomalyType: 'rapid_card_stamping',
+        branchId: 'brn_1',
+        cardId: 'crd_1',
+        details: { count: 6, threshold: 5 },
+        detectedAt: '2026-11-26T12:00:00.000Z',
+      },
+    });
+
+    cleanup();
+  });
+
+  it('subscribes to security.lockout_triggered and records an audit log (mapping absent businessId to null)', async () => {
+    const bus = new TypedEventBus();
+    const mockAudit = {
+      record: vi.fn().mockResolvedValue({}),
+    } as unknown as AuditService;
+
+    const cleanup = registerAuditSubscribers(bus, mockAudit);
+
+    await bus.emit('security.lockout_triggered', {
+      keyPrefix: 'otp',
+      identifierHash: 'abc123hash',
+      attemptCount: 5,
+      lockedUntil: '2026-11-26T12:15:00.000Z',
+      ip: '197.34.12.5',
+      triggeredAt: '2026-11-26T12:00:00.000Z',
+    });
+
+    expect(mockAudit.record).toHaveBeenCalledWith({
+      action: 'security.lockout_triggered',
+      target: 'abc123hash',
+      actorId: null,
+      businessId: null,
+      metadata: {
+        keyPrefix: 'otp',
+        identifierHash: 'abc123hash',
+        attemptCount: 5,
+        lockedUntil: '2026-11-26T12:15:00.000Z',
+        ip: '197.34.12.5',
+        triggeredAt: '2026-11-26T12:00:00.000Z',
+      },
+    });
+
+    cleanup();
+  });
 });

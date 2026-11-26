@@ -48,6 +48,10 @@ describe('Config / env validation', () => {
     expect(env.TRUST_PROXY).toBe(1);
     expect(env.ENABLE_API_DOCS).toBeUndefined();
     expect(env.GOOGLE_WALLET_CALLBACK_SECRET).toBeUndefined();
+    expect(env.ANOMALY_RAPID_STAMP_MAX).toBe(5);
+    expect(env.ANOMALY_RAPID_STAMP_WINDOW_SECONDS).toBe(60);
+    expect(env.LOCKOUT_MAX_ATTEMPTS).toBe(5);
+    expect(env.LOCKOUT_WINDOW_SECONDS).toBe(900);
   });
 
   it('correctly parses PHONE_OTP_ENABLED boolean flag', () => {

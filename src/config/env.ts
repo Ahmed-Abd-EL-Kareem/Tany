@@ -31,6 +31,11 @@ export const envSchema = z.object({
   RATE_LIMIT_AUTH_MAX: z.coerce.number().int().positive().default(10),
   STAMP_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(60),
 
+  ANOMALY_RAPID_STAMP_MAX: z.coerce.number().int().positive().default(5),
+  ANOMALY_RAPID_STAMP_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+  LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  LOCKOUT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
+
   MESSAGING_PROVIDER: z.enum(['console', 'baileys', 'cloudapi', 'manual']).default('console'),
   WHATSAPP_CLOUD_API_TOKEN: z.string().optional(),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),

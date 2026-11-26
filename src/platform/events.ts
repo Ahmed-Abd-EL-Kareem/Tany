@@ -124,6 +124,32 @@ export interface CustomerDeletedPayload {
   deletedAt: string;
 }
 
+export type AnomalyType =
+  | 'rapid_card_stamping'
+  | 'staff_stamping_surge'
+  | 'suspicious_void_frequency'
+  | 'repeated_limit_breach';
+
+export interface SecurityAnomalyPayload {
+  businessId: string;
+  anomalyType: AnomalyType;
+  actorId?: string | null;
+  cardId?: string | null;
+  branchId?: string | null;
+  details: Record<string, unknown>;
+  detectedAt: string;
+}
+
+export interface SecurityLockoutPayload {
+  keyPrefix: string;
+  identifierHash: string;
+  attemptCount: number;
+  lockedUntil: string;
+  ip?: string;
+  businessId?: string;
+  triggeredAt: string;
+}
+
 export interface DomainEventMap {
   'business.registered': BusinessRegisteredPayload;
   'business.updated': BusinessUpdatedPayload;
@@ -141,6 +167,8 @@ export interface DomainEventMap {
   'subscription.changed': SubscriptionChangedPayload;
   'subscription.expired': SubscriptionExpiredPayload;
   'customer.deleted': CustomerDeletedPayload;
+  'security.anomaly_detected': SecurityAnomalyPayload;
+  'security.lockout_triggered': SecurityLockoutPayload;
   [key: string]: unknown;
 }
 

@@ -8,6 +8,7 @@ import {
 import { eventBus as defaultEventBus, type TypedEventBus } from '@/platform/events.js';
 import { getRedisClient } from '@/platform/redis.js';
 import { config } from '@/config/env.js';
+import { logger } from '@/config/logger.js';
 import type { TenantContext } from '@/platform/tenant-context.js';
 import { stampsRepository, type StampsRepository } from './repository.js';
 import { cardsRepository, type CardsRepository } from '@/modules/cards/index.js';
@@ -15,6 +16,10 @@ import { branchesService, type BranchesService } from '@/modules/branches/index.
 import { programsService, type ProgramsService } from '@/modules/programs/index.js';
 import { staffService, type StaffService } from '@/modules/staff/index.js';
 import type { Redis } from 'ioredis';
+import {
+  StampingAnomalyDetector,
+  stampingAnomalyDetector as defaultAnomalyDetector,
+} from './anomaly.js';
 import type {
   CreateStampInput,
   StampResultData,
@@ -36,6 +41,7 @@ export interface StampsServiceDependencies {
   eventBus?: TypedEventBus;
   idGenerator?: () => string;
   cooldownSeconds?: number;
+  anomalyDetector?: StampingAnomalyDetector;
 }
 
 export class StampsService {
@@ -48,6 +54,7 @@ export class StampsService {
   private eventBus: TypedEventBus;
   private idGenerator: () => string;
   private cooldownSeconds: number;
+  private anomalyDetector: StampingAnomalyDetector;
 
   constructor(deps: StampsServiceDependencies = {}) {
     this.repository = deps.repository ?? stampsRepository;
@@ -59,6 +66,7 @@ export class StampsService {
     this.eventBus = deps.eventBus ?? defaultEventBus;
     this.idGenerator = deps.idGenerator ?? generateUuid;
     this.cooldownSeconds = deps.cooldownSeconds ?? config.STAMP_COOLDOWN_SECONDS;
+    this.anomalyDetector = deps.anomalyDetector ?? defaultAnomalyDetector;
   }
 
   async issueStamps(
@@ -263,6 +271,21 @@ export class StampsService {
       newStampsTotal: updatedCard.stamps,
       newRewardsAvailable: updatedCard.rewardsAvailable,
     });
+
+    // 9. Check Stamping Velocity Anomalies (safe post-commit)
+    try {
+      await this.anomalyDetector.checkStampAnomalies({
+        businessId,
+        branchId: input.branchId,
+        cardId: updatedCard.id,
+        staffId: context.userId,
+      });
+    } catch (err) {
+      logger.warn(
+        { err: err instanceof Error ? err.message : String(err), businessId, cardId: updatedCard.id },
+        'Post-commit stamp anomaly check error - failing open to preserve cashier experience',
+      );
+    }
 
     return {
       transaction: {
@@ -521,6 +544,22 @@ export class StampsService {
       cardStamps: updatedCard.stamps,
       cardRewardsAvailable: updatedCard.rewardsAvailable,
     });
+
+    // 6. Check Void Frequency Anomaly (safe post-commit)
+    try {
+      await this.anomalyDetector.checkVoidAnomaly({
+        businessId,
+        branchId: originalTx.branchId,
+        staffId: context.userId,
+        cardId: updatedCard.id,
+        originalTxId: originalTx.id,
+      });
+    } catch (err) {
+      logger.warn(
+        { err: err instanceof Error ? err.message : String(err), businessId, staffId: context.userId },
+        'Post-commit void anomaly check error - failing open to preserve cashier experience',
+      );
+    }
 
     return {
       transaction: {

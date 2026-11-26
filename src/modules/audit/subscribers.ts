@@ -4,6 +4,8 @@ import {
   type StampVoidedPayload,
   type StaffLimitBreachedPayload,
   type CustomerDeletedPayload,
+  type SecurityAnomalyPayload,
+  type SecurityLockoutPayload,
 } from '@/platform/events.js';
 import { auditService as defaultAuditService, type AuditService } from './service.js';
 import { logger } from '@/config/logger.js';
@@ -93,10 +95,53 @@ export function registerAuditSubscribers(
     }
   };
 
+  const onSecurityAnomaly = async (payload: SecurityAnomalyPayload) => {
+    try {
+      await audit.record({
+        action: 'security.anomaly_detected',
+        target: payload.cardId ?? payload.actorId ?? payload.businessId,
+        actorId: payload.actorId ?? null,
+        businessId: payload.businessId,
+        metadata: {
+          anomalyType: payload.anomalyType,
+          branchId: payload.branchId,
+          cardId: payload.cardId,
+          details: payload.details,
+          detectedAt: payload.detectedAt,
+        },
+      });
+    } catch (error) {
+      logger.warn({ error, payload }, 'Failed to record audit log for security.anomaly_detected event');
+    }
+  };
+
+  const onSecurityLockout = async (payload: SecurityLockoutPayload) => {
+    try {
+      await audit.record({
+        action: 'security.lockout_triggered',
+        target: payload.identifierHash,
+        actorId: null,
+        businessId: payload.businessId ?? null,
+        metadata: {
+          keyPrefix: payload.keyPrefix,
+          identifierHash: payload.identifierHash,
+          attemptCount: payload.attemptCount,
+          lockedUntil: payload.lockedUntil,
+          ip: payload.ip,
+          triggeredAt: payload.triggeredAt,
+        },
+      });
+    } catch (error) {
+      logger.warn({ error, payload }, 'Failed to record audit log for security.lockout_triggered event');
+    }
+  };
+
   bus.on('brand.updated', onBrandUpdated);
   bus.on('stamp.voided', onStampVoided);
   bus.on('staff.limit_breached', onStaffLimitBreached);
   bus.on('customer.deleted', onCustomerDeleted);
+  bus.on('security.anomaly_detected', onSecurityAnomaly);
+  bus.on('security.lockout_triggered', onSecurityLockout);
 
   // Return unsubscribe cleanup function
   return () => {
@@ -104,5 +149,7 @@ export function registerAuditSubscribers(
     bus.off('stamp.voided', onStampVoided);
     bus.off('staff.limit_breached', onStaffLimitBreached);
     bus.off('customer.deleted', onCustomerDeleted);
+    bus.off('security.anomaly_detected', onSecurityAnomaly);
+    bus.off('security.lockout_triggered', onSecurityLockout);
   };
 }

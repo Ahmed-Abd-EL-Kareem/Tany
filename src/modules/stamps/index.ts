@@ -10,6 +10,11 @@ export {
   type StampsServiceDependencies,
 } from './service.js';
 export {
+  StampingAnomalyDetector,
+  stampingAnomalyDetector,
+  type AnomalyDetectorDependencies,
+} from './anomaly.js';
+export {
   createStampsHandler,
   stampsHandler,
   createRedemptionsHandler,

@@ -61,5 +61,13 @@ registerRoute({
         },
       },
     },
+    429: {
+      description: 'Too many card lookup requests from this account',
+      content: {
+        'application/json': {
+          schema: errorResponseSchema,
+        },
+      },
+    },
   },
 });

@@ -121,6 +121,10 @@ registerRoute({
       description: 'Card, program, or customer not found',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
+    429: {
+      description: 'Too many card view requests from this IP address',
+      content: { 'application/json': { schema: errorResponseSchema } },
+    },
   },
 });
 
