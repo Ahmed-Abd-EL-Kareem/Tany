@@ -4,8 +4,8 @@ import type { RequestHandler } from 'express';
 import { AppError, BadRequestError } from '@/platform/errors.js';
 import { logger } from '@/config/logger.js';
 
-export function parseCorsOrigins(rawOrigins: string, isProduction: boolean): string[] {
-  const parsed = rawOrigins
+export function parseCorsOrigins(rawOrigins = '', isProduction = false): string[] {
+  const parsed = (rawOrigins || '')
     .split(',')
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);

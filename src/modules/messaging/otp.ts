@@ -4,7 +4,7 @@ import { getRedisClient } from '@/platform/redis.js';
 import { normalizeEgyptianPhone } from '@/platform/phone.js';
 import { BadRequestError, TooManyRequestsError } from '@/platform/errors.js';
 import { config } from '@/config/env.js';
-import { messagingProvider as defaultMessagingProvider } from './index.js';
+import { messagingProvider as defaultMessagingProvider } from './factory.js';
 import type { MessagingProvider } from './types.js';
 
 export interface OtpServiceDependencies {

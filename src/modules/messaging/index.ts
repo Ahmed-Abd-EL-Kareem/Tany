@@ -1,5 +1,3 @@
-import { createMessagingProvider } from './factory.js';
-
 export * from './types.js';
 export * from './template.js';
 export * from './factory.js';
@@ -10,5 +8,3 @@ export * from './providers/cloudapi.js';
 export * from './providers/manual.js';
 export * from './otp.js';
 export * from './logs.js';
-
-export const messagingProvider = createMessagingProvider();

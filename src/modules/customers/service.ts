@@ -128,42 +128,62 @@ export class CustomersService {
     const consentGiven = Boolean(input.marketingConsent);
     const consentSource = input.consentSource ?? 'public_join';
     const now = new Date();
-    const customer = await this.repository.runInTransaction(async (tx) => {
-      const created = await this.repository.create(
-        {
-          id: this.idGenerator(),
-          businessId: input.businessId,
-          name: input.name.trim(),
-          phone: normalizedPhone,
-          notes: null,
-          marketingConsent: consentGiven,
-          consentAt: consentGiven ? now : null,
-          consentSource,
-          privacyPolicyVersion,
-          consentTextVersion,
-        },
-        tx,
-      );
 
-      await this.repository.recordConsentHistory(
-        {
-          id: `cns_${this.idGenerator()}`,
-          businessId: input.businessId,
-          customerId: created.id,
-          consent: consentGiven,
-          source: consentSource,
-          privacyPolicyVersion,
-          consentTextVersion,
-          ipAddress: input.ipAddress ?? null,
-          userAgent: input.userAgent ?? null,
-        },
-        tx,
-      );
+    try {
+      const customer = await this.repository.runInTransaction(async (tx) => {
+        const created = await this.repository.create(
+          {
+            id: this.idGenerator(),
+            businessId: input.businessId,
+            name: input.name.trim(),
+            phone: normalizedPhone,
+            notes: null,
+            marketingConsent: consentGiven,
+            consentAt: consentGiven ? now : null,
+            consentSource,
+            privacyPolicyVersion,
+            consentTextVersion,
+          },
+          tx,
+        );
 
-      return created;
-    });
+        await this.repository.recordConsentHistory(
+          {
+            id: `cns_${this.idGenerator()}`,
+            businessId: input.businessId,
+            customerId: created.id,
+            consent: consentGiven,
+            source: consentSource,
+            privacyPolicyVersion,
+            consentTextVersion,
+            ipAddress: input.ipAddress ?? null,
+            userAgent: input.userAgent ?? null,
+          },
+          tx,
+        );
 
-    return { customer, isNew: true };
+        return created;
+      });
+
+      return { customer, isNew: true };
+    } catch (err: unknown) {
+      // Concurrency resilience: handle duplicate key error if another request created the customer concurrently
+      const isUniqueViolation =
+        (typeof err === 'object' && err !== null && 'code' in err && (err as { code: string }).code === '23505') ||
+        (typeof err === 'object' &&
+          err !== null &&
+          'cause' in err &&
+          typeof (err as { cause: unknown }).cause === 'object' &&
+          (err as { cause: { code?: string } }).cause?.code === '23505');
+
+      if (isUniqueViolation) {
+        const fallback = await this.repository.findByBusinessAndPhone(input.businessId, normalizedPhone);
+        if (fallback) {
+          return { customer: fallback, isNew: false };
+        }
+      }
+      throw err;
+    }
   }
 
   async getCustomerById(businessId: string, id: string): Promise<Customer | null> {

@@ -84,26 +84,49 @@ export class CardsService {
     const plainToken = this.tokenGenerator();
     const cardTokenHash = hashCardToken(plainToken);
 
-    const created = await this.repository.create({
-      id: cardId,
-      businessId: input.businessId,
-      programId: input.programId,
-      customerId: input.customerId,
-      publicId,
-      cardTokenHash,
-      stamps: 0,
-      rewardsAvailable: 0,
-    });
+    try {
+      const created = await this.repository.create({
+        id: cardId,
+        businessId: input.businessId,
+        programId: input.programId,
+        customerId: input.customerId,
+        publicId,
+        cardTokenHash,
+        stamps: 0,
+        rewardsAvailable: 0,
+      });
 
-    await this.eventBus.emit('card.created', {
-      businessId: input.businessId,
-      programId: input.programId,
-      customerId: input.customerId,
-      cardId: created.id,
-      publicId: created.publicId,
-    });
+      await this.eventBus.emit('card.created', {
+        businessId: input.businessId,
+        programId: input.programId,
+        customerId: input.customerId,
+        cardId: created.id,
+        publicId: created.publicId,
+      });
 
-    return { card: created, isNew: true, plainToken };
+      return { card: created, isNew: true, plainToken };
+    } catch (err: unknown) {
+      // Concurrency resilience: if a race condition occurred and another request
+      // inserted the card between findByProgramAndCustomer and create, fetch and return it
+      const isUniqueViolation =
+        (typeof err === 'object' && err !== null && 'code' in err && (err as { code: string }).code === '23505') ||
+        (typeof err === 'object' &&
+          err !== null &&
+          'cause' in err &&
+          typeof (err as { cause: unknown }).cause === 'object' &&
+          (err as { cause: { code?: string } }).cause?.code === '23505');
+
+      if (isUniqueViolation) {
+        const fallback = await this.repository.findByProgramAndCustomer(
+          input.programId,
+          input.customerId,
+        );
+        if (fallback) {
+          return { card: fallback, isNew: false, plainToken: null };
+        }
+      }
+      throw err;
+    }
   }
 
   async getCardByPublicId(publicId: string): Promise<Card | null> {

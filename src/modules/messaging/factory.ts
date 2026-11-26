@@ -36,3 +36,5 @@ export function createMessagingProvider(options: MessagingFactoryOptions = {}): 
 
   return new ConsoleMessagingProvider();
 }
+
+export const messagingProvider = createMessagingProvider();
