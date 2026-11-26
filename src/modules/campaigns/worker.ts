@@ -1,6 +1,7 @@
 import { logger } from '@/config/logger.js';
 import { generatePrefixedId } from '@/platform/ids.js';
 import { PlanLimitExceededError } from '@/platform/errors.js';
+import { getJobRunner, type JobRunner } from '@/platform/job-runner.js';
 import {
   customersService as defaultCustomersService,
   isCustomerEligibleForMarketing,
@@ -63,6 +64,7 @@ export interface CampaignSendingWorkerDependencies {
   sleep?: (ms: number) => Promise<void>;
   now?: () => Date;
   idGenerator?: (prefix: string) => string;
+  jobRunner?: JobRunner;
 }
 
 export interface ProcessCampaignResult {
@@ -95,6 +97,7 @@ export class CampaignSendingWorker {
   private sleep: (ms: number) => Promise<void>;
   private now: () => Date;
   private idGenerator: (prefix: string) => string;
+  private jobRunner?: JobRunner;
   private activeTimers = new Set<NodeJS.Timeout>();
 
   constructor(deps: CampaignSendingWorkerDependencies = {}) {
@@ -111,6 +114,21 @@ export class CampaignSendingWorker {
     this.sleep = deps.sleep ?? defaultSleep;
     this.now = deps.now ?? (() => new Date());
     this.idGenerator = deps.idGenerator ?? generatePrefixedId;
+    this.jobRunner = deps.jobRunner;
+    this.registerJobRunnerHandler();
+  }
+
+  private resolveJobRunner(): JobRunner {
+    return this.jobRunner ?? getJobRunner();
+  }
+
+  registerJobRunnerHandler(): void {
+    this.resolveJobRunner().registerHandler<{ businessId: string; campaignId: string }>(
+      'campaign.send',
+      async (payload) => {
+        await this.processCampaign(payload.businessId, payload.campaignId);
+      },
+    );
   }
 
   /**
@@ -124,6 +142,18 @@ export class CampaignSendingWorker {
    * Enqueues asynchronous background execution for a campaign without blocking the HTTP response.
    */
   enqueue(businessId: string, campaignId: string): void {
+    const runner = this.resolveJobRunner();
+    if (runner.backend !== 'memory') {
+      this.registerJobRunnerHandler();
+      void runner.enqueue('campaign.send', { businessId, campaignId }).catch((err) => {
+        logger.error(
+          { err: err instanceof Error ? err.message : String(err), businessId, campaignId },
+          'Failed to enqueue campaign job on configured backend',
+        );
+      });
+      return;
+    }
+
     const timer = setTimeout(() => {
       this.activeTimers.delete(timer);
       this.processCampaign(businessId, campaignId).catch((err) => {

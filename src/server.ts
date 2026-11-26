@@ -6,6 +6,8 @@ import { registerCardsSubscribers } from '@/modules/cards/index.js';
 import { registerWalletSubscribers } from '@/modules/wallet/index.js';
 import { registerSubscriptionsSubscribers } from '@/modules/subscriptions/index.js';
 import { startRetentionScheduler, stopRetentionScheduler } from '@/jobs/retention.js';
+import { getJobRunner } from '@/platform/job-runner.js';
+import { campaignSendingWorker } from '@/modules/campaigns/index.js';
 import { type Server } from 'node:http';
 
 let server: Server | null = null;
@@ -15,6 +17,8 @@ export function startServer(): Server {
   registerCardsSubscribers();
   registerWalletSubscribers();
   registerSubscriptionsSubscribers();
+  campaignSendingWorker.registerJobRunnerHandler();
+  getJobRunner().start?.();
   startRetentionScheduler();
 
   server = app.listen(config.PORT, () => {
@@ -33,6 +37,7 @@ export function startServer(): Server {
 
 export function stopServer(): Promise<void> {
   stopRetentionScheduler();
+  getJobRunner().stop?.();
   return new Promise((resolve, reject) => {
     if (!server) {
       resolve();

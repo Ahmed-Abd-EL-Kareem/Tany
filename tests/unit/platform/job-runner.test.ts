@@ -1,0 +1,277 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+import {
+  InProcessJobRunner,
+  PostgresJobRunner,
+  QStashJobRunner,
+  createJobRunner,
+  type PostgresJobStore,
+  type QStashClientLike,
+  type QStashReceiverLike,
+} from '@/platform/job-runner.js';
+import { createInternalJobsRouter } from '@/routes/jobs.js';
+import { errorHandler } from '@/middleware/error-handler.js';
+import { UnauthorizedError } from '@/platform/errors.js';
+import type { BackgroundJob } from '@/db/schema/jobs.js';
+
+describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('InProcessJobRunner (memory)', () => {
+    it('enqueues and executes registered handler', async () => {
+      const runner = new InProcessJobRunner({ idGenerator: () => 'job_mem_1' });
+      const received: unknown[] = [];
+
+      runner.registerHandler<{ cardId: string }>('wallet.update', async (payload) => {
+        received.push(payload);
+      });
+
+      const job = await runner.enqueue('wallet.update', { cardId: 'crd_1' });
+      expect(job).toEqual({ id: 'job_mem_1', type: 'wallet.update', backend: 'memory' });
+
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(received).toEqual([{ cardId: 'crd_1' }]);
+      runner.stop();
+    });
+
+    it('retries failed in-process jobs up to maxAttempts', async () => {
+      const runner = new InProcessJobRunner();
+      let calls = 0;
+
+      runner.registerHandler('flaky.job', async () => {
+        calls += 1;
+        if (calls < 2) {
+          throw new Error('Transient error');
+        }
+      });
+
+      await runner.enqueue('flaky.job', {}, { maxAttempts: 3, backoffMs: 5 });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(calls).toBe(2);
+      runner.stop();
+    });
+  });
+
+  describe('PostgresJobRunner (postgres)', () => {
+    it('persists, claims, and completes due jobs', async () => {
+      const fixedNow = new Date('2026-11-26T10:00:00.000Z');
+      const storedJobs: BackgroundJob[] = [];
+
+      const mockStore: PostgresJobStore = {
+        insert: vi.fn(async (job) => {
+          storedJobs.push({
+            id: job.id,
+            type: job.type,
+            payload: job.payload,
+            status: 'pending',
+            attempts: 0,
+            maxAttempts: job.maxAttempts,
+            runAt: job.runAt,
+            lockedAt: null,
+            completedAt: null,
+            lastError: null,
+            createdAt: fixedNow,
+            updatedAt: fixedNow,
+          });
+        }),
+        claimDueJobs: vi.fn(async () => {
+          const due = storedJobs.filter((j) => j.status === 'pending');
+          for (const j of due) {
+            j.status = 'processing';
+            j.attempts += 1;
+          }
+          return due;
+        }),
+        markCompleted: vi.fn(async (id) => {
+          const j = storedJobs.find((item) => item.id === id);
+          if (j) j.status = 'completed';
+        }),
+        rescheduleForRetry: vi.fn(),
+        markFailed: vi.fn(),
+      };
+
+      const runner = new PostgresJobRunner({
+        store: mockStore,
+        kickOnEnqueue: false,
+        idGenerator: () => 'job_pg_1',
+        now: () => fixedNow,
+      });
+
+      const handled: unknown[] = [];
+      runner.registerHandler('campaign.send', async (payload) => {
+        handled.push(payload);
+      });
+
+      const enqueued = await runner.enqueue('campaign.send', {
+        businessId: 'biz_1',
+        campaignId: 'cmp_1',
+      });
+      expect(enqueued).toEqual({ id: 'job_pg_1', type: 'campaign.send', backend: 'postgres' });
+      expect(mockStore.insert).toHaveBeenCalledTimes(1);
+
+      const processed = await runner.processPendingBatch();
+      expect(processed).toBe(1);
+      expect(handled).toEqual([{ businessId: 'biz_1', campaignId: 'cmp_1' }]);
+      expect(mockStore.markCompleted).toHaveBeenCalledWith('job_pg_1', fixedNow);
+    });
+
+    it('reschedules with backoff on retryable failure and marks failed after maxAttempts', async () => {
+      const fixedNow = new Date('2026-11-26T10:00:00.000Z');
+      const retryJob: BackgroundJob = {
+        id: 'job_pg_retry',
+        type: 'wallet.sync',
+        payload: { cardId: 'crd_1' },
+        status: 'processing',
+        attempts: 1,
+        maxAttempts: 2,
+        runAt: fixedNow,
+        lockedAt: fixedNow,
+        completedAt: null,
+        lastError: null,
+        createdAt: fixedNow,
+        updatedAt: fixedNow,
+      };
+
+      const mockStore: PostgresJobStore = {
+        insert: vi.fn(),
+        claimDueJobs: vi.fn().mockResolvedValueOnce([retryJob]).mockResolvedValueOnce([
+          { ...retryJob, attempts: 2 },
+        ]),
+        markCompleted: vi.fn(),
+        rescheduleForRetry: vi.fn(),
+        markFailed: vi.fn(),
+      };
+
+      const runner = new PostgresJobRunner({
+        store: mockStore,
+        backoffMs: 1000,
+        kickOnEnqueue: false,
+        now: () => fixedNow,
+      });
+
+      runner.registerHandler('wallet.sync', async () => {
+        throw new Error('Google Wallet 503');
+      });
+
+      await runner.processPendingBatch();
+      expect(mockStore.rescheduleForRetry).toHaveBeenCalledWith(
+        'job_pg_retry',
+        new Date(fixedNow.getTime() + 1000),
+        'Google Wallet 503',
+        fixedNow,
+      );
+
+      await runner.processPendingBatch();
+      expect(mockStore.markFailed).toHaveBeenCalledWith(
+        'job_pg_retry',
+        'Google Wallet 503',
+        fixedNow,
+      );
+    });
+  });
+
+  describe('QStashJobRunner (qstash) & /api/v1/internal/jobs', () => {
+    it('publishes JSON job payloads to QStash and verifies signatures', async () => {
+      const mockClient: QStashClientLike = {
+        publishJSON: vi.fn().mockResolvedValue({ messageId: 'msg_qstash_123' }),
+      };
+      const mockReceiver: QStashReceiverLike = {
+        verify: vi.fn().mockResolvedValue(true),
+      };
+
+      const runner = new QStashJobRunner({
+        client: mockClient,
+        receiver: mockReceiver,
+        apiBaseUrl: 'https://api.tany.eg',
+      });
+
+      const res = await runner.enqueue(
+        'wallet.update_card_object',
+        { businessId: 'biz_1', cardId: 'crd_1' },
+        { maxAttempts: 4, delaySeconds: 10 },
+      );
+
+      expect(res).toEqual({
+        id: 'msg_qstash_123',
+        type: 'wallet.update_card_object',
+        backend: 'qstash',
+      });
+      expect(mockClient.publishJSON).toHaveBeenCalledWith({
+        url: 'https://api.tany.eg/api/v1/internal/jobs',
+        body: {
+          type: 'wallet.update_card_object',
+          payload: { businessId: 'biz_1', cardId: 'crd_1' },
+        },
+        retries: 3,
+        delay: 10,
+      });
+
+      await expect(
+        runner.verifySignature({ signature: 'sig_valid', rawBody: '{"ok":true}' }),
+      ).resolves.toBeUndefined();
+    });
+
+    it('rejects missing or invalid Upstash-Signature on /api/v1/internal/jobs and dispatches valid jobs', async () => {
+      const runner = new InProcessJobRunner();
+      const dispatched: unknown[] = [];
+      runner.registerHandler('campaign.send', async (payload) => {
+        dispatched.push(payload);
+      });
+
+      const app = express();
+      app.use(express.json());
+      app.use(
+        '/api/v1',
+        createInternalJobsRouter({
+          getRunner: () => runner,
+          verifySignature: async ({ signature }) => {
+            if (signature !== 'valid_qstash_sig') {
+              throw new UnauthorizedError('Invalid Upstash-Signature header');
+            }
+          },
+        }),
+      );
+      app.use(errorHandler);
+
+      await request(app)
+        .post('/api/v1/internal/jobs')
+        .send({ type: 'campaign.send', payload: { campaignId: 'cmp_1' } })
+        .expect(401);
+
+      const okRes = await request(app)
+        .post('/api/v1/internal/jobs')
+        .set('Upstash-Signature', 'valid_qstash_sig')
+        .send({ type: 'campaign.send', payload: { campaignId: 'cmp_1' } })
+        .expect(200);
+
+      expect(okRes.body.data).toEqual({ processed: true, type: 'campaign.send' });
+      expect(dispatched).toEqual([{ campaignId: 'cmp_1' }]);
+
+      await request(app)
+        .post('/api/v1/internal/jobs')
+        .set('Upstash-Signature', 'valid_qstash_sig')
+        .send({ type: 'unknown.type', payload: {} })
+        .expect(400);
+    });
+  });
+
+  describe('createJobRunner factory', () => {
+    it('instantiates memory, postgres, or qstash runner from config', () => {
+      const base = {
+        JOB_RUNNER_POLL_INTERVAL_MS: 5000,
+        API_BASE_URL: 'https://api.tany.eg',
+        QSTASH_URL: 'https://qstash-eu-central-1.upstash.io',
+        QSTASH_TOKEN: 'tok_test',
+        QSTASH_CURRENT_SIGNING_KEY: 'sig_cur',
+        QSTASH_NEXT_SIGNING_KEY: 'sig_next',
+      };
+
+      expect(createJobRunner({ ...base, JOB_RUNNER_BACKEND: 'memory' }).backend).toBe('memory');
+      expect(createJobRunner({ ...base, JOB_RUNNER_BACKEND: 'postgres' }).backend).toBe('postgres');
+      expect(createJobRunner({ ...base, JOB_RUNNER_BACKEND: 'qstash' }).backend).toBe('qstash');
+    });
+  });
+});

@@ -235,5 +235,24 @@ describe('Config / env validation', () => {
         }),
       ).toThrowError(/DATABASE_URL_UNPOOLED must include sslmode=require/);
     });
+
+    it('validates QStash signing keys and token when JOB_RUNNER_BACKEND=qstash', () => {
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          JOB_RUNNER_BACKEND: 'qstash',
+        }),
+      ).toThrowError(/QSTASH_TOKEN is required when JOB_RUNNER_BACKEND=qstash/);
+
+      const qstashValid = parseEnv({
+        ...validProdEnv,
+        JOB_RUNNER_BACKEND: 'qstash',
+        QSTASH_URL: 'https://qstash-eu-central-1.upstash.io',
+        QSTASH_TOKEN: 'qstash_token_value',
+        QSTASH_CURRENT_SIGNING_KEY: 'sig_cur',
+        QSTASH_NEXT_SIGNING_KEY: 'sig_next',
+      });
+      expect(qstashValid.JOB_RUNNER_BACKEND).toBe('qstash');
+    });
   });
 });

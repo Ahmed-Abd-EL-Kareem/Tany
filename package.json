@@ -58,6 +58,7 @@
     "@better-auth/infra": "0.4.31",
     "@neon/config": "^1.14.8",
     "@neon/env": "^2.1.11",
+    "@upstash/qstash": "^2.13.0",
     "better-auth": "1.7.25",
     "cloudinary": "^2.11.0",
     "cors": "^2.8.6",

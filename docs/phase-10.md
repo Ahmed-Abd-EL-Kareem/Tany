@@ -12,9 +12,10 @@
 - Provisioned Neon project (`plain-poetry-49736078`, `production` branch, `neon.ts`) and Upstash Redis (`just-coral-220106.upstash.io`, `rediss://`); ran Drizzle migrations against Neon; added production SSL/TLS & secret validation in `src/config/env.ts`, Neon pooler `prepare: false` in `src/db/client.ts`, and `rediss://` TLS in `src/platform/redis.ts`.
 - Unit tests: env schema accepts Neon/Upstash URL shapes, rejects `sslmode` missing in production, rejects non-TLS `redis://`, `baileys`, and dev placeholder secrets.
 
-### 10.2 Upstash and queue verification
-- Measure command usage with real traffic patterns; confirm BullMQ works on Upstash; otherwise switch jobs to `node-cron` + Postgres-backed job table.
-- Unit tests: job runner abstraction works with either backend.
+### 10.2 Upstash and queue verification [Completed]
+- Measured live Upstash Redis command usage (`scripts/measure-upstash.ts` -> `docs/benchmarks/phase-10-upstash-measurement.md`): 1 command per Lua rate-limit/anomaly check; rejected BullMQ polling to protect Upstash free-tier command quotas; implemented `JobRunner` abstraction (`memory`, `postgres` via `background_jobs` table with `FOR UPDATE SKIP LOCKED`, and `qstash` via `@upstash/qstash` + `POST /api/v1/internal/jobs`).
+- Unit tests: `JobRunner` abstraction tested across `memory`, `postgres`, and `qstash` backends + `/api/v1/internal/jobs` signature verification + env validation.
+- Migration: `0024_thick_bug.sql`
 
 ### 10.3 Hosting and Docker deploy
 - Choose host (Render free for staging; Oracle Cloud Always Free VM or similar for production); deploy the Docker image; health check; graceful shutdown; keep-alive for sleeping hosts.

@@ -1,4 +1,4 @@
-import express, { type Express } from 'express';
+import express, { type Express, type Request } from 'express';
 import cors from 'cors';
 import swaggerUi from 'swagger-ui-express';
 import { config, type Env } from '@/config/env.js';
@@ -55,8 +55,15 @@ export function createApp(envConfig: AppEnvConfig = config): Express {
   // 6. Better Auth handler (Mounted strictly BEFORE express.json to preserve request stream)
   app.all('/api/auth/*splat', toNodeHandler(auth));
 
-  // 7. Body parsing
-  app.use(express.json({ limit: '100kb' }));
+  // 7. Body parsing (preserve rawBody for QStash webhook signature verification)
+  app.use(
+    express.json({
+      limit: '100kb',
+      verify: (req, _res, buf) => {
+        (req as Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    }),
+  );
   app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
   // 8. API routes

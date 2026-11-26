@@ -1,5 +1,6 @@
 import { generateUuid } from '@/platform/ids.js';
 import { logger } from '@/config/logger.js';
+import { getJobRunner, type JobRunner } from '@/platform/job-runner.js';
 
 export type WalletJobType =
   | 'update_card_object'
@@ -25,9 +26,20 @@ export class WalletQueue {
   private jobs = new Map<string, WalletJob<Record<string, unknown>>>();
   private handlers = new Map<WalletJobType, JobHandler<Record<string, unknown>>>();
   private activeTimers = new Set<NodeJS.Timeout>();
+  private jobRunner?: JobRunner;
+
+  constructor(deps: { jobRunner?: JobRunner } = {}) {
+    this.jobRunner = deps.jobRunner;
+  }
+
+  private resolveJobRunner(): JobRunner {
+    return this.jobRunner ?? getJobRunner();
+  }
 
   registerHandler<T extends Record<string, unknown>>(type: WalletJobType, handler: JobHandler<T>): void {
-    this.handlers.set(type, handler as unknown as JobHandler<Record<string, unknown>>);
+    const typedHandler = handler as unknown as JobHandler<Record<string, unknown>>;
+    this.handlers.set(type, typedHandler);
+    this.resolveJobRunner().registerHandler(`wallet.${type}`, typedHandler);
   }
 
   async enqueue<T extends Record<string, unknown>>(
@@ -49,7 +61,15 @@ export class WalletQueue {
 
     this.jobs.set(job.id, job);
 
-    // Schedule execution asynchronously on next tick
+    const runner = this.resolveJobRunner();
+    if (runner.backend !== 'memory') {
+      const enqueued = await runner.enqueue(`wallet.${type}`, payload, options);
+      job.id = enqueued.id;
+      this.jobs.set(job.id, job);
+      return job;
+    }
+
+    // Schedule execution asynchronously on next tick in memory mode
     const timer = setTimeout(() => {
       this.activeTimers.delete(timer);
       this.executeJob(job.id).catch((err) => {

@@ -126,8 +126,32 @@ export const envSchema = z
       z.boolean().optional(),
     )
     .optional(),
+
+  JOB_RUNNER_BACKEND: z.enum(['memory', 'postgres', 'qstash']).default('memory'),
+  JOB_RUNNER_POLL_INTERVAL_MS: z.coerce.number().int().min(100).max(3600000).default(5000),
+  QSTASH_URL: z.string().url().optional(),
+  QSTASH_TOKEN: z.string().optional(),
+  QSTASH_CURRENT_SIGNING_KEY: z.string().optional(),
+  QSTASH_NEXT_SIGNING_KEY: z.string().optional(),
   })
   .superRefine((env, ctx) => {
+    if (env.JOB_RUNNER_BACKEND === 'qstash') {
+      const qstashRequired = [
+        'QSTASH_TOKEN',
+        'QSTASH_CURRENT_SIGNING_KEY',
+        'QSTASH_NEXT_SIGNING_KEY',
+      ] as const;
+      for (const field of qstashRequired) {
+        if (!env[field] || env[field].trim().length === 0) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: `${field} is required when JOB_RUNNER_BACKEND=qstash`,
+          });
+        }
+      }
+    }
+
     if (env.NODE_ENV !== 'production') {
       return;
     }
