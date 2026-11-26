@@ -2,6 +2,7 @@ name: tany-prod
 
 services:
   api:
+    image: ${API_IMAGE:-tany-api:latest}
     build:
       context: .
       dockerfile: Dockerfile

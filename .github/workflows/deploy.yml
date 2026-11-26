@@ -1,0 +1,257 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+      dry_run:
+        description: Run full build, image, and migration checks without mutating live hosts
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ startsWith(github.ref, 'refs/tags/v') && 'production' || inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  resolve-target:
+    name: Resolve Deploy Target
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.target.outputs.environment }}
+      dry_run: ${{ steps.target.outputs.dry_run }}
+      image_tag: ${{ steps.target.outputs.image_tag }}
+    steps:
+      - id: target
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            ENV_NAME="${{ inputs.environment }}"
+            DRY_RUN="${{ inputs.dry_run }}"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            ENV_NAME="production"
+            DRY_RUN="false"
+          else
+            ENV_NAME="staging"
+            DRY_RUN="false"
+          fi
+          TAG="${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::7}"
+          echo "environment=${ENV_NAME}" >> "$GITHUB_OUTPUT"
+          echo "dry_run=${DRY_RUN}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Quality & Integration Gate
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: app_test
+          POSTGRES_PASSWORD: app_test
+          POSTGRES_DB: tany_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U app_test -d tany_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      PORT: 4000
+      DATABASE_URL: postgres://app_test:app_test@localhost:5433/tany_test
+      REDIS_URL: redis://localhost:6380
+      BETTER_AUTH_SECRET: test_ci_better_auth_secret_at_least_16_chars_long
+      CARD_TOKEN_SECRET: test_ci_card_token_secret_at_least_16_chars_long
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test:unit
+      - run: npm run db:migrate
+      - run: npm run test:integration
+
+  build-and-push:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+    needs: [resolve-target, verify]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GitHub Container Registry
+        if: needs.resolve-target.outputs.dry_run != 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: ${{ needs.resolve-target.outputs.dry_run != 'true' }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.resolve-target.outputs.image_tag }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.resolve-target.outputs.environment }}-latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  migrate:
+    name: Pre-Deploy Neon Backup & Migrate
+    runs-on: ubuntu-latest
+    needs: [resolve-target, build-and-push]
+    environment: ${{ needs.resolve-target.outputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+      - name: Create pre-migration Neon recovery branch
+        if: needs.resolve-target.outputs.dry_run != 'true' && secrets.NEON_API_KEY != '' && secrets.NEON_PROJECT_ID != ''
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+        run: |
+          npx neon@latest branches create \
+            --project-id "$NEON_PROJECT_ID" \
+            --name "pre-deploy-${{ needs.resolve-target.outputs.image_tag }}" \
+            --parent "${{ needs.resolve-target.outputs.environment }}" || true
+
+      - name: Dry-run migration check
+        if: needs.resolve-target.outputs.dry_run == 'true'
+        run: |
+          echo "[DRY RUN] Would create Neon recovery branch pre-deploy-${{ needs.resolve-target.outputs.image_tag }}"
+          echo "[DRY RUN] Would run: node dist/db/migrate.js against DATABASE_URL_UNPOOLED"
+          ls -1 src/db/migrations/*.sql | tail -n 5
+
+      - name: Apply Drizzle migrations to target Neon branch
+        if: needs.resolve-target.outputs.dry_run != 'true'
+        env:
+          NODE_ENV: production
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          CARD_TOKEN_SECRET: ${{ secrets.CARD_TOKEN_SECRET }}
+          SUPERADMIN_PASSWORD: ${{ secrets.SUPERADMIN_PASSWORD }}
+          MESSAGING_PROVIDER: manual
+        run: node dist/db/migrate.js
+
+  deploy:
+    name: Deploy & Health Verify (with Rollback)
+    runs-on: ubuntu-latest
+    needs: [resolve-target, migrate]
+    environment: ${{ needs.resolve-target.outputs.environment }}
+    steps:
+      - name: Dry-run deploy summary
+        if: needs.resolve-target.outputs.dry_run == 'true'
+        run: |
+          echo "[DRY RUN] Target environment: ${{ needs.resolve-target.outputs.environment }}"
+          echo "[DRY RUN] Image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.resolve-target.outputs.image_tag }}"
+          echo "[DRY RUN] Health gate: GET /api/v1/health (status=ok, db=ok, redis=ok)"
+          echo "[DRY RUN] Rollback ready via previous image tag + Neon branch pre-deploy-${{ needs.resolve-target.outputs.image_tag }}"
+
+      - name: Deploy staging (Render deploy hook)
+        if: needs.resolve-target.outputs.dry_run != 'true' && needs.resolve-target.outputs.environment == 'staging'
+        env:
+          RENDER_HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK }}
+          HEALTH_URL: ${{ secrets.STAGING_HEALTH_URL }}
+        run: |
+          if [[ -z "$RENDER_HOOK" ]]; then
+            echo "RENDER_STAGING_DEPLOY_HOOK secret is not configured; skipping live trigger."
+            exit 0
+          fi
+          curl -fsSL -X POST "$RENDER_HOOK"
+          if [[ -n "$HEALTH_URL" ]]; then
+            for i in $(seq 1 24); do
+              if curl -fsSL "$HEALTH_URL" | grep -q '"status":"ok"'; then
+                echo "Staging health check passed."
+                exit 0
+              fi
+              sleep 10
+            done
+            echo "Staging health check timed out!"
+            exit 1
+          fi
+
+      - name: Deploy production (Oracle Cloud VM with automatic rollback)
+        if: needs.resolve-target.outputs.dry_run != 'true' && needs.resolve-target.outputs.environment == 'production'
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+          PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          PROD_APP_DIR: ${{ secrets.PROD_APP_DIR || '/opt/tany-api' }}
+          NEW_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.resolve-target.outputs.image_tag }}
+        run: |
+          if [[ -z "$PROD_HOST" || -z "$PROD_USER" || -z "$PROD_SSH_KEY" ]]; then
+            echo "PROD_HOST/PROD_USER/PROD_SSH_KEY secrets are not configured; failing production deploy."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          echo "$PROD_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$PROD_HOST" >> ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_deploy "${PROD_USER}@${PROD_HOST}" bash -s <<EOF
+            set -euo pipefail
+            cd "${PROD_APP_DIR}"
+            PREV_IMAGE=\$(docker inspect --format='{{.Config.Image}}' tany-api-api-1 2>/dev/null || echo "")
+            echo "Previous image: \$PREV_IMAGE"
+            export API_IMAGE="${NEW_IMAGE}"
+            docker compose -f docker-compose.prod.yml pull api
+            docker compose -f docker-compose.prod.yml up -d api
+            for i in \$(seq 1 15); do
+              if curl -fsSL http://127.0.0.1:4000/api/v1/health | grep -q '"status":"ok"'; then
+                echo "Production health check passed for ${NEW_IMAGE}"
+                exit 0
+              fi
+              sleep 4
+            done
+            echo "Health check failed! Rolling back to \$PREV_IMAGE"
+            if [[ -n "\$PREV_IMAGE" ]]; then
+              export API_IMAGE="\$PREV_IMAGE"
+              docker compose -f docker-compose.prod.yml up -d api
+            fi
+            exit 1
+          EOF

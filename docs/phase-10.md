@@ -21,9 +21,9 @@
 - Fixed production build (`tsconfig.build.json` + `tsc-alias` emitting runnable `dist/server.js`), updated `Dockerfile` (`CMD ["node", "dist/server.js"]`, `migrations` copy, `HEALTHCHECK`), added `render.yaml` (Render free staging) and `docker-compose.prod.yml` (Oracle Cloud Always Free VM), implemented idempotent graceful shutdown closing HTTP/DB/Redis once (`src/server.ts`), and documented keep-alive in `README.md`.
 - Unit tests: graceful shutdown handler closes HTTP, schedulers, DB, and Redis once (`tests/unit/server/shutdown.test.ts`).
 
-### 10.4 CI/CD and secrets
-- Pipeline: test, build image, deploy on tag/main; secrets in the host/GitHub only; migration step with rollback plan.
-- Unit tests: none; pipeline verified by a dry-run deploy.
+### 10.4 CI/CD and secrets [Completed]
+- Updated `.github/workflows/ci.yml` (format, lint, typecheck, `build`, OpenAPI init check, unit/integration tests, Docker build check), added `.github/workflows/deploy.yml` (staging on `main`/`master`, production on `v*` tag, `dry_run` dispatch, GHCR push, pre-deploy Neon recovery branch + migration, and automatic container rollback on failed `/api/v1/health`), updated `docker-compose.prod.yml`, and documented secrets/rollback in `docs/operations/deploy-and-rollback-runbook.md`.
+- Verified via local dry-run deploy checks (Prettier, ESLint, TypeScript, `build`, `docker compose -f docker-compose.prod.yml config`, compiled migration check against Neon, and YAML validation).
 
 ### 10.5 Monitoring
 - Uptime monitor, Sentry free tier, log retention, alert on health failures and error spikes.

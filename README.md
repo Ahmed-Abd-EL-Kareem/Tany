@@ -24,6 +24,7 @@ Key documentation:
 ## Environment Configuration
 
 Copy `.env.example` to `.env` and configure required variables:
+
 - **Databases**: `DATABASE_URL` (PostgreSQL 16), `REDIS_URL` (Redis 7)
 - **Auth**: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`
 - **Cloudinary (Phase 2 Branding & Uploads)**:
@@ -73,14 +74,14 @@ The Analytics module provides retention, loyalty engagement, and operational per
 
 ### Available Analytics Endpoints
 
-| Method | Path | Auth Role | Description |
-|---|---|---|---|
-| `GET` | `/api/v1/analytics/overview` | `owner`, `manager` | Aggregate KPIs with period comparison |
-| `GET` | `/api/v1/analytics/visits` | `owner`, `manager` | Time-series visit & stamp buckets (day/week) |
-| `GET` | `/api/v1/analytics/inactive-customers` | `owner`, `manager` | Win-back customer list with days inactive |
-| `GET` | `/api/v1/analytics/staff` | `owner`, `manager` | Per-staff performance and anomaly flags |
-| `GET` | `/api/v1/analytics/rewards` | `owner`, `manager` | Reward issuance, redemption, and liability stats |
-| `GET` | `/api/v1/analytics/branches` | `owner` | Cross-branch performance comparison (cached) |
+| Method | Path                                   | Auth Role          | Description                                      |
+| ------ | -------------------------------------- | ------------------ | ------------------------------------------------ |
+| `GET`  | `/api/v1/analytics/overview`           | `owner`, `manager` | Aggregate KPIs with period comparison            |
+| `GET`  | `/api/v1/analytics/visits`             | `owner`, `manager` | Time-series visit & stamp buckets (day/week)     |
+| `GET`  | `/api/v1/analytics/inactive-customers` | `owner`, `manager` | Win-back customer list with days inactive        |
+| `GET`  | `/api/v1/analytics/staff`              | `owner`, `manager` | Per-staff performance and anomaly flags          |
+| `GET`  | `/api/v1/analytics/rewards`            | `owner`, `manager` | Reward issuance, redemption, and liability stats |
+| `GET`  | `/api/v1/analytics/branches`           | `owner`            | Cross-branch performance comparison (cached)     |
 
 ## Super Admin & Subscriptions (Phase 7)
 
@@ -118,23 +119,23 @@ In the Egyptian market, B2B SaaS subscriptions often rely on offline bank transf
 
 ### Available Admin Endpoints
 
-| Method | Path | Auth Role | Description |
-|---|---|---|---|
-| `GET` | `/api/v1/plans` | `owner`, `manager` | List public subscription plans and feature limits |
-| `GET` | `/api/v1/subscription` | `owner` | View business current subscription and usage |
-| `GET` | `/api/v1/admin/plans` | `superadmin` | List all platform plans |
-| `POST` | `/api/v1/admin/plans` | `superadmin` | Create new plan with tier limits |
-| `PATCH` | `/api/v1/admin/plans/:id` | `superadmin` | Update plan pricing or limits |
-| `DELETE` | `/api/v1/admin/plans/:id` | `superadmin` | Delete unreferenced plan |
-| `GET` | `/api/v1/admin/businesses` | `superadmin` | Search and filter platform businesses |
-| `GET` | `/api/v1/admin/businesses/:id` | `superadmin` | Full business details with plan and branches |
-| `PATCH` | `/api/v1/admin/businesses/:id` | `superadmin` | Suspend or reactivate business |
-| `POST` | `/api/v1/admin/businesses/:id/subscription` | `superadmin` | Manually activate or extend subscription |
-| `GET` | `/api/v1/admin/businesses/:id/audit-logs` | `superadmin` | Business-scoped audit trail |
-| `GET` | `/api/v1/admin/audit-logs` | `superadmin` | Platform-wide audit trail |
-| `GET` | `/api/v1/admin/stats/overview` | `superadmin` | Platform KPIs (shops, active subs, stamps) |
-| `POST` | `/api/v1/admin/impersonate/:userId` | `superadmin` | Start audited support impersonation session |
-| `POST` | `/api/v1/admin/impersonate/stop` | Authenticated | Terminate active impersonation session |
+| Method   | Path                                        | Auth Role          | Description                                       |
+| -------- | ------------------------------------------- | ------------------ | ------------------------------------------------- |
+| `GET`    | `/api/v1/plans`                             | `owner`, `manager` | List public subscription plans and feature limits |
+| `GET`    | `/api/v1/subscription`                      | `owner`            | View business current subscription and usage      |
+| `GET`    | `/api/v1/admin/plans`                       | `superadmin`       | List all platform plans                           |
+| `POST`   | `/api/v1/admin/plans`                       | `superadmin`       | Create new plan with tier limits                  |
+| `PATCH`  | `/api/v1/admin/plans/:id`                   | `superadmin`       | Update plan pricing or limits                     |
+| `DELETE` | `/api/v1/admin/plans/:id`                   | `superadmin`       | Delete unreferenced plan                          |
+| `GET`    | `/api/v1/admin/businesses`                  | `superadmin`       | Search and filter platform businesses             |
+| `GET`    | `/api/v1/admin/businesses/:id`              | `superadmin`       | Full business details with plan and branches      |
+| `PATCH`  | `/api/v1/admin/businesses/:id`              | `superadmin`       | Suspend or reactivate business                    |
+| `POST`   | `/api/v1/admin/businesses/:id/subscription` | `superadmin`       | Manually activate or extend subscription          |
+| `GET`    | `/api/v1/admin/businesses/:id/audit-logs`   | `superadmin`       | Business-scoped audit trail                       |
+| `GET`    | `/api/v1/admin/audit-logs`                  | `superadmin`       | Platform-wide audit trail                         |
+| `GET`    | `/api/v1/admin/stats/overview`              | `superadmin`       | Platform KPIs (shops, active subs, stamps)        |
+| `POST`   | `/api/v1/admin/impersonate/:userId`         | `superadmin`       | Start audited support impersonation session       |
+| `POST`   | `/api/v1/admin/impersonate/stop`            | Authenticated      | Terminate active impersonation session            |
 
 ## Messaging, Consent & Campaigns (Phase 8)
 
@@ -160,18 +161,18 @@ Configure the outbound messaging backend via `MESSAGING_PROVIDER` in `.env`:
 
 ### Available Phase 8 Endpoints
 
-| Method | Path | Auth Role | Description |
-|---|---|---|---|
-| `GET` / `POST` | `/api/v1/campaigns` | `owner`, `manager` | List paginated campaigns / create draft campaign |
-| `GET` / `PATCH` / `DELETE` | `/api/v1/campaigns/:id` | `owner`, `manager` | View, update (draft), or delete (draft/cancelled) campaign |
-| `POST` | `/api/v1/campaigns/:id/schedule` | `owner`, `manager` | Schedule campaign for future ISO 8601 datetime |
-| `POST` | `/api/v1/campaigns/:id/cancel` | `owner`, `manager` | Cancel draft or scheduled campaign |
-| `GET` | `/api/v1/campaigns/:id/preview` | `owner`, `manager` | Preview eligible audience count and sample recipients |
-| `POST` | `/api/v1/campaigns/:id/send` | `owner`, `manager` | Check monthly plan quota and queue campaign dispatch (`202`) |
-| `GET` | `/api/v1/campaigns/:id/sends` | `owner`, `manager` | View paginated per-recipient delivery log |
-| `PATCH` | `/api/v1/public/cards/:publicId/consent` | Public (unguessable ID) | Customer self-service opt-in / opt-out |
-| `POST` | `/api/v1/public/otp/send` | Public (rate limited) | Request optional 6-digit phone verification OTP |
-| `POST` | `/api/v1/public/otp/verify` | Public (rate limited) | Verify OTP and issue temporary verification token |
+| Method                     | Path                                     | Auth Role               | Description                                                  |
+| -------------------------- | ---------------------------------------- | ----------------------- | ------------------------------------------------------------ |
+| `GET` / `POST`             | `/api/v1/campaigns`                      | `owner`, `manager`      | List paginated campaigns / create draft campaign             |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/campaigns/:id`                  | `owner`, `manager`      | View, update (draft), or delete (draft/cancelled) campaign   |
+| `POST`                     | `/api/v1/campaigns/:id/schedule`         | `owner`, `manager`      | Schedule campaign for future ISO 8601 datetime               |
+| `POST`                     | `/api/v1/campaigns/:id/cancel`           | `owner`, `manager`      | Cancel draft or scheduled campaign                           |
+| `GET`                      | `/api/v1/campaigns/:id/preview`          | `owner`, `manager`      | Preview eligible audience count and sample recipients        |
+| `POST`                     | `/api/v1/campaigns/:id/send`             | `owner`, `manager`      | Check monthly plan quota and queue campaign dispatch (`202`) |
+| `GET`                      | `/api/v1/campaigns/:id/sends`            | `owner`, `manager`      | View paginated per-recipient delivery log                    |
+| `PATCH`                    | `/api/v1/public/cards/:publicId/consent` | Public (unguessable ID) | Customer self-service opt-in / opt-out                       |
+| `POST`                     | `/api/v1/public/otp/send`                | Public (rate limited)   | Request optional 6-digit phone verification OTP              |
+| `POST`                     | `/api/v1/public/otp/verify`              | Public (rate limited)   | Verify OTP and issue temporary verification token            |
 
 ## Compliance, Privacy Operations & Hardening (Phase 9)
 
@@ -197,11 +198,11 @@ Phase 9 adds PDPL-aligned privacy operations, configurable retention, abuse prot
 
 ### Available Phase 9 Endpoints
 
-| Method | Path | Auth Role | Description |
-|---|---|---|---|
-| `POST` | `/api/v1/public/cards/:publicId/data-request` | Public (unguessable ID) | Submit customer data `export` or `delete` request |
-| `GET` | `/api/v1/privacy/requests` | `owner` | List paginated privacy requests for the active business |
-| `POST` | `/api/v1/privacy/requests` | `owner` | Approve/reject pending request or initiate direct export/delete |
+| Method | Path                                          | Auth Role               | Description                                                     |
+| ------ | --------------------------------------------- | ----------------------- | --------------------------------------------------------------- |
+| `POST` | `/api/v1/public/cards/:publicId/data-request` | Public (unguessable ID) | Submit customer data `export` or `delete` request               |
+| `GET`  | `/api/v1/privacy/requests`                    | `owner`                 | List paginated privacy requests for the active business         |
+| `POST` | `/api/v1/privacy/requests`                    | `owner`                 | Approve/reject pending request or initiate direct export/delete |
 
 ## Interactive Documentation
 
@@ -211,16 +212,19 @@ Phase 9 adds PDPL-aligned privacy operations, configurable retention, abuse prot
 ## Production Hosting & Docker Deploy (Phase 10)
 
 ### 1. Build & Run Compiled Output
+
 - `npm run build`: Compiles `src/` via `tsconfig.build.json` and rewrites `@/*` path aliases via `tsc-alias` into `dist/`.
 - `npm start`: Runs `node dist/server.js` directly with zero TypeScript runtime overhead.
 - `npm run start:migrate`: Runs compiled Drizzle migrations (`node dist/db/migrate.js`) against `DATABASE_URL_UNPOOLED` (or `DATABASE_URL`), then starts `dist/server.js`.
 
 ### 2. Free-Tier Hosting Blueprints
+
 - **Staging (Render Free Tier):** Configured via [render.yaml](render.yaml) (`runtime: docker`, `healthCheckPath: /api/v1/health`). Because Render free web services sleep after 15 minutes of inactivity, configure an external uptime monitor (Step 10.5) to ping `GET /api/v1/health` every 10–14 minutes during active testing.
 - **Production (Oracle Cloud Always Free VM / Docker Compose):** Build and run with [docker-compose.prod.yml](docker-compose.prod.yml) and `.env.production.local`:
   ```bash
   docker compose -f docker-compose.prod.yml up -d --build
   ```
+- **CI/CD & Rollback Runbook:** Automated test, Docker image build, pre-migration Neon branch backup, migration, and rollback procedures are documented in [deploy-and-rollback-runbook.md](docs/operations/deploy-and-rollback-runbook.md) and defined in [.github/workflows/ci.yml](.github/workflows/ci.yml) + [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
 - **Graceful Shutdown:** On `SIGTERM` / `SIGINT`, `src/server.ts` executes an idempotent shutdown closing schedulers, job runners, HTTP connections, Postgres (`closeDb`), and Redis (`closeRedis`) exactly once.
 
 ## Prerequisites
