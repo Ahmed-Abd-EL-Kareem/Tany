@@ -11,6 +11,14 @@ describe('DB / client and health check', () => {
     await sql.end();
   });
 
+  it('disables prepared statements automatically for Neon -pooler URLs', async () => {
+    const sql = createSqlClient(
+      'postgresql://user:pass@ep-shy-river-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require',
+    );
+    expect(sql.options.prepare).toBe(false);
+    await sql.end();
+  });
+
   it('reports ok when ping query resolves', async () => {
     const mockSql = vi.fn().mockResolvedValue([{ ping: 1 }]) as unknown as postgres.Sql;
 

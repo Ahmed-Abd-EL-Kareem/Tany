@@ -1,6 +1,6 @@
 # Phase 10 - Production deployment
 
-**Status:** [ ] not started | **Depends on:** Phase 9 | **Modules:** none new (config, infrastructure, CI/CD)
+**Status:** [~] in progress | **Depends on:** Phase 9 | **Modules:** none new (config, infrastructure, CI/CD)
 
 **Goal:** live on free infrastructure, with the same code and only `DATABASE_URL` and `REDIS_URL` switched from Docker to Neon and Upstash.
 
@@ -8,9 +8,9 @@
 
 ## Steps
 
-### 10.1 Production config switch
-- Create Neon project/database and Upstash Redis; set `DATABASE_URL` (SSL) and `REDIS_URL` (`rediss://`); run migrations against Neon; production env validation.
-- Unit tests: env schema accepts Neon/Upstash URL shapes, rejects `sslmode` missing in production.
+### 10.1 Production config switch [Completed]
+- Provisioned Neon project (`plain-poetry-49736078`, `production` branch, `neon.ts`) and Upstash Redis (`just-coral-220106.upstash.io`, `rediss://`); ran Drizzle migrations against Neon; added production SSL/TLS & secret validation in `src/config/env.ts`, Neon pooler `prepare: false` in `src/db/client.ts`, and `rediss://` TLS in `src/platform/redis.ts`.
+- Unit tests: env schema accepts Neon/Upstash URL shapes, rejects `sslmode` missing in production, rejects non-TLS `redis://`, `baileys`, and dev placeholder secrets.
 
 ### 10.2 Upstash and queue verification
 - Measure command usage with real traffic patterns; confirm BullMQ works on Upstash; otherwise switch jobs to `node-cron` + Postgres-backed job table.

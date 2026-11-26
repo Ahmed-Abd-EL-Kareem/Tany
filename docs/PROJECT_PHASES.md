@@ -16,7 +16,7 @@ Status legend: `[ ]` not started, `[~]` in progress, `[x]` done.
 | 7 | Super admin and subscriptions | [phases/phase-7.md](phases/phase-7.md) | [x] |
 | 8 | Messaging and campaigns | [phases/phase-8.md](phases/phase-8.md) | [x] |
 | 9 | Compliance and hardening | [phases/phase-9.md](phases/phase-9.md) | [x] |
-| 10 | Production deployment | [phases/phase-10.md](phases/phase-10.md) | [ ] |
+| 10 | Production deployment | [phases/phase-10.md](phases/phase-10.md) | [~] |
 
 ## Working method (applies to every step and phase)
 Per step: **plan with `elephant-goldfish` -> WAIT for owner approval -> implement (`typescript-lsp` + `code-simplifier`) -> unit tests -> checks -> `code-review` -> OpenAPI -> commit -> step report.**

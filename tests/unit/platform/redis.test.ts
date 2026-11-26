@@ -10,6 +10,14 @@ describe('Platform / Redis Client & Health Ping', () => {
     await closeRedis(client);
   });
 
+  it('enables TLS automatically for rediss:// Upstash URLs', async () => {
+    const client = createRedisClient('rediss://default:token@just-coral-220106.upstash.io:6379', {
+      lazyConnect: true,
+    });
+    expect(client.options.tls).toBeDefined();
+    await closeRedis(client);
+  });
+
   it('reports ok when ping query resolves PONG', async () => {
     const mockClient = {
       status: 'ready',

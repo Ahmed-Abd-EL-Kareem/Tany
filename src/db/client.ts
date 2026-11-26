@@ -14,10 +14,14 @@ export function createSqlClient(
   url: string = config.DATABASE_URL,
   options?: postgres.Options<Record<string, never>>,
 ): postgres.Sql {
+  // Neon pooled endpoints (-pooler.) use PgBouncer transaction pooling where prepared statements are unsupported
+  const isNeonPooler = url.includes('-pooler.');
+
   return postgres(url, {
     max: 10,
     idle_timeout: 20,
-    connect_timeout: 10,
+    connect_timeout: 15,
+    ...(isNeonPooler ? { prepare: false } : {}),
     ...options,
   });
 }

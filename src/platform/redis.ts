@@ -12,10 +12,13 @@ export function createRedisClient(
   url: string = config.REDIS_URL,
   options: RedisOptions = {},
 ): Redis {
+  const isTls = url.startsWith('rediss://');
+
   const client = new Redis(url, {
     maxRetriesPerRequest: 3,
     enableReadyCheck: true,
     lazyConnect: true,
+    ...(isTls ? { tls: {} } : {}),
     retryStrategy(times) {
       // Exponential backoff capped at 3 seconds
       return Math.min(times * 100, 3000);

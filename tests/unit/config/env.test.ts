@@ -147,4 +147,93 @@ describe('Config / env validation', () => {
       }),
     ).toThrow();
   });
+
+  describe('Production environment validation (Step 10.1)', () => {
+    const validProdEnv = {
+      NODE_ENV: 'production',
+      API_BASE_URL: 'https://api.tany.eg',
+      APP_BASE_URL: 'https://app.tany.eg',
+      CORS_ORIGINS: 'https://app.tany.eg',
+      DATABASE_URL:
+        'postgresql://neondb_owner:secret@ep-shy-river-pooler.c-8.us-east-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require',
+      DATABASE_URL_UNPOOLED:
+        'postgresql://neondb_owner:secret@ep-shy-river.c-8.us-east-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require',
+      REDIS_URL: 'rediss://default:upstash_token@just-coral-220106.upstash.io:6379',
+      BETTER_AUTH_SECRET: 'prod_better_auth_secret_64_chars_minimum_entropy_verified_001',
+      BETTER_AUTH_URL: 'https://api.tany.eg',
+      CARD_TOKEN_SECRET: 'prod_card_token_secret_64_chars_minimum_entropy_verified_002',
+      SUPERADMIN_EMAIL: 'ops@tany.eg',
+      SUPERADMIN_PASSWORD: 'ProdStrongAdminPassword!9876',
+      MESSAGING_PROVIDER: 'cloudapi',
+    };
+
+    it('accepts valid Neon SSL and Upstash rediss:// URLs in production', () => {
+      const env = parseEnv(validProdEnv);
+      expect(env.NODE_ENV).toBe('production');
+      expect(env.DATABASE_URL).toContain('sslmode=require');
+      expect(env.REDIS_URL).toMatch(/^rediss:\/\//);
+    });
+
+    it('rejects DATABASE_URL missing sslmode or using sslmode=disable in production', () => {
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          DATABASE_URL: 'postgresql://user:pass@ep-host.neon.tech/neondb',
+        }),
+      ).toThrowError(/DATABASE_URL must be a valid postgres\/postgresql URL with sslmode=require/);
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          DATABASE_URL: 'postgresql://user:pass@ep-host.neon.tech/neondb?sslmode=disable',
+        }),
+      ).toThrowError(/DATABASE_URL must be a valid postgres\/postgresql URL with sslmode=require/);
+    });
+
+    it('rejects non-TLS redis:// URL in production', () => {
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          REDIS_URL: 'redis://just-coral-220106.upstash.io:6379',
+        }),
+      ).toThrowError(/REDIS_URL must use TLS \(rediss:\/\/\) in production/);
+    });
+
+    it('rejects baileys messaging provider and placeholder secrets in production', () => {
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          MESSAGING_PROVIDER: 'baileys',
+        }),
+      ).toThrowError(/baileys.*prohibited in production/i);
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          BETTER_AUTH_SECRET: 'tany_development_secret_better_auth_1234567890_abcdef',
+        }),
+      ).toThrowError(/BETTER_AUTH_SECRET must not use a development placeholder/);
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          CARD_TOKEN_SECRET: 'replace_with_64_char_hex_secret',
+        }),
+      ).toThrowError(/CARD_TOKEN_SECRET must not use a development placeholder/);
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          SUPERADMIN_PASSWORD: 'change_me_superadmin_password_123!',
+        }),
+      ).toThrowError(/SUPERADMIN_PASSWORD must not use a development placeholder/);
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          DATABASE_URL_UNPOOLED: 'postgresql://user:pass@ep-host.neon.tech/neondb',
+        }),
+      ).toThrowError(/DATABASE_URL_UNPOOLED must include sslmode=require/);
+    });
+  });
 });

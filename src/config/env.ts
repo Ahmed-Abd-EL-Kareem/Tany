@@ -1,18 +1,50 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-// Load .env file for local development
-dotenv.config();
+// Load .env file for local development (or ENV_FILE when explicitly specified)
+dotenv.config({ path: process.env.ENV_FILE || '.env' });
 
-export const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(4000),
-  API_BASE_URL: z.string().url().default('http://localhost:4000'),
-  APP_BASE_URL: z.string().url().default('http://localhost:3000'),
-  CORS_ORIGINS: z.string().default('http://localhost:3000'),
+const ALLOWED_PROD_SSL_MODES = new Set(['require', 'verify-full', 'verify-ca']);
+const PLACEHOLDER_SECRET_PREFIXES = ['replace_with_', 'tany_development_', 'change_me_'];
 
-  DATABASE_URL: z.string({ error: 'DATABASE_URL is required' }).min(1, 'DATABASE_URL is required'),
-  REDIS_URL: z.string({ error: 'REDIS_URL is required' }).min(1, 'REDIS_URL is required'),
+function hasValidPostgresSsl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+      return false;
+    }
+    const sslMode = parsed.searchParams.get('sslmode')?.toLowerCase();
+    return Boolean(sslMode && ALLOWED_PROD_SSL_MODES.has(sslMode));
+  } catch {
+    return false;
+  }
+}
+
+function isTlsRedisUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'rediss:';
+  } catch {
+    return false;
+  }
+}
+
+function isPlaceholderSecret(value: string): boolean {
+  const lower = value.trim().toLowerCase();
+  return PLACEHOLDER_SECRET_PREFIXES.some((prefix) => lower.startsWith(prefix));
+}
+
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(4000),
+    API_BASE_URL: z.string().url().default('http://localhost:4000'),
+    APP_BASE_URL: z.string().url().default('http://localhost:3000'),
+    CORS_ORIGINS: z.string().default('http://localhost:3000'),
+
+    DATABASE_URL: z.string({ error: 'DATABASE_URL is required' }).min(1, 'DATABASE_URL is required'),
+    DATABASE_URL_UNPOOLED: z.string().optional(),
+    REDIS_URL: z.string({ error: 'REDIS_URL is required' }).min(1, 'REDIS_URL is required'),
 
   BETTER_AUTH_SECRET: z
     .string({ error: 'BETTER_AUTH_SECRET is required' })
@@ -94,7 +126,57 @@ export const envSchema = z.object({
       z.boolean().optional(),
     )
     .optional(),
-});
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') {
+      return;
+    }
+
+    if (!hasValidPostgresSsl(env.DATABASE_URL)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['DATABASE_URL'],
+        message:
+          'DATABASE_URL must be a valid postgres/postgresql URL with sslmode=require (or verify-full/verify-ca) in production',
+      });
+    }
+
+    if (env.DATABASE_URL_UNPOOLED && !hasValidPostgresSsl(env.DATABASE_URL_UNPOOLED)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['DATABASE_URL_UNPOOLED'],
+        message:
+          'DATABASE_URL_UNPOOLED must include sslmode=require (or verify-full/verify-ca) in production',
+      });
+    }
+
+    if (!isTlsRedisUrl(env.REDIS_URL)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['REDIS_URL'],
+        message: 'REDIS_URL must use TLS (rediss://) in production',
+      });
+    }
+
+    if (env.MESSAGING_PROVIDER === 'baileys') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MESSAGING_PROVIDER'],
+        message: 'MESSAGING_PROVIDER="baileys" is strictly prohibited in production',
+      });
+    }
+
+    const secretFields = ['BETTER_AUTH_SECRET', 'CARD_TOKEN_SECRET', 'SUPERADMIN_PASSWORD'] as const;
+    for (const field of secretFields) {
+      if (isPlaceholderSecret(env[field])) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [field],
+          message: `${field} must not use a development placeholder in production`,
+        });
+      }
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 

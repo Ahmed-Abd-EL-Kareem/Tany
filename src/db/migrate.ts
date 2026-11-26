@@ -4,7 +4,9 @@ import { createSqlClient, createDb } from '@/db/client.js';
 import { config } from '@/config/env.js';
 import { logger } from '@/config/logger.js';
 
-export async function runMigrations(databaseUrl: string = config.DATABASE_URL): Promise<void> {
+export async function runMigrations(
+  databaseUrl: string = config.DATABASE_URL_UNPOOLED || config.DATABASE_URL,
+): Promise<void> {
   logger.info('Starting database migrations...');
   const migrationClient = createSqlClient(databaseUrl, { max: 1 });
   const migrationDb = createDb(migrationClient);
