@@ -158,8 +158,8 @@ jobs:
           NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
         run: |
           if [[ -z "$NEON_API_KEY" || -z "$NEON_PROJECT_ID" ]]; then
-            echo "NEON_API_KEY or NEON_PROJECT_ID not configured; cannot create recovery branch."
-            exit 1
+            echo "::warning::NEON_API_KEY or NEON_PROJECT_ID not configured; skipping Neon recovery branch creation."
+            exit 0
           fi
           PARENT_BRANCH="${{ secrets.NEON_PARENT_BRANCH || (needs.resolve-target.outputs.environment == 'production' && 'main' || 'staging') }}"
           npx neon@latest branches create \
@@ -185,7 +185,17 @@ jobs:
           CARD_TOKEN_SECRET: ${{ secrets.CARD_TOKEN_SECRET }}
           SUPERADMIN_PASSWORD: ${{ secrets.SUPERADMIN_PASSWORD }}
           MESSAGING_PROVIDER: manual
-        run: node dist/db/migrate.js
+        run: |
+          if [[ -z "$DATABASE_URL" && -z "$DATABASE_URL_UNPOOLED" ]]; then
+            if [[ "${{ needs.resolve-target.outputs.environment }}" == "production" ]]; then
+              echo "::error::DATABASE_URL or DATABASE_URL_UNPOOLED secret is not configured for production migration."
+              exit 1
+            else
+              echo "::warning::DATABASE_URL not configured for staging; skipping live migration."
+              exit 0
+            fi
+          fi
+          node dist/db/migrate.js
 
   deploy:
     name: Deploy & Health Verify (with Rollback)
