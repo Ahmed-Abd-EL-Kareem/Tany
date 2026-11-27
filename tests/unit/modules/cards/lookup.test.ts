@@ -311,7 +311,11 @@ describe('Cards Lookup (Step 4.1)', () => {
               }
               if (table === schema.businesses) {
                 return {
-                  limit: vi.fn().mockResolvedValue([{ id: 'biz_cafe_1', status: 'active', timezone: 'Africa/Cairo' }]),
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([
+                      { id: 'biz_cafe_1', status: 'active', timezone: 'Africa/Cairo' },
+                    ]),
                 };
               }
               if (table === schema.staffProfiles) {

@@ -220,6 +220,16 @@ describe('Phase 1 Integration Test Suite - Authentication and Tenancy', () => {
           userId: employeeId,
           role: 'employee',
         });
+
+        await tx.insert(schema.staffProfiles).values({
+          id: crypto.randomUUID(),
+          businessId: shopABusinessId,
+          userId: employeeId,
+          role: 'employee',
+          branchIds: [],
+          dailyStampLimit: 100,
+          isActive: true,
+        });
       });
 
       // Login as employee

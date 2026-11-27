@@ -305,12 +305,14 @@ describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
         claimDueJobs: vi.fn(async (_limit, now) => {
           // Verify that a processing job with expired lease is returned
           if (stuckJob.status === 'processing' && stuckJob.leaseExpiresAt! <= now) {
-            return [{
-              ...stuckJob,
-              attempts: stuckJob.attempts + 1,
-              lockedAt: now,
-              leaseExpiresAt: new Date(now.getTime() + 300_000),
-            }];
+            return [
+              {
+                ...stuckJob,
+                attempts: stuckJob.attempts + 1,
+                lockedAt: now,
+                leaseExpiresAt: new Date(now.getTime() + 300_000),
+              },
+            ];
           }
           return [];
         }),

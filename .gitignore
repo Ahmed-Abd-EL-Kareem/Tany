@@ -43,3 +43,7 @@ lerna-debug.log*
 .DS_Store
 Thumbs.db
 .neon
+
+# Local artifacts & tool outputs
+graphify-out/
+*.zip

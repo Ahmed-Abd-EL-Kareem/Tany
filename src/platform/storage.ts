@@ -130,9 +130,18 @@ export class DisabledStorageService implements StorageService {
  */
 export function resolveStorageService(): StorageService {
   const isProduction = process.env.NODE_ENV === 'production';
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME !== undefined ? process.env.CLOUDINARY_CLOUD_NAME : config.CLOUDINARY_CLOUD_NAME;
-  const apiKey = process.env.CLOUDINARY_API_KEY !== undefined ? process.env.CLOUDINARY_API_KEY : config.CLOUDINARY_API_KEY;
-  const apiSecret = process.env.CLOUDINARY_API_SECRET !== undefined ? process.env.CLOUDINARY_API_SECRET : config.CLOUDINARY_API_SECRET;
+  const cloudName =
+    process.env.CLOUDINARY_CLOUD_NAME !== undefined
+      ? process.env.CLOUDINARY_CLOUD_NAME
+      : config.CLOUDINARY_CLOUD_NAME;
+  const apiKey =
+    process.env.CLOUDINARY_API_KEY !== undefined
+      ? process.env.CLOUDINARY_API_KEY
+      : config.CLOUDINARY_API_KEY;
+  const apiSecret =
+    process.env.CLOUDINARY_API_SECRET !== undefined
+      ? process.env.CLOUDINARY_API_SECRET
+      : config.CLOUDINARY_API_SECRET;
   const hasCloudinary = Boolean(cloudName && apiKey && apiSecret);
 
   if (process.env.NODE_ENV === 'test') {

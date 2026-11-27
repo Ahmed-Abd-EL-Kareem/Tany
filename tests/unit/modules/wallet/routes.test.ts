@@ -72,7 +72,8 @@ describe('Wallet HTTP Routes (Step 5.3)', () => {
   });
 
   describe('OpenAPI Integration', () => {
-    it('registers the Google Wallet save link route in the OpenAPI document', () => {
+    it('registers the Google Wallet save link route in the OpenAPI document', async () => {
+      await import('@/modules/wallet/openapi.js');
       const doc = buildOpenApiDocument();
       const pathItem = doc.paths['/api/v1/public/cards/{publicId}/google-wallet'];
 

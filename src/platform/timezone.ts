@@ -16,7 +16,10 @@ export function isValidIanaTimezone(timezone: string): boolean {
  * Calculates the UTC Date corresponding to 00:00:00 (midnight) in the given IANA timezone.
  * Defaults to 'Africa/Cairo' if timezone is missing or invalid.
  */
-export function getStartOfDayInTimezone(timezone: string = 'Africa/Cairo', now: Date = new Date()): Date {
+export function getStartOfDayInTimezone(
+  timezone: string = 'Africa/Cairo',
+  now: Date = new Date(),
+): Date {
   const validTimezone = isValidIanaTimezone(timezone) ? timezone : 'Africa/Cairo';
 
   // Format current date in target timezone as YYYY-MM-DD

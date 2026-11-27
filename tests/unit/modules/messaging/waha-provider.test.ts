@@ -1,5 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { WahaMessagingProvider, BaileysMessagingProvider } from '@/modules/messaging/providers/waha.js';
+import {
+  WahaMessagingProvider,
+  BaileysMessagingProvider,
+} from '@/modules/messaging/providers/waha.js';
 import { ForbiddenError } from '@/platform/errors.js';
 
 describe('WAHA Messaging Provider & Production Guard (TNY-014 - Gate G4.3)', () => {

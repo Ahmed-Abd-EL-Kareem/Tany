@@ -194,7 +194,8 @@ describe('Google Wallet Callbacks (Step 5.5)', () => {
   });
 
   describe('OpenAPI Integration for Callbacks', () => {
-    it('registers POST /api/v1/google/callback in the OpenAPI document', () => {
+    it('registers POST /api/v1/google/callback in the OpenAPI document', async () => {
+      await import('@/modules/wallet/openapi.js');
       const doc = buildOpenApiDocument();
       const pathItem = doc.paths['/api/v1/google/callback'];
 

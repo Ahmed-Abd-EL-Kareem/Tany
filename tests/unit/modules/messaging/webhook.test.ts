@@ -52,7 +52,8 @@ describe('Meta WhatsApp Webhook Verification & Parsing (TNY-013)', () => {
     });
 
     it('rejects tampered body or invalid signature', () => {
-      const signature = 'sha256=invalid_hex_digest_000000000000000000000000000000000000000000000000';
+      const signature =
+        'sha256=invalid_hex_digest_000000000000000000000000000000000000000000000000';
       const isValid = verifyMetaWebhookSignature(payload, signature, secret);
       expect(isValid).toBe(false);
     });

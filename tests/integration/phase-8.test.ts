@@ -322,12 +322,20 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
     expect(allowedSend.body.data.status).toBe('sending');
     expect(allowedSend.body.data.totalRecipients).toBe(2);
 
-    // Wait briefly for in-process async timer to complete or drain deterministically
-    await new Promise((resolve) => setTimeout(resolve, 400));
-
-    const sendsLog = await request(app)
+    // Wait for in-process background worker to finish inserting and processing sends
+    let sendsLog = await request(app)
       .get(`/api/v1/campaigns/${campaignId}/sends`)
       .set('Cookie', ownerCookieA);
+    for (
+      let i = 0;
+      i < 30 && (!Array.isArray(sendsLog.body.data) || sendsLog.body.data.length < 2);
+      i++
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      sendsLog = await request(app)
+        .get(`/api/v1/campaigns/${campaignId}/sends`)
+        .set('Cookie', ownerCookieA);
+    }
     expect(sendsLog.status).toBe(200);
     expect(sendsLog.body.data).toHaveLength(2);
   });
@@ -450,7 +458,22 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
     expect(sendRes.status).toBe(202);
 
     // Wait for background worker completion
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    let sendsRes = await request(app)
+      .get(`/api/v1/campaigns/${walletCampaignId}/sends`)
+      .set('Cookie', ownerCookieA);
+    for (let i = 0; i < 30; i++) {
+      const allDone =
+        Array.isArray(sendsRes.body.data) &&
+        sendsRes.body.data.length === 2 &&
+        sendsRes.body.data.every(
+          (s: { status: string }) => s.status === 'sent' || s.status === 'failed',
+        );
+      if (allDone) break;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      sendsRes = await request(app)
+        .get(`/api/v1/campaigns/${walletCampaignId}/sends`)
+        .set('Cookie', ownerCookieA);
+    }
 
     // Only Customer Two had a saved Google Wallet card!
     const pushedMessages = fakeWalletClient.getAllMessages();
@@ -459,9 +482,6 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
     expect(pushedMessages[0]?.message.body).toBe('Hi Customer Two, double stamps this Friday!');
 
     // Verify send logs: Customer Two = sent, Customer One = failed (no saved pass)
-    const sendsRes = await request(app)
-      .get(`/api/v1/campaigns/${walletCampaignId}/sends`)
-      .set('Cookie', ownerCookieA);
     expect(sendsRes.status).toBe(200);
     expect(sendsRes.body.data).toHaveLength(2);
 

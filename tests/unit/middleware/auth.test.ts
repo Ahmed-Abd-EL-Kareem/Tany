@@ -139,7 +139,9 @@ describe('Middleware / Auth and Tenancy', () => {
               // Second query: business status and timezone check
               if (queryCount === 2) {
                 return {
-                  limit: vi.fn().mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]),
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]),
                 };
               }
               // Third query: branch IDs query in branches table for owner
@@ -185,7 +187,11 @@ describe('Middleware / Auth and Tenancy', () => {
               if (queryCount === 1) {
                 return { limit: vi.fn().mockResolvedValue([{ role: 'owner' }]) };
               }
-              return { limit: vi.fn().mockResolvedValue([{ status: 'suspended', timezone: 'Africa/Cairo' }]) };
+              return {
+                limit: vi
+                  .fn()
+                  .mockResolvedValue([{ status: 'suspended', timezone: 'Africa/Cairo' }]),
+              };
             }),
           }),
         }),
@@ -243,7 +249,11 @@ describe('Middleware / Auth and Tenancy', () => {
                 return { limit: vi.fn().mockResolvedValue([{ role: 'employee' }]) };
               }
               if (queryCount === 2) {
-                return { limit: vi.fn().mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]) };
+                return {
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]),
+                };
               }
               // Staff profile lookup returns empty
               return { limit: vi.fn().mockResolvedValue([]) };
@@ -259,7 +269,9 @@ describe('Middleware / Auth and Tenancy', () => {
 
       const res = await request(app).get('/tenant-data');
       expect(res.status).toBe(403);
-      expect(res.body.error.message).toContain('Staff profile not configured or pending onboarding');
+      expect(res.body.error.message).toContain(
+        'Staff profile not configured or pending onboarding',
+      );
     });
 
     it('rejects employee with 403 when staff account is deactivated', async () => {
@@ -275,9 +287,15 @@ describe('Middleware / Auth and Tenancy', () => {
                 return { limit: vi.fn().mockResolvedValue([{ role: 'employee' }]) };
               }
               if (queryCount === 2) {
-                return { limit: vi.fn().mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]) };
+                return {
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]),
+                };
               }
-              return { limit: vi.fn().mockResolvedValue([{ isActive: false, branchIds: ['brn_1'] }]) };
+              return {
+                limit: vi.fn().mockResolvedValue([{ isActive: false, branchIds: ['brn_1'] }]),
+              };
             }),
           }),
         }),
@@ -349,7 +367,9 @@ describe('Middleware / Auth and Tenancy', () => {
               }
               if (queryCount === 2) {
                 return {
-                  limit: vi.fn().mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]),
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]),
                 };
               }
               return Promise.resolve([{ id: 'brn_main_1' }]);
@@ -386,7 +406,9 @@ describe('Middleware / Auth and Tenancy', () => {
               }
               if (queryCount === 2) {
                 return {
-                  limit: vi.fn().mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]),
+                  limit: vi
+                    .fn()
+                    .mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]),
                 };
               }
               return {

@@ -189,10 +189,7 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
         .from(schema.backgroundJobs)
         .where(
           or(
-            and(
-              eq(schema.backgroundJobs.status, 'pending'),
-              lte(schema.backgroundJobs.runAt, now),
-            ),
+            and(eq(schema.backgroundJobs.status, 'pending'), lte(schema.backgroundJobs.runAt, now)),
             and(
               eq(schema.backgroundJobs.status, 'processing'),
               lte(schema.backgroundJobs.leaseExpiresAt, now),

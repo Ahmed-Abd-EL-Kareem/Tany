@@ -1,6 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { getWalletClient, setWalletClientForTesting, UnavailableWalletClient, FakeWalletClient } from '@/modules/wallet/index.js';
-import { resolveStorageService, DisabledStorageService, FakeStorageService } from '@/platform/storage.js';
+import {
+  getWalletClient,
+  setWalletClientForTesting,
+  UnavailableWalletClient,
+  FakeWalletClient,
+} from '@/modules/wallet/index.js';
+import {
+  resolveStorageService,
+  DisabledStorageService,
+  FakeStorageService,
+} from '@/platform/storage.js';
 import { AppError } from '@/platform/errors.js';
 
 describe('Production Provider Guards (TNY-010, TNY-011 - Gate G4.1)', () => {
@@ -59,9 +68,10 @@ describe('Production Provider Guards (TNY-010, TNY-011 - Gate G4.1)', () => {
         }),
       ).rejects.toMatchObject({ statusCode: 503, code: 'WALLET_UNAVAILABLE' });
 
-      await expect(
-        client.generateSaveLink({}),
-      ).rejects.toMatchObject({ statusCode: 503, code: 'WALLET_UNAVAILABLE' });
+      await expect(client.generateSaveLink({})).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'WALLET_UNAVAILABLE',
+      });
     });
   });
 

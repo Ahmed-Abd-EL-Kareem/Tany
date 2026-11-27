@@ -17,7 +17,8 @@ registerRoute({
   method: 'get',
   path: '/api/v1/webhooks/whatsapp',
   summary: 'Verify WhatsApp Cloud API Webhook Subscription',
-  description: 'Handles Meta hub.challenge verification when subscribing WhatsApp Cloud API webhooks.',
+  description:
+    'Handles Meta hub.challenge verification when subscribing WhatsApp Cloud API webhooks.',
   tags: ['Webhooks'],
   responses: {
     200: {
@@ -34,7 +35,8 @@ registerRoute({
   method: 'post',
   path: '/api/v1/webhooks/whatsapp',
   summary: 'Receive WhatsApp Cloud API Delivery & Message Status Updates',
-  description: 'Receives signed status callback webhooks from Meta Graph API (sent, delivered, read, failed).',
+  description:
+    'Receives signed status callback webhooks from Meta Graph API (sent, delivered, read, failed).',
   tags: ['Webhooks'],
   responses: {
     200: {
@@ -47,20 +49,17 @@ registerRoute({
   },
 });
 
-webhooksRouter.get(
-  '/webhooks/whatsapp',
-  (req: Request, res: Response): void => {
-    const verifyToken = config.WHATSAPP_VERIFY_TOKEN || 'tany_verify_token';
-    const challenge = verifyMetaWebhookChallenge(req.query, verifyToken);
+webhooksRouter.get('/webhooks/whatsapp', (req: Request, res: Response): void => {
+  const verifyToken = config.WHATSAPP_VERIFY_TOKEN || 'tany_verify_token';
+  const challenge = verifyMetaWebhookChallenge(req.query, verifyToken);
 
-    if (challenge !== null) {
-      res.status(200).send(challenge);
-      return;
-    }
+  if (challenge !== null) {
+    res.status(200).send(challenge);
+    return;
+  }
 
-    res.status(403).send('Forbidden');
-  },
-);
+  res.status(403).send('Forbidden');
+});
 
 webhooksRouter.post(
   '/webhooks/whatsapp',

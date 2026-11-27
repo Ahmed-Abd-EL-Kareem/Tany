@@ -210,7 +210,10 @@ export class CampaignSendingWorker {
       const batch =
         typeof this.repository.claimDeliverableSends === 'function'
           ? await this.repository.claimDeliverableSends(businessId, campaignId, BATCH_SIZE)
-          : (await this.repository.listDeliverableSends(businessId, campaignId)).slice(0, BATCH_SIZE);
+          : (await this.repository.listDeliverableSends(businessId, campaignId)).slice(
+              0,
+              BATCH_SIZE,
+            );
 
       if (batch.length === 0) {
         break;
@@ -248,7 +251,10 @@ export class CampaignSendingWorker {
             // Mark this and all remaining pending/retryable recipients as failed due to quota
             for (let j = i; j < batch.length; j++) {
               const remainingSend = batch[j];
-              const checkRemaining = await this.repository.findSendById(businessId, remainingSend.id);
+              const checkRemaining = await this.repository.findSendById(
+                businessId,
+                remainingSend.id,
+              );
               if (!checkRemaining || checkRemaining.status === 'sent') {
                 continue;
               }
@@ -283,7 +289,12 @@ export class CampaignSendingWorker {
             awaitingAction += 1;
             // Do not increment successfulDelta for awaiting_manual_action
           } else {
-            await this.repository.markSendSent(businessId, freshSend.id, result.externalId, this.now());
+            await this.repository.markSendSent(
+              businessId,
+              freshSend.id,
+              result.externalId,
+              this.now(),
+            );
             await this.messageLogsRepo.record({
               id: this.idGenerator('mlg'),
               businessId,
@@ -295,7 +306,9 @@ export class CampaignSendingWorker {
               status: 'sent',
               externalId: result.externalId ?? null,
             });
-            await this.repository.updateSendProgress(businessId, campaignId, { successfulDelta: 1 });
+            await this.repository.updateSendProgress(businessId, campaignId, {
+              successfulDelta: 1,
+            });
             sent += 1;
           }
         } catch (err) {

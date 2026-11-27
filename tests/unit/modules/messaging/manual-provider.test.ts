@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ManualWaMeMessagingProvider } from '@/modules/messaging/providers/manual.js';
-import {
-  CampaignSendingWorker,
-  type CampaignQuotaChecker,
-} from '@/modules/campaigns/worker.js';
+import { CampaignSendingWorker, type CampaignQuotaChecker } from '@/modules/campaigns/worker.js';
 import type { CampaignsRepository } from '@/modules/campaigns/repository.js';
 import type { CustomersService } from '@/modules/customers/index.js';
 import type { MessageLogsRepository } from '@/modules/messaging/index.js';
@@ -69,7 +66,9 @@ describe('Manual WhatsApp Provider & Campaign Delivery Semantics (TNY-012 - Gate
       claimDeliverableSends: vi.fn().mockResolvedValue([mockSend]),
       findSendById: vi.fn().mockResolvedValue(mockSend),
       markSendSent: vi.fn(),
-      markSendAwaitingAction: vi.fn().mockResolvedValue({ ...mockSend, status: 'awaiting_manual_action' }),
+      markSendAwaitingAction: vi
+        .fn()
+        .mockResolvedValue({ ...mockSend, status: 'awaiting_manual_action' }),
       markSendFailed: vi.fn(),
       updateSendProgress: vi.fn().mockResolvedValue(mockCampaign),
     };

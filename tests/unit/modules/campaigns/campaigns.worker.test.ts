@@ -608,7 +608,11 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
       const custId = `cst_chunk_${i}`;
       customersStore.set(
         custId,
-        makeCustomer({ id: custId, name: `Customer ${i}`, phone: `+2010${String(i).padStart(8, '0')}` }),
+        makeCustomer({
+          id: custId,
+          name: `Customer ${i}`,
+          phone: `+2010${String(i).padStart(8, '0')}`,
+        }),
       );
       manySends.push({
         id: `snd_chunk_${i}`,
