@@ -162,7 +162,7 @@ export const campaignPreviewResponseSchema = z.object({
   }),
 });
 
-export const campaignSendStatusSchema = z.enum(['pending', 'sent', 'failed']);
+export const campaignSendStatusSchema = z.enum(['pending', 'sending', 'sent', 'failed']);
 
 export const campaignSendSchema = z.object({
   id: z.string().openapi({ example: 'snd_01hy4abc123' }),

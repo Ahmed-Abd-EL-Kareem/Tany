@@ -169,6 +169,15 @@ export const envSchema = z
       return;
     }
 
+    if (env.JOB_RUNNER_BACKEND === 'memory') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['JOB_RUNNER_BACKEND'],
+        message:
+          'JOB_RUNNER_BACKEND=memory is not permitted in production (must be postgres or qstash)',
+      });
+    }
+
     if (!hasValidPostgresSsl(env.DATABASE_URL)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

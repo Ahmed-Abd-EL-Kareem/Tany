@@ -165,6 +165,7 @@ describe('Config / env validation', () => {
       SUPERADMIN_EMAIL: 'ops@tany.eg',
       SUPERADMIN_PASSWORD: 'ProdStrongAdminPassword!9876',
       MESSAGING_PROVIDER: 'cloudapi',
+      JOB_RUNNER_BACKEND: 'postgres',
     };
 
     it('accepts valid Neon SSL and Upstash rediss:// URLs in production', () => {
@@ -234,6 +235,15 @@ describe('Config / env validation', () => {
           DATABASE_URL_UNPOOLED: 'postgresql://user:pass@ep-host.neon.tech/neondb',
         }),
       ).toThrowError(/DATABASE_URL_UNPOOLED must include sslmode=require/);
+    });
+
+    it('rejects memory job runner backend in production (TNY-009)', () => {
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          JOB_RUNNER_BACKEND: 'memory',
+        }),
+      ).toThrowError(/JOB_RUNNER_BACKEND=memory is not permitted in production/);
     });
 
     it('validates QStash signing keys and token when JOB_RUNNER_BACKEND=qstash', () => {

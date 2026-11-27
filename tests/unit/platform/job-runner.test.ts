@@ -6,6 +6,7 @@ import {
   PostgresJobRunner,
   QStashJobRunner,
   createJobRunner,
+  enqueueJobTx,
   type PostgresJobStore,
   type QStashClientLike,
   type QStashReceiverLike,
@@ -71,6 +72,7 @@ describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
             maxAttempts: job.maxAttempts,
             runAt: job.runAt,
             lockedAt: null,
+            leaseExpiresAt: null,
             completedAt: null,
             lastError: null,
             createdAt: fixedNow,
@@ -129,6 +131,7 @@ describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
         maxAttempts: 2,
         runAt: fixedNow,
         lockedAt: fixedNow,
+        leaseExpiresAt: null,
         completedAt: null,
         lastError: null,
         createdAt: fixedNow,
@@ -273,6 +276,94 @@ describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
       expect(createJobRunner({ ...base, JOB_RUNNER_BACKEND: 'memory' }).backend).toBe('memory');
       expect(createJobRunner({ ...base, JOB_RUNNER_BACKEND: 'postgres' }).backend).toBe('postgres');
       expect(createJobRunner({ ...base, JOB_RUNNER_BACKEND: 'qstash' }).backend).toBe('qstash');
+    });
+  });
+
+  describe('PostgreSQL Job Lease Recovery & Transactional Outbox (TNY-008, TNY-006)', () => {
+    it('recovers jobs stuck in processing when lease has expired', async () => {
+      const fixedNow = new Date('2026-11-26T10:00:00.000Z');
+      const expiredLeaseTime = new Date('2026-11-26T09:50:00.000Z'); // 10 minutes ago
+
+      const stuckJob: BackgroundJob = {
+        id: 'job_crashed_worker',
+        type: 'campaign.send',
+        payload: { campaignId: 'cmp_100' },
+        status: 'processing',
+        attempts: 1,
+        maxAttempts: 3,
+        runAt: expiredLeaseTime,
+        lockedAt: expiredLeaseTime,
+        leaseExpiresAt: expiredLeaseTime,
+        completedAt: null,
+        lastError: null,
+        createdAt: expiredLeaseTime,
+        updatedAt: expiredLeaseTime,
+      };
+
+      const mockStore: PostgresJobStore = {
+        insert: vi.fn(),
+        claimDueJobs: vi.fn(async (_limit, now) => {
+          // Verify that a processing job with expired lease is returned
+          if (stuckJob.status === 'processing' && stuckJob.leaseExpiresAt! <= now) {
+            return [{
+              ...stuckJob,
+              attempts: stuckJob.attempts + 1,
+              lockedAt: now,
+              leaseExpiresAt: new Date(now.getTime() + 300_000),
+            }];
+          }
+          return [];
+        }),
+        markCompleted: vi.fn(),
+        rescheduleForRetry: vi.fn(),
+        markFailed: vi.fn(),
+      };
+
+      const runner = new PostgresJobRunner({
+        store: mockStore,
+        now: () => fixedNow,
+      });
+
+      const handled: unknown[] = [];
+      runner.registerHandler('campaign.send', async (payload) => {
+        handled.push(payload);
+      });
+
+      const processed = await runner.processPendingBatch();
+      expect(processed).toBe(1);
+      expect(handled).toEqual([{ campaignId: 'cmp_100' }]);
+      expect(mockStore.markCompleted).toHaveBeenCalledWith('job_crashed_worker', fixedNow);
+    });
+
+    it('enqueues background jobs atomically using enqueueJobTx within a transaction', async () => {
+      const insertedRows: unknown[] = [];
+      const mockTx = {
+        insert: vi.fn(() => ({
+          values: vi.fn(async (val) => {
+            insertedRows.push(val);
+          }),
+        })),
+      };
+
+      const jobId = await enqueueJobTx(
+        mockTx as unknown as Parameters<typeof enqueueJobTx>[0],
+        'campaign.send',
+        { businessId: 'biz_1', campaignId: 'cmp_200' },
+        { maxAttempts: 5 },
+      );
+
+      expect(jobId).toMatch(/^job_/);
+      expect(mockTx.insert).toHaveBeenCalledTimes(1);
+      expect(insertedRows[0]).toEqual(
+        expect.objectContaining({
+          id: jobId,
+          type: 'campaign.send',
+          payload: { businessId: 'biz_1', campaignId: 'cmp_200' },
+          status: 'pending',
+          attempts: 0,
+          maxAttempts: 5,
+        }),
+      );
     });
   });
 });

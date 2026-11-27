@@ -183,6 +183,13 @@
       "when": 1795682000000,
       "tag": "0025_add_business_timezone",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795683000000,
+      "tag": "0026_add_job_lease_expires_at",
+      "breakpoints": true
     }
   ]
 }

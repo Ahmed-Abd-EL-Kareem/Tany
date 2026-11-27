@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
 import { Client as QStashClient, Receiver as QStashReceiver } from '@upstash/qstash';
 import { config as globalConfig, type Env } from '@/config/env.js';
 import { logger } from '@/config/logger.js';
@@ -158,6 +158,12 @@ export interface PostgresJobStore {
 }
 
 export class DrizzlePostgresJobStore implements PostgresJobStore {
+  readonly leaseDurationMs: number;
+
+  constructor(deps: { leaseDurationMs?: number } = {}) {
+    this.leaseDurationMs = deps.leaseDurationMs ?? 300_000; // 5 minutes default
+  }
+
   async insert(job: {
     id: string;
     type: string;
@@ -182,24 +188,52 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
         .select()
         .from(schema.backgroundJobs)
         .where(
-          and(eq(schema.backgroundJobs.status, 'pending'), lte(schema.backgroundJobs.runAt, now)),
+          or(
+            and(
+              eq(schema.backgroundJobs.status, 'pending'),
+              lte(schema.backgroundJobs.runAt, now),
+            ),
+            and(
+              eq(schema.backgroundJobs.status, 'processing'),
+              lte(schema.backgroundJobs.leaseExpiresAt, now),
+            ),
+          ),
         )
         .orderBy(asc(schema.backgroundJobs.runAt))
         .limit(limit)
         .for('update', { skipLocked: true });
 
       const claimed: BackgroundJob[] = [];
+      const leaseExpiresAt = new Date(now.getTime() + this.leaseDurationMs);
+
       for (const row of due) {
+        // Poison pill guard: If a job's lease expired and it already exhausted its maxAttempts, fail it
+        if (row.attempts >= row.maxAttempts) {
+          await tx
+            .update(schema.backgroundJobs)
+            .set({
+              status: 'failed',
+              lockedAt: null,
+              leaseExpiresAt: null,
+              lastError: 'Job lease expired and max attempts reached',
+              updatedAt: now,
+            })
+            .where(eq(schema.backgroundJobs.id, row.id));
+          continue;
+        }
+
         const [updated] = await tx
           .update(schema.backgroundJobs)
           .set({
             status: 'processing',
             attempts: sql`${schema.backgroundJobs.attempts} + 1`,
             lockedAt: now,
+            leaseExpiresAt,
             updatedAt: now,
           })
           .where(eq(schema.backgroundJobs.id, row.id))
           .returning();
+
         if (updated) {
           claimed.push(updated);
         }
@@ -215,6 +249,7 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
         status: 'completed',
         completedAt: now,
         lockedAt: null,
+        leaseExpiresAt: null,
         updatedAt: now,
       })
       .where(eq(schema.backgroundJobs.id, id));
@@ -232,6 +267,7 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
         status: 'pending',
         runAt: nextRunAt,
         lockedAt: null,
+        leaseExpiresAt: null,
         lastError,
         updatedAt: now,
       })
@@ -244,6 +280,7 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
       .set({
         status: 'failed',
         lockedAt: null,
+        leaseExpiresAt: null,
         lastError,
         updatedAt: now,
       })
@@ -274,6 +311,7 @@ export class PostgresJobRunner implements JobRunner {
   private now: () => Date;
   private timer: NodeJS.Timeout | null = null;
   private processing = false;
+  private running = false;
 
   constructor(deps: PostgresJobRunnerOptions = {}) {
     this.registry = deps.registry ?? new JobHandlerRegistry();
@@ -288,6 +326,14 @@ export class PostgresJobRunner implements JobRunner {
 
   registerHandler<T = Record<string, unknown>>(type: string, handler: JobHandler<T>): void {
     this.registry.register(type, handler);
+  }
+
+  kick(): void {
+    if (this.kickOnEnqueue) {
+      setTimeout(() => {
+        void this.processPendingBatch();
+      }, 0).unref();
+    }
   }
 
   async enqueue<T = Record<string, unknown>>(
@@ -308,9 +354,7 @@ export class PostgresJobRunner implements JobRunner {
     });
 
     if (this.kickOnEnqueue && delayMs === 0) {
-      setTimeout(() => {
-        void this.processPendingBatch();
-      }, 0).unref();
+      this.kick();
     }
 
     return { id, type, backend: this.backend };
@@ -356,24 +400,45 @@ export class PostgresJobRunner implements JobRunner {
     await this.registry.execute(type, payload);
   }
 
+  private scheduleNextPoll(delayMs: number): void {
+    if (!this.running) {
+      return;
+    }
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.timer = setTimeout(async () => {
+      if (!this.running) return;
+      const processed = await this.processPendingBatch();
+      // Adaptive polling: if queue has more work (batch was full), poll immediately to drain;
+      // otherwise, sleep for the configured pollIntervalMs
+      if (processed >= this.batchSize) {
+        this.scheduleNextPoll(50);
+      } else {
+        this.scheduleNextPoll(this.pollIntervalMs);
+      }
+    }, delayMs);
+    this.timer.unref();
+  }
+
   start(): void {
-    if (this.timer || this.pollIntervalMs <= 0) {
+    if (this.running || this.pollIntervalMs <= 0) {
       return;
     }
 
-    this.timer = setInterval(() => {
-      void this.processPendingBatch();
-    }, this.pollIntervalMs);
-    this.timer.unref();
+    this.running = true;
+    this.scheduleNextPoll(0);
     logger.info({ pollIntervalMs: this.pollIntervalMs }, 'Postgres job runner started');
   }
 
   stop(): void {
+    this.running = false;
     if (this.timer) {
-      clearInterval(this.timer);
+      clearTimeout(this.timer);
       this.timer = null;
-      logger.info('Postgres job runner stopped');
     }
+    logger.info('Postgres job runner stopped');
   }
 }
 
@@ -552,4 +617,31 @@ export function getJobRunner(): JobRunner {
 
 export function setJobRunnerForTesting(runner: JobRunner | null): void {
   activeJobRunner = runner;
+}
+
+/**
+ * Atomically enqueues a background job inside an existing Drizzle database transaction
+ * (Transactional Outbox pattern).
+ */
+export async function enqueueJobTx(
+  tx: Parameters<Parameters<typeof defaultDb.transaction>[0]>[0] | typeof defaultDb,
+  type: string,
+  payload: Record<string, unknown>,
+  options: EnqueueJobOptions & { id?: string } = {},
+): Promise<string> {
+  const id = options.id ?? generatePrefixedId('job');
+  const delayMs = Math.max(0, (options.delaySeconds ?? 0) * 1000);
+  const runAt = new Date(Date.now() + delayMs);
+
+  await tx.insert(schema.backgroundJobs).values({
+    id,
+    type,
+    payload,
+    status: 'pending',
+    attempts: 0,
+    maxAttempts: options.maxAttempts ?? 3,
+    runAt,
+  });
+
+  return id;
 }

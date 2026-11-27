@@ -122,6 +122,16 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
       listDeliverableSends: vi.fn(async () =>
         sendsStore.filter((s) => s.status === 'pending' || s.status === 'failed'),
       ),
+      claimDeliverableSends: vi.fn(async (_biz, _id, limit = 50) => {
+        const deliverable = sendsStore.filter(
+          (s) => s.status === 'pending' || s.status === 'failed',
+        );
+        const batch = deliverable.slice(0, limit);
+        for (const item of batch) {
+          item.status = 'sending';
+        }
+        return batch;
+      }),
       findSendById: vi.fn(async (_biz, sendId) => sendsStore.find((s) => s.id === sendId) ?? null),
       markSendSent: vi.fn(async (_biz, sendId, externalId, sentAt) => {
         const item = sendsStore.find((s) => s.id === sendId);
@@ -589,5 +599,52 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
         status: 'sent',
       }),
     );
+  });
+
+  it('processes recipients in bounded batches of 50 without loading all into memory (TNY-007)', async () => {
+    // Generate 120 recipients
+    const manySends: CampaignSend[] = [];
+    for (let i = 1; i <= 120; i++) {
+      const custId = `cst_chunk_${i}`;
+      customersStore.set(
+        custId,
+        makeCustomer({ id: custId, name: `Customer ${i}`, phone: `+2010${String(i).padStart(8, '0')}` }),
+      );
+      manySends.push({
+        id: `snd_chunk_${i}`,
+        businessId,
+        campaignId: 'cmp_1',
+        customerId: custId,
+        phone: `+2010${String(i).padStart(8, '0')}`,
+        channel: 'whatsapp',
+        status: 'pending',
+        externalId: null,
+        errorMessage: null,
+        sentAt: null,
+        createdAt: new Date(),
+      });
+    }
+
+    sendsStore = manySends;
+    campaignStore = makeCampaign({ totalRecipients: 120 });
+
+    const worker = new CampaignSendingWorker({
+      repository: mockRepo as CampaignsRepository,
+      customersService: mockCustomersService as CustomersService,
+      messagingProvider: mockMessagingProvider,
+      messageLogsRepo: mockMessageLogsRepo as MessageLogsRepository,
+      quotaChecker: {
+        checkMessageQuota: async () => ({ limit: 1000, used: 0, remaining: 1000 }),
+      },
+      rateLimitDelayMs: 0,
+    });
+
+    const result = await worker.processCampaign(businessId, 'cmp_1');
+
+    expect(result.sent).toBe(120);
+    expect(result.failed).toBe(0);
+    // Verified: claimDeliverableSends was called multiple times in chunks of 50
+    expect(mockRepo.claimDeliverableSends).toHaveBeenCalledWith(businessId, 'cmp_1', 50);
+    expect(mockRepo.claimDeliverableSends).toHaveBeenCalledTimes(3); // 50 + 50 + 20
   });
 });

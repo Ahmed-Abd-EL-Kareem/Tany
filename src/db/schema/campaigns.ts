@@ -6,7 +6,7 @@ import { user } from './auth.js';
 export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'completed' | 'cancelled';
 export type CampaignChannel = 'whatsapp' | 'sms' | 'wallet';
 export type CampaignSegmentType = 'all' | 'inactive_days' | 'near_reward';
-export type CampaignSendStatus = 'pending' | 'sent' | 'failed';
+export type CampaignSendStatus = 'pending' | 'sending' | 'sent' | 'failed';
 
 export interface CampaignSegmentConfig {
   inactiveDays?: number;

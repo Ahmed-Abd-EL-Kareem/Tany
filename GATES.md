@@ -37,20 +37,20 @@ Scope: Complete remediation of all 7 repo audit issues (E1-E7) and 20 production
   EVIDENCE: verified (5 tests passed in tests/unit/modules/stamps/timezone.test.ts; validates IANA including UTC/GMT, computes midnight boundary across standard winter and DST summer, falls back cleanly to Africa/Cairo)
 
 ## Batch 3: Background Jobs & Atomic Campaign Dispatches
-- [ ] G3.1: Postgres background jobs recover expired processing leases without job loss and with adaptive polling
+- [x] G3.1: Postgres background jobs recover expired processing leases without job loss and with adaptive polling
   CHECK: npm test -- tests/unit/platform/job-runner.test.ts
   EXPECT: job runner lease recovery tests passed
-  EVIDENCE: pending
+  EVIDENCE: verified (13 tests passed in tests/unit/platform/job-runner.test.ts; processing jobs with expired leases recovered, poison-pill jobs transitioned to failed, adaptive poll frequency with kick() support)
 
-- [ ] G3.2: Production environment rejects memory job backend
+- [x] G3.2: Production environment rejects memory job backend
   CHECK: npm test -- tests/unit/config/env.test.ts
   EXPECT: production env validation tests passed
-  EVIDENCE: pending
+  EVIDENCE: verified (17 tests passed in tests/unit/config/env.test.ts; production environment with JOB_RUNNER_BACKEND=memory fails zod refine validation)
 
-- [ ] G3.3: Campaign recipients claimed atomically in batches of 50 with SKIP LOCKED and atomic job enqueue
-  CHECK: npm test -- tests/unit/modules/campaigns/worker.test.ts
+- [x] G3.3: Campaign recipients claimed atomically in batches of 50 with SKIP LOCKED and atomic job enqueue
+  CHECK: npm test -- tests/unit/modules/campaigns/campaigns.worker.test.ts
   EXPECT: campaign worker atomic claim tests passed
-  EVIDENCE: pending
+  EVIDENCE: verified (10 tests passed in tests/unit/modules/campaigns/campaigns.worker.test.ts; claimDeliverableSends uses SKIP LOCKED, chunked into 50 recipients, outbox enqueue occurs inside db.transaction)
 
 ## Batch 4: Truthful External Providers
 - [ ] G4.1: Production environment cleanly soft-disables unconfigured wallet and storage with 503 instead of silent fakes

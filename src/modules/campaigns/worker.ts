@@ -199,82 +199,97 @@ export class CampaignSendingWorker {
       };
     }
 
-    const deliverableSends = await this.repository.listDeliverableSends(businessId, campaignId);
+    const BATCH_SIZE = 50;
     let sent = 0;
     let failed = 0;
     let skippedIdempotent = 0;
     let stoppedByQuota = false;
 
-    for (let i = 0; i < deliverableSends.length; i++) {
-      const send = deliverableSends[i];
+    while (true) {
+      const batch =
+        typeof this.repository.claimDeliverableSends === 'function'
+          ? await this.repository.claimDeliverableSends(businessId, campaignId, BATCH_SIZE)
+          : (await this.repository.listDeliverableSends(businessId, campaignId)).slice(0, BATCH_SIZE);
 
-      // Idempotency guard: never re-send if a concurrent or previous attempt already succeeded
-      const freshSend = await this.repository.findSendById(businessId, send.id);
-      if (!freshSend || freshSend.status === 'sent') {
-        skippedIdempotent += 1;
-        continue;
+      if (batch.length === 0) {
+        break;
       }
 
-      // Fresh marketing consent check at dispatch time
-      const customer = await this.customersService.getCustomerById(businessId, send.customerId);
-      if (!customer || !isCustomerEligibleForMarketing(customer)) {
-        await this.recordPermanentFailure(
-          businessId,
-          campaign,
-          freshSend,
-          'Customer opted out or is no longer eligible for marketing',
-        );
-        failed += 1;
-        continue;
-      }
+      for (let i = 0; i < batch.length; i++) {
+        const send = batch[i];
 
-      // Plan quota check before dispatching
-      try {
-        await this.quotaChecker.checkMessageQuota(businessId, 1, this.now());
-      } catch (err) {
-        if (err instanceof PlanLimitExceededError) {
-          stoppedByQuota = true;
-          // Mark this and all remaining pending/retryable recipients as failed due to quota
-          for (let j = i; j < deliverableSends.length; j++) {
-            const remainingSend = deliverableSends[j];
-            const checkRemaining = await this.repository.findSendById(businessId, remainingSend.id);
-            if (!checkRemaining || checkRemaining.status === 'sent') {
-              continue;
-            }
-            await this.recordPermanentFailure(businessId, campaign, checkRemaining, err.message);
-            failed += 1;
-          }
-          break;
+        // Idempotency guard: never re-send if a concurrent or previous attempt already succeeded
+        const freshSend = await this.repository.findSendById(businessId, send.id);
+        if (!freshSend || freshSend.status === 'sent') {
+          skippedIdempotent += 1;
+          continue;
         }
-        throw err;
+
+        // Fresh marketing consent check at dispatch time
+        const customer = await this.customersService.getCustomerById(businessId, send.customerId);
+        if (!customer || !isCustomerEligibleForMarketing(customer)) {
+          await this.recordPermanentFailure(
+            businessId,
+            campaign,
+            freshSend,
+            'Customer opted out or is no longer eligible for marketing',
+          );
+          failed += 1;
+          continue;
+        }
+
+        // Plan quota check before dispatching
+        try {
+          await this.quotaChecker.checkMessageQuota(businessId, 1, this.now());
+        } catch (err) {
+          if (err instanceof PlanLimitExceededError) {
+            stoppedByQuota = true;
+            // Mark this and all remaining pending/retryable recipients as failed due to quota
+            for (let j = i; j < batch.length; j++) {
+              const remainingSend = batch[j];
+              const checkRemaining = await this.repository.findSendById(businessId, remainingSend.id);
+              if (!checkRemaining || checkRemaining.status === 'sent') {
+                continue;
+              }
+              await this.recordPermanentFailure(businessId, campaign, checkRemaining, err.message);
+              failed += 1;
+            }
+            break;
+          }
+          throw err;
+        }
+
+        // Dispatch with exponential-backoff retry policy
+        try {
+          const result = await this.dispatchWithRetry(campaign, freshSend, customer.name);
+          await this.repository.markSendSent(businessId, freshSend.id, result.externalId, this.now());
+          await this.messageLogsRepo.record({
+            id: this.idGenerator('mlg'),
+            businessId,
+            campaignId,
+            customerId: freshSend.customerId,
+            recipient: freshSend.phone,
+            channel: campaign.channel,
+            provider: result.provider,
+            status: 'sent',
+            externalId: result.externalId ?? null,
+          });
+          await this.repository.updateSendProgress(businessId, campaignId, { successfulDelta: 1 });
+          sent += 1;
+        } catch (err) {
+          const errorMessage = err instanceof Error ? err.message : String(err);
+          await this.recordPermanentFailure(businessId, campaign, freshSend, errorMessage);
+          failed += 1;
+        }
+
+        // Rate-limit pacing between recipients
+        if (this.rateLimitDelayMs > 0 && i < batch.length - 1) {
+          await this.sleep(this.rateLimitDelayMs);
+        }
       }
 
-      // Dispatch with exponential-backoff retry policy
-      try {
-        const result = await this.dispatchWithRetry(campaign, freshSend, customer.name);
-        await this.repository.markSendSent(businessId, freshSend.id, result.externalId, this.now());
-        await this.messageLogsRepo.record({
-          id: this.idGenerator('mlg'),
-          businessId,
-          campaignId,
-          customerId: freshSend.customerId,
-          recipient: freshSend.phone,
-          channel: campaign.channel,
-          provider: result.provider,
-          status: 'sent',
-          externalId: result.externalId ?? null,
-        });
-        await this.repository.updateSendProgress(businessId, campaignId, { successfulDelta: 1 });
-        sent += 1;
-      } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : String(err);
-        await this.recordPermanentFailure(businessId, campaign, freshSend, errorMessage);
-        failed += 1;
-      }
-
-      // Rate-limit pacing between recipients
-      if (this.rateLimitDelayMs > 0 && i < deliverableSends.length - 1) {
-        await this.sleep(this.rateLimitDelayMs);
+      if (stoppedByQuota || batch.length < BATCH_SIZE) {
+        break;
       }
     }
 

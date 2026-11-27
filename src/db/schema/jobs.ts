@@ -13,6 +13,7 @@ export const backgroundJobs = pgTable(
     maxAttempts: integer('max_attempts').default(3).notNull(),
     runAt: timestamp('run_at', { withTimezone: true }).defaultNow().notNull(),
     lockedAt: timestamp('locked_at', { withTimezone: true }),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     lastError: text('last_error'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -20,6 +21,7 @@ export const backgroundJobs = pgTable(
   },
   (table) => [
     index('background_jobs_status_run_at_idx').on(table.status, table.runAt),
+    index('background_jobs_status_lease_idx').on(table.status, table.leaseExpiresAt),
     index('background_jobs_type_idx').on(table.type),
   ],
 );

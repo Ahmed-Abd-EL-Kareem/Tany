@@ -163,17 +163,24 @@ export class CampaignsRepository {
     return updated ?? null;
   }
 
-  async createPendingSends(sends: NewCampaignSend[]): Promise<void> {
+  async createPendingSends(
+    sends: NewCampaignSend[],
+    client: PostgresJsDatabase<typeof schema> = this.db,
+  ): Promise<void> {
     if (sends.length === 0) {
       return;
     }
 
-    await this.db
-      .insert(schema.campaignSends)
-      .values(sends)
-      .onConflictDoNothing({
-        target: [schema.campaignSends.campaignId, schema.campaignSends.customerId],
-      });
+    const CHUNK_SIZE = 500;
+    for (let i = 0; i < sends.length; i += CHUNK_SIZE) {
+      const chunk = sends.slice(i, i + CHUNK_SIZE);
+      await client
+        .insert(schema.campaignSends)
+        .values(chunk)
+        .onConflictDoNothing({
+          target: [schema.campaignSends.campaignId, schema.campaignSends.customerId],
+        });
+    }
   }
 
   async findSendById(businessId: string, sendId: string): Promise<CampaignSend | null> {
@@ -200,6 +207,59 @@ export class CampaignsRepository {
         ),
       )
       .orderBy(asc(schema.campaignSends.createdAt));
+  }
+
+  async claimDeliverableSends(
+    businessId: string,
+    campaignId: string,
+    limit = 50,
+  ): Promise<CampaignSend[]> {
+    return this.db.transaction(async (tx) => {
+      // Stale claim recovery: reset rows stuck in 'sending' for > 5 minutes back to 'pending'
+      const staleThreshold = new Date(Date.now() - 5 * 60 * 1000);
+      await tx
+        .update(schema.campaignSends)
+        .set({ status: 'pending' })
+        .where(
+          and(
+            eq(schema.campaignSends.businessId, businessId),
+            eq(schema.campaignSends.campaignId, campaignId),
+            eq(schema.campaignSends.status, 'sending'),
+            lte(schema.campaignSends.createdAt, staleThreshold),
+          ),
+        );
+
+      const rows = await tx
+        .select()
+        .from(schema.campaignSends)
+        .where(
+          and(
+            eq(schema.campaignSends.businessId, businessId),
+            eq(schema.campaignSends.campaignId, campaignId),
+            inArray(schema.campaignSends.status, ['pending', 'failed']),
+          ),
+        )
+        .orderBy(asc(schema.campaignSends.createdAt))
+        .limit(limit)
+        .for('update', { skipLocked: true });
+
+      if (rows.length === 0) {
+        return [];
+      }
+
+      const claimedIds = rows.map((r) => r.id);
+      await tx
+        .update(schema.campaignSends)
+        .set({ status: 'sending' })
+        .where(
+          and(
+            eq(schema.campaignSends.businessId, businessId),
+            inArray(schema.campaignSends.id, claimedIds),
+          ),
+        );
+
+      return rows.map((r) => ({ ...r, status: 'sending' as const }));
+    });
   }
 
   async markSendSent(

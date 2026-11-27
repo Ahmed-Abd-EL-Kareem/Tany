@@ -2,6 +2,9 @@ import { requireTenantContext, type TenantContext } from '@/platform/tenant-cont
 import { NotFoundError, BadRequestError } from '@/platform/errors.js';
 import { generatePrefixedId } from '@/platform/ids.js';
 import { buildPaginationMeta, type PaginationMeta } from '@/platform/pagination.js';
+import { db as defaultDb } from '@/db/client.js';
+import * as schema from '@/db/schema/index.js';
+import { getJobRunner, PostgresJobRunner, enqueueJobTx } from '@/platform/job-runner.js';
 import { campaignsRepository, type CampaignsRepository } from './repository.js';
 import { segmentResolver as defaultSegmentResolver, type SegmentResolver } from './segments.js';
 import {
@@ -10,6 +13,7 @@ import {
   type CampaignQuotaChecker,
 } from './worker.js';
 import { subscriptionPlanLimitChecker as defaultQuotaChecker } from '@/modules/subscriptions/index.js';
+import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import type {
   Campaign,
   CampaignSend,
@@ -25,6 +29,7 @@ import type {
 } from './schemas.js';
 
 export interface CampaignsServiceDependencies {
+  db?: PostgresJsDatabase<typeof schema>;
   repository?: CampaignsRepository;
   segmentResolver?: SegmentResolver;
   worker?: CampaignSendingWorker;
@@ -52,6 +57,7 @@ function assertValidSegmentConfig(
 }
 
 export class CampaignsService {
+  private db: PostgresJsDatabase<typeof schema>;
   private repository: CampaignsRepository;
   private segmentResolver: SegmentResolver;
   private worker: CampaignSendingWorker;
@@ -62,6 +68,7 @@ export class CampaignsService {
   private now: () => Date;
 
   constructor(deps: CampaignsServiceDependencies = {}) {
+    this.db = deps.db ?? defaultDb;
     this.repository = deps.repository ?? campaignsRepository;
     this.segmentResolver = deps.segmentResolver ?? defaultSegmentResolver;
     this.worker = deps.worker ?? defaultWorker;
@@ -303,25 +310,55 @@ export class CampaignsService {
     campaign: Campaign,
     recipients: SegmentRecipient[],
   ): Promise<Campaign | null> {
-    await this.repository.createPendingSends(
-      recipients.map((r) => ({
-        id: this.sendIdGenerator(),
-        businessId: campaign.businessId,
-        campaignId: campaign.id,
-        customerId: r.customerId,
-        phone: r.phone,
-        channel: campaign.channel,
-        status: 'pending' as const,
-      })),
-    );
+    const runner = getJobRunner();
 
-    const updated = await this.repository.update(campaign.businessId, campaign.id, {
-      status: 'sending',
-      totalRecipients: recipients.length,
-      scheduledAt: null,
-    });
+    const executeQueue = async (client?: PostgresJsDatabase<typeof schema>) => {
+      await this.repository.createPendingSends(
+        recipients.map((r) => ({
+          id: this.sendIdGenerator(),
+          businessId: campaign.businessId,
+          campaignId: campaign.id,
+          customerId: r.customerId,
+          phone: r.phone,
+          channel: campaign.channel,
+          status: 'pending' as const,
+        })),
+        client,
+      );
 
-    this.worker.enqueue(campaign.businessId, campaign.id);
+      const updated = await this.repository.update(campaign.businessId, campaign.id, {
+        status: 'sending',
+        totalRecipients: recipients.length,
+        scheduledAt: null,
+      });
+
+      // Transactional Outbox: insert into backgroundJobs atomically when using postgres backend
+      if (runner.backend === 'postgres' && client) {
+        await enqueueJobTx(client, 'campaign.send', {
+          businessId: campaign.businessId,
+          campaignId: campaign.id,
+        });
+      }
+
+      return updated;
+    };
+
+    let updated: Campaign | null = null;
+    if (typeof this.db?.transaction === 'function') {
+      updated = await this.db.transaction(async (tx) => {
+        return executeQueue(tx as unknown as PostgresJsDatabase<typeof schema>);
+      });
+    } else {
+      updated = await executeQueue();
+    }
+
+    // Post-commit kick or fallback enqueue
+    if (runner.backend === 'postgres' && runner instanceof PostgresJobRunner) {
+      runner.kick();
+    } else {
+      this.worker.enqueue(campaign.businessId, campaign.id);
+    }
+
     return updated;
   }
 }
