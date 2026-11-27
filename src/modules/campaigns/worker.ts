@@ -13,6 +13,8 @@ import {
   interpolateTemplate,
   type MessagingProvider,
   type MessageLogsRepository,
+  type WhatsAppTemplatePayload,
+  type WhatsAppTemplateComponent,
 } from '@/modules/messaging/index.js';
 import {
   walletService as defaultWalletService,
@@ -328,10 +330,18 @@ export class CampaignSendingWorker {
       }
     }
 
-    await this.repository.updateSendProgress(businessId, campaignId, {
-      status: 'completed',
-      sentAt: this.now(),
-    });
+    // TNY-026: Only mark campaign as completed if there are no pending or active sends remaining
+    const hasRemaining =
+      typeof this.repository.hasRemainingWork === 'function'
+        ? await this.repository.hasRemainingWork(businessId, campaignId)
+        : false;
+
+    if (!hasRemaining) {
+      await this.repository.updateSendProgress(businessId, campaignId, {
+        status: 'completed',
+        sentAt: this.now(),
+      });
+    }
 
     return {
       campaignId,
@@ -383,11 +393,33 @@ export class CampaignSendingWorker {
           return { provider: 'google_wallet', externalId: walletRes.externalId };
         }
 
+        const templateMessage: WhatsAppTemplatePayload | undefined = campaign.templateName
+          ? {
+              name: campaign.templateName,
+              language: { code: campaign.templateLanguage ?? 'ar' },
+              components: campaign.templateComponents
+                ? (campaign.templateComponents as unknown as WhatsAppTemplateComponent[]).map(
+                    (comp) => ({
+                      ...comp,
+                      parameters: (comp.parameters ?? []).map((p) => ({
+                        ...p,
+                        text:
+                          p.type === 'text' && p.text
+                            ? interpolateTemplate(p.text, { name: customerName })
+                            : p.text,
+                      })),
+                    }),
+                  )
+                : undefined,
+            }
+          : undefined;
+
         const providerRes = await this.messagingProvider.send({
           to: send.phone,
           template: campaign.message,
           vars: { name: customerName },
-          channel: campaign.channel === 'sms' ? 'sms' : 'whatsapp',
+          channel: 'whatsapp',
+          templateMessage,
         });
 
         if (!providerRes.success) {
@@ -429,7 +461,7 @@ export class CampaignSendingWorker {
     send: CampaignSend,
     errorMessage: string,
   ): Promise<void> {
-    await this.repository.markSendFailed(businessId, send.id, errorMessage);
+    await this.repository.markSendFailed(businessId, send.id, errorMessage, true);
     await this.messageLogsRepo.record({
       id: this.idGenerator('mlg'),
       businessId,

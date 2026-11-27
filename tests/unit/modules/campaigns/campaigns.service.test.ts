@@ -28,6 +28,9 @@ describe('CampaignsService & SegmentResolver (Step 8.4)', () => {
       name: 'حملة العودة',
       message: 'خصم 20% بمناسبة عودتك!',
       channel: 'whatsapp',
+      templateName: null,
+      templateLanguage: null,
+      templateComponents: null,
       segmentType: 'all',
       segmentConfig: {},
       status: 'draft',
@@ -108,6 +111,11 @@ describe('CampaignsService & SegmentResolver (Step 8.4)', () => {
         create: vi.fn(async (data) => makeCampaign(data as Partial<Campaign>)),
         update: vi.fn(async (_biz, _id, data) => makeCampaign(data as Partial<Campaign>)),
         delete: vi.fn(async () => true),
+        listSendingCampaigns: vi.fn(async () => []),
+        hasRemainingWork: vi.fn(async () => false),
+        updateSendProgress: vi.fn(async (_biz, _id, data) =>
+          makeCampaign(data as Partial<Campaign>),
+        ),
       };
 
       mockResolver = {
@@ -293,6 +301,38 @@ describe('CampaignsService & SegmentResolver (Step 8.4)', () => {
       expect(preview.totalCount).toBe(3);
       expect(preview.sample).toHaveLength(2);
       expect(preview.sample[0]?.customerId).toBe('cst_1');
+    });
+
+    it('reconciles stranded campaigns without active jobs (TNY-027)', async () => {
+      const mockWorker = {
+        enqueue: vi.fn(),
+      };
+      const stranded = makeCampaign({ id: 'cmp_stranded_1', status: 'sending' });
+      vi.mocked(mockRepo.listSendingCampaigns!).mockResolvedValue([stranded]);
+      vi.mocked(mockRepo.hasRemainingWork!).mockResolvedValue(true);
+
+      const mockDb = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: async () => [], // No active background job found!
+            }),
+          }),
+        }),
+      };
+
+      const testService = new CampaignsService({
+        repository: mockRepo as CampaignsRepository,
+        segmentResolver: mockResolver as SegmentResolver,
+        worker: mockWorker as never,
+        db: mockDb as never,
+        getTenantContext: () => tenantContext,
+        now: () => FIXED_NOW,
+      });
+
+      const reconciledCount = await testService.reconcileStrandedCampaigns(FIXED_NOW);
+      expect(reconciledCount).toBe(1);
+      expect(mockWorker.enqueue).toHaveBeenCalledWith('biz_cafe_1', 'cmp_stranded_1');
     });
   });
 

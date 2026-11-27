@@ -165,6 +165,9 @@ describe('Config / env validation', () => {
       SUPERADMIN_EMAIL: 'ops@tany.eg',
       SUPERADMIN_PASSWORD: 'ProdStrongAdminPassword!9876',
       MESSAGING_PROVIDER: 'cloudapi',
+      WHATSAPP_CLOUD_API_TOKEN: 'prod_whatsapp_cloud_api_token_123',
+      WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
+      WHATSAPP_APP_SECRET: 'prod_whatsapp_app_secret_123',
       JOB_RUNNER_BACKEND: 'postgres',
     };
 
@@ -198,6 +201,41 @@ describe('Config / env validation', () => {
           REDIS_URL: 'redis://just-coral-220106.upstash.io:6379',
         }),
       ).toThrowError(/REDIS_URL must use TLS \(rediss:\/\/\) in production/);
+    });
+
+    it('rejects console messaging provider in production (TNY-022)', () => {
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          MESSAGING_PROVIDER: 'console',
+        }),
+      ).toThrowError(/MESSAGING_PROVIDER="console" is not permitted in production/i);
+    });
+
+    it('rejects cloudapi messaging provider when credentials are missing in production (TNY-022)', () => {
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          MESSAGING_PROVIDER: 'cloudapi',
+          WHATSAPP_CLOUD_API_TOKEN: '',
+        }),
+      ).toThrowError(/WHATSAPP_CLOUD_API_TOKEN is required/);
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          MESSAGING_PROVIDER: 'cloudapi',
+          WHATSAPP_PHONE_NUMBER_ID: '',
+        }),
+      ).toThrowError(/WHATSAPP_PHONE_NUMBER_ID is required/);
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          MESSAGING_PROVIDER: 'cloudapi',
+          WHATSAPP_APP_SECRET: '',
+        }),
+      ).toThrowError(/WHATSAPP_APP_SECRET is required/);
     });
 
     it('rejects baileys messaging provider and placeholder secrets in production', () => {

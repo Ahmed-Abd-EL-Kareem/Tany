@@ -10,9 +10,52 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Lint, Typecheck, Build, and Test
+  quality:
+    name: Code Quality & Hermetic Unit Tests
     runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+      PORT: 4000
+      DATABASE_URL: postgres://dummy:dummy@127.0.0.1:59999/dummy
+      REDIS_URL: redis://127.0.0.1:59999
+      BETTER_AUTH_SECRET: test_ci_better_auth_secret_at_least_16_chars_long
+      CARD_TOKEN_SECRET: test_ci_card_token_secret_at_least_16_chars_long
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check code formatting
+        run: npm run format:check
+
+      - name: Run ESLint (zero warnings)
+        run: npm run lint -- --max-warnings=0
+
+      - name: Check circular dependencies (madge)
+        run: npx madge --circular --extensions ts --ts-config tsconfig.json src
+
+      - name: Audit production dependencies (high/critical)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run hermetic unit tests (no services)
+        run: npm run test:unit
+
+  test:
+    name: Build, Migrate, and Integration Test
+    runs-on: ubuntu-latest
+    needs: quality
 
     services:
       postgres:
@@ -60,23 +103,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Check code formatting
-        run: npm run format:check
-
-      - name: Run ESLint
-        run: npm run lint
-
-      - name: Run TypeScript typecheck
-        run: npm run typecheck
-
       - name: Build production bundle
         run: npm run build
 
       - name: Verify OpenAPI spec generation
         run: node -e "import('./dist/app.js').then((m) => { const app = m.createApp(); if (!app) process.exit(1); console.log('OpenAPI & app initialization OK'); })"
-
-      - name: Run unit tests
-        run: npm run test:unit
 
       - name: Apply database migrations (compiled bundle)
         run: node dist/db/migrate.js

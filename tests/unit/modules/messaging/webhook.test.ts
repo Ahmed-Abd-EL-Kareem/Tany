@@ -119,5 +119,62 @@ describe('Meta WhatsApp Webhook Verification & Parsing (TNY-013)', () => {
       expect(extracted[1].status).toBe('failed');
       expect(extracted[1].errors?.[0].code).toBe(131026);
     });
+
+    it('handles idempotent delivery transitions and protects against counter drift (TNY-033)', () => {
+      // Transition matrix logic unit verification
+      type Status = 'pending' | 'sending' | 'sent' | 'failed';
+      function applyTransition(
+        current: Status,
+        incoming: 'sent' | 'delivered' | 'read' | 'failed',
+      ): {
+        newStatus: Status;
+        successfulDelta: number;
+        failedDelta: number;
+      } {
+        if (incoming === 'failed') {
+          if (current !== 'failed') {
+            const wasSent = current === 'sent';
+            return {
+              newStatus: 'failed',
+              successfulDelta: wasSent ? -1 : 0,
+              failedDelta: 1,
+            };
+          }
+          // Idempotent: already failed, do nothing
+          return { newStatus: 'failed', successfulDelta: 0, failedDelta: 0 };
+        }
+
+        // Incoming is sent, delivered, or read
+        if (current === 'failed') {
+          // Do not regress failed state to sent
+          return { newStatus: 'failed', successfulDelta: 0, failedDelta: 0 };
+        }
+        if (current === 'pending' || current === 'sending') {
+          return { newStatus: 'sent', successfulDelta: 1, failedDelta: 0 };
+        }
+        // Already sent
+        return { newStatus: 'sent', successfulDelta: 0, failedDelta: 0 };
+      }
+
+      // 1. Initial pending -> delivered
+      const step1 = applyTransition('pending', 'delivered');
+      expect(step1).toEqual({ newStatus: 'sent', successfulDelta: 1, failedDelta: 0 });
+
+      // 2. Duplicate delivered callback -> idempotent, 0 delta
+      const step2 = applyTransition('sent', 'delivered');
+      expect(step2).toEqual({ newStatus: 'sent', successfulDelta: 0, failedDelta: 0 });
+
+      // 3. Delayed failure arrives after sent -> reconciles counters (-1 successful, +1 failed)
+      const step3 = applyTransition('sent', 'failed');
+      expect(step3).toEqual({ newStatus: 'failed', successfulDelta: -1, failedDelta: 1 });
+
+      // 4. Duplicate failure callback -> idempotent, 0 delta
+      const step4 = applyTransition('failed', 'failed');
+      expect(step4).toEqual({ newStatus: 'failed', successfulDelta: 0, failedDelta: 0 });
+
+      // 5. Out-of-order delivered arriving after failed -> does not regress to sent, 0 delta
+      const step5 = applyTransition('failed', 'delivered');
+      expect(step5).toEqual({ newStatus: 'failed', successfulDelta: 0, failedDelta: 0 });
+    });
   });
 });

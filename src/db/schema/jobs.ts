@@ -14,6 +14,7 @@ export const backgroundJobs = pgTable(
     runAt: timestamp('run_at', { withTimezone: true }).defaultNow().notNull(),
     lockedAt: timestamp('locked_at', { withTimezone: true }),
     leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+    claimToken: text('claim_token'),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     lastError: text('last_error'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

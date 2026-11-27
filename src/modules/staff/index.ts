@@ -10,6 +10,7 @@ export {
   type StaffPlanLimitChecker,
   staffPlanLimitChecker,
   PermissiveStaffPlanLimitChecker,
+  setStaffPlanLimitChecker,
 } from './limits.js';
 export {
   createListStaffHandler,

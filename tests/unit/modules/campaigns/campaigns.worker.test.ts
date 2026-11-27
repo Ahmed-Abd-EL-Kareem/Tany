@@ -27,6 +27,9 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
       name: 'حملة العودة',
       message: 'أهلاً {{name}}، خصم خاص لك!',
       channel: 'whatsapp',
+      templateName: null,
+      templateLanguage: null,
+      templateComponents: null,
       segmentType: 'all',
       segmentConfig: {},
       status: 'sending',
@@ -57,6 +60,27 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
       deletedAt: null,
       createdAt: new Date('2026-10-01T10:00:00.000Z'),
       updatedAt: new Date('2026-10-01T10:00:00.000Z'),
+      ...overrides,
+    };
+  }
+
+  function makeSend(overrides: Partial<CampaignSend> = {}): CampaignSend {
+    return {
+      id: 'snd_1',
+      businessId,
+      campaignId: 'cmp_1',
+      customerId: 'cst_1',
+      phone: '+201011111111',
+      channel: 'whatsapp',
+      status: 'pending',
+      externalId: null,
+      errorMessage: null,
+      sentAt: null,
+      claimedAt: null,
+      attemptCount: 0,
+      maxAttempts: 3,
+      nextAttemptAt: null,
+      createdAt: new Date(),
       ...overrides,
     };
   }
@@ -114,24 +138,41 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
               externalId: null,
               errorMessage: null,
               sentAt: null,
+              claimedAt: null,
+              attemptCount: 0,
+              maxAttempts: 3,
+              nextAttemptAt: null,
               createdAt: new Date(),
             });
           }
         }
       }),
       listDeliverableSends: vi.fn(async () =>
-        sendsStore.filter((s) => s.status === 'pending' || s.status === 'failed'),
+        sendsStore.filter(
+          (s) =>
+            (s.status === 'pending' || s.status === 'failed') && s.attemptCount < s.maxAttempts,
+        ),
       ),
       claimDeliverableSends: vi.fn(async (_biz, _id, limit = 50) => {
         const deliverable = sendsStore.filter(
-          (s) => s.status === 'pending' || s.status === 'failed',
+          (s) =>
+            (s.status === 'pending' || s.status === 'failed') && s.attemptCount < s.maxAttempts,
         );
         const batch = deliverable.slice(0, limit);
         for (const item of batch) {
           item.status = 'sending';
+          item.attemptCount += 1;
         }
         return batch;
       }),
+      hasRemainingWork: vi.fn(async () =>
+        sendsStore.some(
+          (s) =>
+            s.status === 'pending' ||
+            s.status === 'sending' ||
+            (s.status === 'failed' && s.attemptCount < s.maxAttempts),
+        ),
+      ),
       findSendById: vi.fn(async (_biz, sendId) => sendsStore.find((s) => s.id === sendId) ?? null),
       markSendSent: vi.fn(async (_biz, sendId, externalId, sentAt) => {
         const item = sendsStore.find((s) => s.id === sendId);
@@ -142,11 +183,14 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
         item.sentAt = sentAt ?? new Date();
         return item;
       }),
-      markSendFailed: vi.fn(async (_biz, sendId, errorMessage) => {
+      markSendFailed: vi.fn(async (_biz, sendId, errorMessage, exhaustAttempts = false) => {
         const item = sendsStore.find((s) => s.id === sendId);
         if (!item) return null;
         item.status = 'failed';
         item.errorMessage = errorMessage;
+        if (exhaustAttempts) {
+          item.attemptCount = item.maxAttempts;
+        }
         return item;
       }),
       findDueScheduledCampaigns: vi.fn(async () => []),
@@ -204,6 +248,7 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
     campaignStore = makeCampaign({ status: 'draft' });
 
     const service = new CampaignsService({
+      db: { transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn({}) } as never,
       repository: mockRepo as CampaignsRepository,
       segmentResolver: mockSegmentResolver as SegmentResolver,
       worker: mockWorker,
@@ -259,32 +304,16 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
 
   it('stops batch mid-run when monthly quota is exceeded during processing', async () => {
     sendsStore = [
-      {
+      makeSend({
         id: 'snd_1',
-        businessId,
-        campaignId: 'cmp_1',
         customerId: 'cst_1',
         phone: '+201011111111',
-        channel: 'whatsapp',
-        status: 'pending',
-        externalId: null,
-        errorMessage: null,
-        sentAt: null,
-        createdAt: new Date(),
-      },
-      {
+      }),
+      makeSend({
         id: 'snd_2',
-        businessId,
-        campaignId: 'cmp_1',
         customerId: 'cst_2',
         phone: '+201022222222',
-        channel: 'whatsapp',
-        status: 'pending',
-        externalId: null,
-        errorMessage: null,
-        sentAt: null,
-        createdAt: new Date(),
-      },
+      }),
     ];
 
     let used = 99;
@@ -324,32 +353,16 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
 
   it('retries failed sends with exponential backoff and logs permanent failure after maxAttempts', async () => {
     sendsStore = [
-      {
+      makeSend({
         id: 'snd_1',
-        businessId,
-        campaignId: 'cmp_1',
         customerId: 'cst_1',
         phone: '+201011111111',
-        channel: 'whatsapp',
-        status: 'pending',
-        externalId: null,
-        errorMessage: null,
-        sentAt: null,
-        createdAt: new Date(),
-      },
-      {
+      }),
+      makeSend({
         id: 'snd_2',
-        businessId,
-        campaignId: 'cmp_1',
         customerId: 'cst_2',
         phone: '+201022222222',
-        channel: 'whatsapp',
-        status: 'pending',
-        externalId: null,
-        errorMessage: null,
-        sentAt: null,
-        createdAt: new Date(),
-      },
+      }),
     ];
 
     let cst1Attempts = 0;
@@ -418,32 +431,23 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
 
   it('prevents duplicate sends on retry (idempotency)', async () => {
     sendsStore = [
-      {
+      makeSend({
         id: 'snd_already_sent',
-        businessId,
-        campaignId: 'cmp_1',
         customerId: 'cst_1',
         phone: '+201011111111',
-        channel: 'whatsapp',
-        status: 'sent', // Already sent!
+        status: 'sent',
         externalId: 'ext_1',
-        errorMessage: null,
         sentAt: new Date(),
-        createdAt: new Date(),
-      },
-      {
+      }),
+      makeSend({
         id: 'snd_retry_failed',
-        businessId,
-        campaignId: 'cmp_1',
         customerId: 'cst_2',
         phone: '+201022222222',
-        channel: 'whatsapp',
-        status: 'failed', // Failed earlier, retryable
-        externalId: null,
+        status: 'failed',
+        attemptCount: 1,
+        maxAttempts: 3,
         errorMessage: 'Previous failure',
-        sentAt: null,
-        createdAt: new Date(),
-      },
+      }),
     ];
 
     const worker = new CampaignSendingWorker({
@@ -479,19 +483,11 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
       makeCustomer({ id: 'cst_1', marketingConsent: false, phone: '+201011111111' }),
     );
     sendsStore = [
-      {
+      makeSend({
         id: 'snd_1',
-        businessId,
-        campaignId: 'cmp_1',
         customerId: 'cst_1',
         phone: '+201011111111',
-        channel: 'whatsapp',
-        status: 'pending',
-        externalId: null,
-        errorMessage: null,
-        sentAt: null,
-        createdAt: new Date(),
-      },
+      }),
     ];
 
     const worker = new CampaignSendingWorker({
@@ -522,32 +518,18 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
     });
 
     sendsStore = [
-      {
+      makeSend({
         id: 'snd_wallet_saved',
-        businessId,
-        campaignId: 'cmp_1',
         customerId: 'cst_1',
         phone: '+201011111111',
         channel: 'wallet',
-        status: 'pending',
-        externalId: null,
-        errorMessage: null,
-        sentAt: null,
-        createdAt: new Date(),
-      },
-      {
+      }),
+      makeSend({
         id: 'snd_wallet_unsaved',
-        businessId,
-        campaignId: 'cmp_1',
         customerId: 'cst_2',
         phone: '+201022222222',
         channel: 'wallet',
-        status: 'pending',
-        externalId: null,
-        errorMessage: null,
-        sentAt: null,
-        createdAt: new Date(),
-      },
+      }),
     ];
 
     const pushMessageToCustomer = vi.fn(async ({ customerId }: { customerId: string }) => {
@@ -614,19 +596,13 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
           phone: `+2010${String(i).padStart(8, '0')}`,
         }),
       );
-      manySends.push({
-        id: `snd_chunk_${i}`,
-        businessId,
-        campaignId: 'cmp_1',
-        customerId: custId,
-        phone: `+2010${String(i).padStart(8, '0')}`,
-        channel: 'whatsapp',
-        status: 'pending',
-        externalId: null,
-        errorMessage: null,
-        sentAt: null,
-        createdAt: new Date(),
-      });
+      manySends.push(
+        makeSend({
+          id: `snd_chunk_${i}`,
+          customerId: custId,
+          phone: `+2010${String(i).padStart(8, '0')}`,
+        }),
+      );
     }
 
     sendsStore = manySends;
@@ -650,5 +626,186 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
     // Verified: claimDeliverableSends was called multiple times in chunks of 50
     expect(mockRepo.claimDeliverableSends).toHaveBeenCalledWith(businessId, 'cmp_1', 50);
     expect(mockRepo.claimDeliverableSends).toHaveBeenCalledTimes(3); // 50 + 50 + 20
+  });
+
+  it('terminates cleanly when 50 recipients fail permanently and does not reclaim them (TNY-024)', async () => {
+    // 50 recipients that will fail delivery
+    const failingSends: CampaignSend[] = [];
+    for (let i = 1; i <= 50; i++) {
+      const custId = `cst_fail_${i}`;
+      customersStore.set(
+        custId,
+        makeCustomer({
+          id: custId,
+          name: `Fail Customer ${i}`,
+          phone: `+2010${String(i).padStart(8, '0')}`,
+        }),
+      );
+      failingSends.push({
+        id: `snd_fail_${i}`,
+        businessId,
+        campaignId: 'cmp_1',
+        customerId: custId,
+        phone: `+2010${String(i).padStart(8, '0')}`,
+        channel: 'whatsapp',
+        status: 'pending',
+        externalId: null,
+        errorMessage: null,
+        sentAt: null,
+        claimedAt: null,
+        attemptCount: 0,
+        maxAttempts: 3,
+        nextAttemptAt: null,
+        createdAt: new Date(),
+      });
+    }
+
+    sendsStore = failingSends;
+    campaignStore = makeCampaign({ totalRecipients: 50 });
+
+    const failingProvider: MessagingProvider = {
+      name: 'failing_provider',
+      send: vi.fn(async (opts) => ({
+        success: false,
+        error: 'Permanent delivery rejection: invalid phone destination',
+        provider: 'failing_provider',
+        messageId: `fail_${opts.to}`,
+        recipient: opts.to,
+      })),
+    };
+
+    const worker = new CampaignSendingWorker({
+      repository: mockRepo as CampaignsRepository,
+      customersService: mockCustomersService as CustomersService,
+      messagingProvider: failingProvider,
+      messageLogsRepo: mockMessageLogsRepo as MessageLogsRepository,
+      quotaChecker: {
+        checkMessageQuota: async () => ({ limit: 1000, used: 0, remaining: 1000 }),
+      },
+      maxAttempts: 1,
+      rateLimitDelayMs: 0,
+    });
+
+    const result = await worker.processCampaign(businessId, 'cmp_1');
+
+    expect(result.sent).toBe(0);
+    expect(result.failed).toBe(50);
+    expect(mockRepo.claimDeliverableSends).toHaveBeenCalledTimes(2); // 1st batch of 50, then 2nd returns []
+    // All items must now be marked 'failed'
+    expect(sendsStore.every((s) => s.status === 'failed')).toBe(true);
+    // Campaign should now be completed since hasRemainingWork is false
+    expect(campaignStore.status).toBe('completed');
+  });
+
+  it('does not mark campaign completed while another worker still has sends in progress (TNY-026)', async () => {
+    sendsStore = [
+      {
+        id: 'snd_mine',
+        businessId,
+        campaignId: 'cmp_1',
+        customerId: 'cst_1',
+        phone: '+201011111111',
+        channel: 'whatsapp',
+        status: 'pending',
+        externalId: null,
+        errorMessage: null,
+        sentAt: null,
+        claimedAt: null,
+        attemptCount: 0,
+        maxAttempts: 3,
+        nextAttemptAt: null,
+        createdAt: new Date(),
+      },
+      {
+        id: 'snd_other_worker',
+        businessId,
+        campaignId: 'cmp_1',
+        customerId: 'cst_2',
+        phone: '+201022222222',
+        channel: 'whatsapp',
+        status: 'sending', // Still being sent by another concurrent worker
+        externalId: null,
+        errorMessage: null,
+        sentAt: null,
+        claimedAt: new Date(),
+        attemptCount: 1,
+        maxAttempts: 3,
+        nextAttemptAt: null,
+        createdAt: new Date(),
+      },
+    ];
+
+    campaignStore = makeCampaign({ status: 'sending', totalRecipients: 2 });
+
+    const worker = new CampaignSendingWorker({
+      repository: mockRepo as CampaignsRepository,
+      customersService: mockCustomersService as CustomersService,
+      messagingProvider: mockMessagingProvider,
+      messageLogsRepo: mockMessageLogsRepo as MessageLogsRepository,
+      quotaChecker: {
+        checkMessageQuota: async () => ({ limit: 1000, used: 0, remaining: 1000 }),
+      },
+      rateLimitDelayMs: 0,
+    });
+
+    const result = await worker.processCampaign(businessId, 'cmp_1');
+
+    expect(result.sent).toBe(1);
+    // hasRemainingWork returned true because snd_other_worker is still 'sending'
+    // Therefore campaignStore status must remain 'sending'
+    expect(campaignStore.status).toBe('sending');
+  });
+
+  it('passes structured WhatsApp template payload to messaging provider when templateName is configured (TNY-032)', async () => {
+    campaignStore = makeCampaign({
+      channel: 'whatsapp',
+      templateName: 'loyalty_vip_promo',
+      templateLanguage: 'ar',
+      templateComponents: [
+        {
+          type: 'body',
+          parameters: [{ type: 'text', text: 'مرحباً {{name}}، لديك نقاط جديدة!' }],
+        },
+      ],
+    });
+
+    sendsStore = [
+      makeSend({
+        id: 'snd_tmpl_1',
+        customerId: 'cst_1',
+        phone: '+201011111111',
+      }),
+    ];
+
+    const worker = new CampaignSendingWorker({
+      repository: mockRepo as CampaignsRepository,
+      customersService: mockCustomersService as CustomersService,
+      messagingProvider: mockMessagingProvider,
+      messageLogsRepo: mockMessageLogsRepo as MessageLogsRepository,
+      quotaChecker: {
+        checkMessageQuota: async () => ({ limit: 1000, used: 0, remaining: 1000 }),
+      },
+      rateLimitDelayMs: 0,
+    });
+
+    const result = await worker.processCampaign(businessId, 'cmp_1');
+
+    expect(result.sent).toBe(1);
+    expect(mockMessagingProvider.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: '+201011111111',
+        channel: 'whatsapp',
+        templateMessage: {
+          name: 'loyalty_vip_promo',
+          language: { code: 'ar' },
+          components: [
+            {
+              type: 'body',
+              parameters: [{ type: 'text', text: 'مرحباً أحمد، لديك نقاط جديدة!' }],
+            },
+          ],
+        },
+      }),
+    );
   });
 });

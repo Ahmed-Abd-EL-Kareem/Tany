@@ -77,6 +77,7 @@ export const envSchema = z
     WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
     WHATSAPP_APP_SECRET: z.string().optional(),
     WHATSAPP_VERIFY_TOKEN: z.string().optional(),
+    WHATSAPP_GRAPH_API_VERSION: z.string().default('v22.0'),
     WAHA_BASE_URL: z.string().optional(),
     WAHA_API_KEY: z.string().optional(),
 
@@ -214,6 +215,41 @@ export const envSchema = z
         path: ['MESSAGING_PROVIDER'],
         message: `MESSAGING_PROVIDER="${env.MESSAGING_PROVIDER}" is strictly prohibited in production`,
       });
+    }
+
+    if (env.MESSAGING_PROVIDER === 'console') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MESSAGING_PROVIDER'],
+        message:
+          'MESSAGING_PROVIDER="console" is not permitted in production (must be cloudapi or manual)',
+      });
+    }
+
+    if (env.MESSAGING_PROVIDER === 'cloudapi') {
+      if (!env.WHATSAPP_CLOUD_API_TOKEN || env.WHATSAPP_CLOUD_API_TOKEN.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['WHATSAPP_CLOUD_API_TOKEN'],
+          message:
+            'WHATSAPP_CLOUD_API_TOKEN is required when MESSAGING_PROVIDER=cloudapi in production',
+        });
+      }
+      if (!env.WHATSAPP_PHONE_NUMBER_ID || env.WHATSAPP_PHONE_NUMBER_ID.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['WHATSAPP_PHONE_NUMBER_ID'],
+          message:
+            'WHATSAPP_PHONE_NUMBER_ID is required when MESSAGING_PROVIDER=cloudapi in production',
+        });
+      }
+      if (!env.WHATSAPP_APP_SECRET || env.WHATSAPP_APP_SECRET.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['WHATSAPP_APP_SECRET'],
+          message: 'WHATSAPP_APP_SECRET is required when MESSAGING_PROVIDER=cloudapi in production',
+        });
+      }
     }
 
     const secretFields = [

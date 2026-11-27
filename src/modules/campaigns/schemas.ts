@@ -2,7 +2,7 @@ import { z } from 'zod';
 import '@/platform/openapi.js';
 import { paginationMetaSchema } from '@/platform/pagination.js';
 
-export const campaignChannelSchema = z.enum(['whatsapp', 'sms', 'wallet']);
+export const campaignChannelSchema = z.enum(['whatsapp', 'wallet']);
 export const campaignSegmentTypeSchema = z.enum(['all', 'inactive_days', 'near_reward']);
 export const campaignStatusSchema = z.enum([
   'draft',
@@ -43,6 +43,9 @@ export const campaignSchema = z.object({
   name: z.string().openapi({ example: 'حملة استعادة العملاء غير النشطين' }),
   message: z.string().openapi({ example: 'اشتقنالك! تعال النهاردة واحصل على ختم إضافي' }),
   channel: campaignChannelSchema.openapi({ example: 'whatsapp' }),
+  templateName: z.string().nullable().optional(),
+  templateLanguage: z.string().nullable().optional(),
+  templateComponents: z.array(z.record(z.string(), z.unknown())).nullable().optional(),
   segmentType: campaignSegmentTypeSchema.openapi({ example: 'inactive_days' }),
   segmentConfig: campaignSegmentConfigSchema.openapi({ example: { inactiveDays: 30 } }),
   status: campaignStatusSchema.openapi({ example: 'draft' }),
@@ -71,6 +74,15 @@ export const createCampaignSchema = z
       .max(1000, 'Campaign message cannot exceed 1000 characters')
       .openapi({ example: 'أهلاً {{name}}! خصم خاص بمناسبة العودة' }),
     channel: campaignChannelSchema.optional().default('whatsapp').openapi({ example: 'whatsapp' }),
+    templateName: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .optional()
+      .openapi({ example: 'loyalty_reminder' }),
+    templateLanguage: z.string().trim().min(2).max(10).optional().openapi({ example: 'ar' }),
+    templateComponents: z.array(z.record(z.string(), z.unknown())).optional(),
     segmentType: campaignSegmentTypeSchema.optional().default('all').openapi({ example: 'all' }),
     segmentConfig: campaignSegmentConfigSchema.optional().default({}),
   })
@@ -102,6 +114,9 @@ export const updateCampaignSchema = z
       .optional()
       .openapi({ example: 'عرض خاص لأعضاء برنامج الولاء!' }),
     channel: campaignChannelSchema.optional().openapi({ example: 'wallet' }),
+    templateName: z.string().trim().min(1).max(128).optional(),
+    templateLanguage: z.string().trim().min(2).max(10).optional(),
+    templateComponents: z.array(z.record(z.string(), z.unknown())).optional(),
     segmentType: campaignSegmentTypeSchema.optional().openapi({ example: 'near_reward' }),
     segmentConfig: campaignSegmentConfigSchema.optional(),
   })

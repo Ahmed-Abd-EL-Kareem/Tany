@@ -158,11 +158,16 @@ jobs:
           NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
         run: |
           if [[ -z "$NEON_API_KEY" || -z "$NEON_PROJECT_ID" ]]; then
-            echo "::warning::NEON_API_KEY or NEON_PROJECT_ID not configured; skipping Neon recovery branch creation."
-            exit 0
+            if [[ "${{ needs.resolve-target.outputs.environment }}" == "production" ]]; then
+              echo "::error::NEON_API_KEY and NEON_PROJECT_ID secrets are required for production pre-migration recovery branch."
+              exit 1
+            else
+              echo "::warning::NEON_API_KEY or NEON_PROJECT_ID not configured; skipping Neon recovery branch creation for staging."
+              exit 0
+            fi
           fi
           PARENT_BRANCH="${{ secrets.NEON_PARENT_BRANCH || (needs.resolve-target.outputs.environment == 'production' && 'main' || 'staging') }}"
-          npx neon@latest branches create \
+          npx --yes neon@9.10.0 branches create \
             --project-id "$NEON_PROJECT_ID" \
             --name "pre-deploy-${{ needs.resolve-target.outputs.image_tag }}" \
             --parent "$PARENT_BRANCH"
@@ -178,6 +183,7 @@ jobs:
         if: needs.resolve-target.outputs.dry_run != 'true'
         env:
           NODE_ENV: production
+          JOB_RUNNER_BACKEND: postgres
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
           REDIS_URL: ${{ secrets.REDIS_URL }}

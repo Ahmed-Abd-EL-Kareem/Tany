@@ -57,4 +57,25 @@ describe('DB Migration Module', () => {
       createDbSpy.mockRestore();
     }
   });
+
+  it('validates production environment requirements (JOB_RUNNER_BACKEND) (TNY-021)', async () => {
+    const { parseEnv } = await import('@/config/env.js');
+    const validProdEnv = {
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://app:secret@db.neon.tech/tany?sslmode=require',
+      REDIS_URL: 'rediss://default:secret@upstash.io:6379',
+      BETTER_AUTH_SECRET: 'real_production_auth_secret_minimum_16_chars',
+      CARD_TOKEN_SECRET: 'real_production_card_token_secret_16_chars',
+      SUPERADMIN_PASSWORD: 'real_production_superadmin_password_123!',
+      MESSAGING_PROVIDER: 'manual',
+    };
+
+    // When JOB_RUNNER_BACKEND is omitted in production, memory default is rejected
+    expect(() => parseEnv(validProdEnv)).toThrow(
+      /JOB_RUNNER_BACKEND=memory is not permitted in production/,
+    );
+
+    // When JOB_RUNNER_BACKEND: postgres is supplied, it succeeds
+    expect(() => parseEnv({ ...validProdEnv, JOB_RUNNER_BACKEND: 'postgres' })).not.toThrow();
+  });
 });

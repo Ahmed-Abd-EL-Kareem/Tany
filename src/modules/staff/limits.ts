@@ -1,8 +1,6 @@
-import { subscriptionPlanLimitChecker } from '@/modules/subscriptions/limits-enforcer.js';
+import type { StaffPlanLimitChecker } from '@/platform/plan-limits.js';
 
-export interface StaffPlanLimitChecker {
-  checkStaffLimit(businessId: string): Promise<void>;
-}
+export type { StaffPlanLimitChecker };
 
 /**
  * Permissive plan limit checker used as fallback or in isolated test fixtures.
@@ -13,4 +11,14 @@ export class PermissiveStaffPlanLimitChecker implements StaffPlanLimitChecker {
   }
 }
 
-export const staffPlanLimitChecker: StaffPlanLimitChecker = subscriptionPlanLimitChecker;
+let activeStaffPlanLimitChecker: StaffPlanLimitChecker = new PermissiveStaffPlanLimitChecker();
+
+export function setStaffPlanLimitChecker(checker: StaffPlanLimitChecker): void {
+  activeStaffPlanLimitChecker = checker;
+}
+
+export const staffPlanLimitChecker: StaffPlanLimitChecker = {
+  checkStaffLimit(businessId: string): Promise<void> {
+    return activeStaffPlanLimitChecker.checkStaffLimit(businessId);
+  },
+};

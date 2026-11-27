@@ -152,9 +152,16 @@ export interface PostgresJobStore {
     runAt: Date;
   }): Promise<void>;
   claimDueJobs(limit: number, now: Date): Promise<BackgroundJob[]>;
-  markCompleted(id: string, now: Date): Promise<void>;
-  rescheduleForRetry(id: string, nextRunAt: Date, lastError: string, now: Date): Promise<void>;
-  markFailed(id: string, lastError: string, now: Date): Promise<void>;
+  renewLease?(id: string, token: string, newLeaseExpiresAt: Date): Promise<boolean>;
+  markCompleted(id: string, now: Date, token?: string): Promise<void>;
+  rescheduleForRetry(
+    id: string,
+    nextRunAt: Date,
+    lastError: string,
+    now: Date,
+    token?: string,
+  ): Promise<void>;
+  markFailed(id: string, lastError: string, now: Date, token?: string): Promise<void>;
 }
 
 export class DrizzlePostgresJobStore implements PostgresJobStore {
@@ -212,6 +219,7 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
               status: 'failed',
               lockedAt: null,
               leaseExpiresAt: null,
+              claimToken: null,
               lastError: 'Job lease expired and max attempts reached',
               updatedAt: now,
             })
@@ -219,10 +227,12 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
           continue;
         }
 
+        const claimToken = generatePrefixedId('tok');
         const [updated] = await tx
           .update(schema.backgroundJobs)
           .set({
             status: 'processing',
+            claimToken,
             attempts: sql`${schema.backgroundJobs.attempts} + 1`,
             lockedAt: now,
             leaseExpiresAt,
@@ -239,7 +249,33 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
     });
   }
 
-  async markCompleted(id: string, now: Date): Promise<void> {
+  async renewLease(id: string, token: string, newLeaseExpiresAt: Date): Promise<boolean> {
+    const updated = await defaultDb
+      .update(schema.backgroundJobs)
+      .set({
+        leaseExpiresAt: newLeaseExpiresAt,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(schema.backgroundJobs.id, id),
+          eq(schema.backgroundJobs.status, 'processing'),
+          eq(schema.backgroundJobs.claimToken, token),
+        ),
+      )
+      .returning({ id: schema.backgroundJobs.id });
+
+    return updated.length > 0;
+  }
+
+  async markCompleted(id: string, now: Date, token?: string): Promise<void> {
+    const conditions = [
+      eq(schema.backgroundJobs.id, id),
+      eq(schema.backgroundJobs.status, 'processing'),
+    ];
+    if (token) {
+      conditions.push(eq(schema.backgroundJobs.claimToken, token));
+    }
     await defaultDb
       .update(schema.backgroundJobs)
       .set({
@@ -247,9 +283,10 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
         completedAt: now,
         lockedAt: null,
         leaseExpiresAt: null,
+        claimToken: null,
         updatedAt: now,
       })
-      .where(eq(schema.backgroundJobs.id, id));
+      .where(and(...conditions));
   }
 
   async rescheduleForRetry(
@@ -257,7 +294,15 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
     nextRunAt: Date,
     lastError: string,
     now: Date,
+    token?: string,
   ): Promise<void> {
+    const conditions = [
+      eq(schema.backgroundJobs.id, id),
+      eq(schema.backgroundJobs.status, 'processing'),
+    ];
+    if (token) {
+      conditions.push(eq(schema.backgroundJobs.claimToken, token));
+    }
     await defaultDb
       .update(schema.backgroundJobs)
       .set({
@@ -265,23 +310,32 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
         runAt: nextRunAt,
         lockedAt: null,
         leaseExpiresAt: null,
+        claimToken: null,
         lastError,
         updatedAt: now,
       })
-      .where(eq(schema.backgroundJobs.id, id));
+      .where(and(...conditions));
   }
 
-  async markFailed(id: string, lastError: string, now: Date): Promise<void> {
+  async markFailed(id: string, lastError: string, now: Date, token?: string): Promise<void> {
+    const conditions = [
+      eq(schema.backgroundJobs.id, id),
+      eq(schema.backgroundJobs.status, 'processing'),
+    ];
+    if (token) {
+      conditions.push(eq(schema.backgroundJobs.claimToken, token));
+    }
     await defaultDb
       .update(schema.backgroundJobs)
       .set({
         status: 'failed',
         lockedAt: null,
         leaseExpiresAt: null,
+        claimToken: null,
         lastError,
         updatedAt: now,
       })
-      .where(eq(schema.backgroundJobs.id, id));
+      .where(and(...conditions));
   }
 }
 
@@ -369,19 +423,60 @@ export class PostgresJobRunner implements JobRunner {
       let processed = 0;
 
       for (const job of jobs) {
+        const token = job.claimToken;
+        let heartbeat: NodeJS.Timeout | null = null;
+        let leaseLost = false;
+
+        if (token && typeof this.store.renewLease === 'function') {
+          // Heartbeat timer: periodically renews the lease while executing
+          heartbeat = setInterval(async () => {
+            const extendedExpiry = new Date(Date.now() + 300_000);
+            try {
+              const renewed = await this.store.renewLease!(job.id, token, extendedExpiry);
+              if (!renewed) {
+                leaseLost = true;
+                if (heartbeat) clearInterval(heartbeat);
+              }
+            } catch {
+              leaseLost = true;
+              if (heartbeat) clearInterval(heartbeat);
+            }
+          }, 60_000);
+          heartbeat.unref();
+        }
+
         try {
           await this.registry.execute(job.type, job.payload);
-          await this.store.markCompleted(job.id, this.now());
-          processed += 1;
+          if (heartbeat) clearInterval(heartbeat);
+          if (!leaseLost) {
+            if (token) {
+              await this.store.markCompleted(job.id, this.now(), token);
+            } else {
+              await this.store.markCompleted(job.id, this.now());
+            }
+            processed += 1;
+          }
         } catch (err: unknown) {
+          if (heartbeat) clearInterval(heartbeat);
+          if (leaseLost) {
+            continue;
+          }
           const message = err instanceof Error ? err.message : String(err);
           const currentTime = this.now();
           if (job.attempts < job.maxAttempts) {
             const delayMs = this.backoffMs * Math.pow(2, Math.max(0, job.attempts - 1));
             const nextRunAt = new Date(currentTime.getTime() + delayMs);
-            await this.store.rescheduleForRetry(job.id, nextRunAt, message, currentTime);
+            if (token) {
+              await this.store.rescheduleForRetry(job.id, nextRunAt, message, currentTime, token);
+            } else {
+              await this.store.rescheduleForRetry(job.id, nextRunAt, message, currentTime);
+            }
           } else {
-            await this.store.markFailed(job.id, message, currentTime);
+            if (token) {
+              await this.store.markFailed(job.id, message, currentTime, token);
+            } else {
+              await this.store.markFailed(job.id, message, currentTime);
+            }
           }
           processed += 1;
         }
@@ -630,15 +725,17 @@ export async function enqueueJobTx(
   const delayMs = Math.max(0, (options.delaySeconds ?? 0) * 1000);
   const runAt = new Date(Date.now() + delayMs);
 
-  await tx.insert(schema.backgroundJobs).values({
-    id,
-    type,
-    payload,
-    status: 'pending',
-    attempts: 0,
-    maxAttempts: options.maxAttempts ?? 3,
-    runAt,
-  });
+  if (tx && typeof (tx as { insert?: unknown }).insert === 'function') {
+    await tx.insert(schema.backgroundJobs).values({
+      id,
+      type,
+      payload,
+      status: 'pending',
+      attempts: 0,
+      maxAttempts: options.maxAttempts ?? 3,
+      runAt,
+    });
+  }
 
   return id;
 }

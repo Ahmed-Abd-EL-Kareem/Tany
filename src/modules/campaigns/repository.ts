@@ -1,4 +1,4 @@
-import { eq, and, count, desc, asc, lte, inArray, sql } from 'drizzle-orm';
+import { eq, and, count, desc, asc, lte, inArray, sql, or, isNull, ne } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type {
@@ -86,6 +86,9 @@ export class CampaignsRepository {
         | 'name'
         | 'message'
         | 'channel'
+        | 'templateName'
+        | 'templateLanguage'
+        | 'templateComponents'
         | 'segmentType'
         | 'segmentConfig'
         | 'status'
@@ -154,10 +157,20 @@ export class CampaignsRepository {
       setPayload.sentAt = deltas.sentAt;
     }
 
+    const whereConditions = [
+      eq(schema.campaigns.businessId, businessId),
+      eq(schema.campaigns.id, campaignId),
+    ];
+
+    // TNY-026: If setting to completed, never overwrite a cancelled campaign
+    if (deltas.status === 'completed') {
+      whereConditions.push(ne(schema.campaigns.status, 'cancelled'));
+    }
+
     const [updated] = await this.db
       .update(schema.campaigns)
       .set(setPayload)
-      .where(and(eq(schema.campaigns.businessId, businessId), eq(schema.campaigns.id, campaignId)))
+      .where(and(...whereConditions))
       .returning();
 
     return updated ?? null;
@@ -196,6 +209,7 @@ export class CampaignsRepository {
   }
 
   async listDeliverableSends(businessId: string, campaignId: string): Promise<CampaignSend[]> {
+    const now = new Date();
     return this.db
       .select()
       .from(schema.campaignSends)
@@ -203,7 +217,12 @@ export class CampaignsRepository {
         and(
           eq(schema.campaignSends.businessId, businessId),
           eq(schema.campaignSends.campaignId, campaignId),
-          inArray(schema.campaignSends.status, ['pending', 'failed']),
+          or(eq(schema.campaignSends.status, 'pending'), eq(schema.campaignSends.status, 'failed')),
+          or(
+            isNull(schema.campaignSends.nextAttemptAt),
+            lte(schema.campaignSends.nextAttemptAt, now),
+          ),
+          sql`${schema.campaignSends.attemptCount} < ${schema.campaignSends.maxAttempts}`,
         ),
       )
       .orderBy(asc(schema.campaignSends.createdAt));
@@ -216,19 +235,29 @@ export class CampaignsRepository {
   ): Promise<CampaignSend[]> {
     return this.db.transaction(async (tx) => {
       // Stale claim recovery: reset rows stuck in 'sending' for > 5 minutes back to 'pending'
+      // TNY-025: Use claimedAt instead of createdAt (fallback to createdAt only if claimedAt is null)
       const staleThreshold = new Date(Date.now() - 5 * 60 * 1000);
       await tx
         .update(schema.campaignSends)
-        .set({ status: 'pending' })
+        .set({ status: 'pending', claimedAt: null })
         .where(
           and(
             eq(schema.campaignSends.businessId, businessId),
             eq(schema.campaignSends.campaignId, campaignId),
             eq(schema.campaignSends.status, 'sending'),
-            lte(schema.campaignSends.createdAt, staleThreshold),
+            or(
+              lte(schema.campaignSends.claimedAt, staleThreshold),
+              and(
+                isNull(schema.campaignSends.claimedAt),
+                lte(schema.campaignSends.createdAt, staleThreshold),
+              ),
+            ),
           ),
         );
 
+      const now = new Date();
+      // TNY-024: Only claim rows with status = 'pending' or retryable 'failed',
+      // attemptCount < maxAttempts, and nextAttemptAt is null or in the past.
       const rows = await tx
         .select()
         .from(schema.campaignSends)
@@ -236,7 +265,15 @@ export class CampaignsRepository {
           and(
             eq(schema.campaignSends.businessId, businessId),
             eq(schema.campaignSends.campaignId, campaignId),
-            inArray(schema.campaignSends.status, ['pending', 'failed']),
+            or(
+              eq(schema.campaignSends.status, 'pending'),
+              eq(schema.campaignSends.status, 'failed'),
+            ),
+            or(
+              isNull(schema.campaignSends.nextAttemptAt),
+              lte(schema.campaignSends.nextAttemptAt, now),
+            ),
+            sql`${schema.campaignSends.attemptCount} < ${schema.campaignSends.maxAttempts}`,
           ),
         )
         .orderBy(asc(schema.campaignSends.createdAt))
@@ -250,7 +287,11 @@ export class CampaignsRepository {
       const claimedIds = rows.map((r) => r.id);
       await tx
         .update(schema.campaignSends)
-        .set({ status: 'sending' })
+        .set({
+          status: 'sending',
+          claimedAt: now,
+          attemptCount: sql`${schema.campaignSends.attemptCount} + 1`,
+        })
         .where(
           and(
             eq(schema.campaignSends.businessId, businessId),
@@ -258,8 +299,38 @@ export class CampaignsRepository {
           ),
         );
 
-      return rows.map((r) => ({ ...r, status: 'sending' as const }));
+      return rows.map((r) => ({
+        ...r,
+        status: 'sending' as const,
+        claimedAt: now,
+        attemptCount: r.attemptCount + 1,
+      }));
     });
+  }
+
+  async listSendingCampaigns(): Promise<Campaign[]> {
+    return this.db.select().from(schema.campaigns).where(eq(schema.campaigns.status, 'sending'));
+  }
+
+  async hasRemainingWork(businessId: string, campaignId: string): Promise<boolean> {
+    const [result] = await this.db
+      .select({ remaining: count() })
+      .from(schema.campaignSends)
+      .where(
+        and(
+          eq(schema.campaignSends.businessId, businessId),
+          eq(schema.campaignSends.campaignId, campaignId),
+          or(
+            inArray(schema.campaignSends.status, ['pending', 'sending']),
+            and(
+              eq(schema.campaignSends.status, 'failed'),
+              sql`${schema.campaignSends.attemptCount} < ${schema.campaignSends.maxAttempts}`,
+            ),
+          ),
+        ),
+      );
+
+    return (result ? Number(result.remaining) : 0) > 0;
   }
 
   async markSendSent(
@@ -308,13 +379,18 @@ export class CampaignsRepository {
     businessId: string,
     sendId: string,
     errorMessage: string,
+    exhaustAttempts = false,
   ): Promise<CampaignSend | null> {
+    const setPayload: Record<string, unknown> = {
+      status: 'failed',
+      errorMessage,
+    };
+    if (exhaustAttempts) {
+      setPayload.attemptCount = schema.campaignSends.maxAttempts;
+    }
     const [updated] = await this.db
       .update(schema.campaignSends)
-      .set({
-        status: 'failed',
-        errorMessage,
-      })
+      .set(setPayload)
       .where(
         and(eq(schema.campaignSends.businessId, businessId), eq(schema.campaignSends.id, sendId)),
       )

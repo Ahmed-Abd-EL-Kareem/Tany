@@ -10,6 +10,7 @@ export {
   type ProgramPlanLimitChecker,
   programPlanLimitChecker,
   PermissiveProgramPlanLimitChecker,
+  setProgramPlanLimitChecker,
 } from './limits.js';
 export {
   createListProgramsHandler,

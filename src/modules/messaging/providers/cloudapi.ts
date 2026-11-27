@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { logger } from '@/config/logger.js';
+import { config } from '@/config/env.js';
 import { interpolateTemplate } from '../template.js';
 import type { MessagingProvider, MessageSendOptions, MessageSendResult } from '../types.js';
 
@@ -18,7 +19,7 @@ export class WhatsAppCloudApiMessagingProvider implements MessagingProvider {
   constructor(options: CloudApiProviderOptions = {}) {
     this.token = options.token;
     this.phoneNumberId = options.phoneNumberId;
-    this.apiVersion = options.apiVersion ?? 'v21.0';
+    this.apiVersion = options.apiVersion ?? config.WHATSAPP_GRAPH_API_VERSION ?? 'v22.0';
   }
 
   async send(options: MessageSendOptions): Promise<MessageSendResult> {

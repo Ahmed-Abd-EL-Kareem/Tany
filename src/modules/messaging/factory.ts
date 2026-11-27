@@ -15,6 +15,10 @@ export function createMessagingProvider(options: MessagingFactoryOptions = {}): 
     return new MemoryMessagingProvider();
   }
 
+  if (env === 'production' && provider === 'console') {
+    throw new Error('Console messaging provider is strictly prohibited in production');
+  }
+
   if (provider === 'waha' || provider === 'baileys') {
     return new WahaMessagingProvider({
       env,
@@ -28,6 +32,7 @@ export function createMessagingProvider(options: MessagingFactoryOptions = {}): 
     return new WhatsAppCloudApiMessagingProvider({
       token: options.whatsappCloudApiToken ?? config.WHATSAPP_CLOUD_API_TOKEN,
       phoneNumberId: options.whatsappPhoneNumberId ?? config.WHATSAPP_PHONE_NUMBER_ID,
+      apiVersion: options.apiVersion ?? config.WHATSAPP_GRAPH_API_VERSION,
     });
   }
 

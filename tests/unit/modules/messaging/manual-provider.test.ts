@@ -34,6 +34,9 @@ describe('Manual WhatsApp Provider & Campaign Delivery Semantics (TNY-012 - Gate
       name: 'Manual Campaign',
       message: 'Hello {{name}}',
       channel: 'whatsapp',
+      templateName: null,
+      templateLanguage: null,
+      templateComponents: null,
       segmentType: 'all',
       segmentConfig: {},
       status: 'sending',
@@ -58,6 +61,10 @@ describe('Manual WhatsApp Provider & Campaign Delivery Semantics (TNY-012 - Gate
       externalId: null,
       errorMessage: null,
       sentAt: null,
+      claimedAt: null,
+      attemptCount: 0,
+      maxAttempts: 3,
+      nextAttemptAt: null,
       createdAt: new Date(),
     };
 

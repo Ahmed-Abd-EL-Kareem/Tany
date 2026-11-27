@@ -1,8 +1,6 @@
-import { subscriptionPlanLimitChecker } from '@/modules/subscriptions/limits-enforcer.js';
+import type { BranchPlanLimitChecker } from '@/platform/plan-limits.js';
 
-export interface BranchPlanLimitChecker {
-  checkBranchLimit(businessId: string): Promise<void>;
-}
+export type { BranchPlanLimitChecker };
 
 /**
  * Permissive plan limit checker used as fallback or in isolated test fixtures.
@@ -13,4 +11,14 @@ export class PermissiveBranchPlanLimitChecker implements BranchPlanLimitChecker 
   }
 }
 
-export const branchPlanLimitChecker: BranchPlanLimitChecker = subscriptionPlanLimitChecker;
+let activeBranchPlanLimitChecker: BranchPlanLimitChecker = new PermissiveBranchPlanLimitChecker();
+
+export function setBranchPlanLimitChecker(checker: BranchPlanLimitChecker): void {
+  activeBranchPlanLimitChecker = checker;
+}
+
+export const branchPlanLimitChecker: BranchPlanLimitChecker = {
+  checkBranchLimit(businessId: string): Promise<void> {
+    return activeBranchPlanLimitChecker.checkBranchLimit(businessId);
+  },
+};

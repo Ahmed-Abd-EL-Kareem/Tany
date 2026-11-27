@@ -7,18 +7,23 @@ import { SubscriptionsService, subscriptionsService as defaultSubsService } from
 import {
   BranchesRepository,
   branchesRepository as defaultBranchesRepo,
-} from '@/modules/branches/repository.js';
+  setBranchPlanLimitChecker,
+} from '@/modules/branches/index.js';
 import {
   StaffRepository,
   staffRepository as defaultStaffRepo,
-} from '@/modules/staff/repository.js';
+  setStaffPlanLimitChecker,
+} from '@/modules/staff/index.js';
 import {
   ProgramsRepository,
   programsRepository as defaultProgramsRepo,
-} from '@/modules/programs/repository.js';
-import type { BranchPlanLimitChecker } from '@/modules/branches/limits.js';
-import type { StaffPlanLimitChecker } from '@/modules/staff/limits.js';
-import type { ProgramPlanLimitChecker } from '@/modules/programs/limits.js';
+  setProgramPlanLimitChecker,
+} from '@/modules/programs/index.js';
+import type {
+  BranchPlanLimitChecker,
+  StaffPlanLimitChecker,
+  ProgramPlanLimitChecker,
+} from '@/platform/plan-limits.js';
 import {
   MessageLogsRepository,
   messageLogsRepository as defaultMessageLogsRepo,
@@ -206,3 +211,6 @@ export class SubscriptionPlanLimitChecker
 }
 
 export const subscriptionPlanLimitChecker = new SubscriptionPlanLimitChecker();
+setBranchPlanLimitChecker(subscriptionPlanLimitChecker);
+setStaffPlanLimitChecker(subscriptionPlanLimitChecker);
+setProgramPlanLimitChecker(subscriptionPlanLimitChecker);

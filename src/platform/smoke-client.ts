@@ -18,6 +18,7 @@ export interface SmokeStepTiming {
 
 export interface SmokeSuiteOptions {
   baseUrl: string;
+  origin?: string;
   fetchFn?: FetchLike;
   checkDocsDisabled?: boolean;
   runId?: string;
@@ -203,19 +204,36 @@ export function assertHttpStatus(
   }
 }
 
+export function resolveSmokeOrigin(explicitOrigin?: string): string {
+  if (explicitOrigin && explicitOrigin.trim()) {
+    return explicitOrigin.trim();
+  }
+  if (process.env.SMOKE_ORIGIN && process.env.SMOKE_ORIGIN.trim()) {
+    return process.env.SMOKE_ORIGIN.trim();
+  }
+  if (process.env.CORS_ORIGINS && process.env.CORS_ORIGINS.trim()) {
+    const first = process.env.CORS_ORIGINS.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  return 'http://localhost:3000';
+}
+
 export function buildJsonHeaders(
-  firstOrExtra?: string | Record<string, string>,
+  originOrExtra?: string | Record<string, string>,
   extra?: Record<string, string>,
 ): Record<string, string> {
-  const mergedExtra = typeof firstOrExtra === 'string' ? extra : firstOrExtra;
+  const origin = typeof originOrExtra === 'string' ? originOrExtra : undefined;
+  const mergedExtra = typeof originOrExtra === 'string' ? extra : originOrExtra;
   return {
     'content-type': 'application/json',
+    ...(origin ? { origin } : {}),
     ...(mergedExtra ?? {}),
   };
 }
 
 export async function runSmokeSuite(options: SmokeSuiteOptions): Promise<SmokeSuiteReport> {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
+  const origin = resolveSmokeOrigin(options.origin);
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? 15_000;
   const runId = (
@@ -272,7 +290,7 @@ export async function runSmokeSuite(options: SmokeSuiteOptions): Promise<SmokeSu
     `${baseUrl}/api/v1/auth/register-business`,
     {
       method: 'POST',
-      headers: buildJsonHeaders(baseUrl),
+      headers: buildJsonHeaders(origin),
       body: JSON.stringify({
         businessName: `Smoke Cafe ${runId}`,
         ownerName: 'Smoke Owner',
@@ -296,7 +314,7 @@ export async function runSmokeSuite(options: SmokeSuiteOptions): Promise<SmokeSu
     `${baseUrl}/api/auth/sign-in/email`,
     {
       method: 'POST',
-      headers: buildJsonHeaders(baseUrl),
+      headers: buildJsonHeaders(origin),
       body: JSON.stringify({ email, password }),
     },
     fetchFn,
@@ -310,7 +328,7 @@ export async function runSmokeSuite(options: SmokeSuiteOptions): Promise<SmokeSu
   steps.push({ step: 'signIn', status: signInRes.status, durationMs: signInRes.durationMs });
 
   const authedHeaders = (extra: Record<string, string> = {}) =>
-    buildJsonHeaders(baseUrl, { cookie: cookieHeader, ...extra });
+    buildJsonHeaders(origin, { cookie: cookieHeader, ...extra });
 
   // 4. Configure brand profile
   const brandRes = await requestJson(
@@ -389,7 +407,7 @@ export async function runSmokeSuite(options: SmokeSuiteOptions): Promise<SmokeSu
     `${baseUrl}/api/v1/public/join/${encodeURIComponent(programSlug)}`,
     {
       method: 'POST',
-      headers: buildJsonHeaders(baseUrl),
+      headers: buildJsonHeaders(origin),
       body: JSON.stringify({
         name: 'Smoke Customer',
         phone,

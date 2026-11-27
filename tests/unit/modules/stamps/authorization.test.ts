@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { StampsService } from '@/modules/stamps/service.js';
-import { ForbiddenError } from '@/platform/errors.js';
+import type { StampsRepository } from '@/modules/stamps/repository.js';
+import type { BranchesService } from '@/modules/branches/service.js';
+import type { StaffService } from '@/modules/staff/service.js';
+import type { CardsRepository } from '@/modules/cards/repository.js';
+import type { ProgramsService } from '@/modules/programs/service.js';
+import type { Redis } from 'ioredis';
+import { BadRequestError, ForbiddenError } from '@/platform/errors.js';
 import type { TenantContext } from '@/platform/tenant-context.js';
 import type { Branch } from '@/db/schema/branches.js';
 import type { Card } from '@/db/schema/cards.js';
@@ -106,12 +112,12 @@ describe('Stamps Service Authorization & Branch Isolation (TNY-003, TNY-004)', (
     mockProgramsService.getProgramById.mockResolvedValue(mockProgram);
 
     service = new StampsService({
-      repository: mockRepository as any,
-      branchesService: mockBranchesService as any,
-      staffService: mockStaffService as any,
-      cardsRepository: mockCardsRepository as any,
-      programsService: mockProgramsService as any,
-      redisClient: mockRedis as any,
+      repository: mockRepository as unknown as StampsRepository,
+      branchesService: mockBranchesService as unknown as BranchesService,
+      staffService: mockStaffService as unknown as StaffService,
+      cardsRepository: mockCardsRepository as unknown as CardsRepository,
+      programsService: mockProgramsService as unknown as ProgramsService,
+      redisClient: mockRedis as unknown as Redis,
     });
   });
 
@@ -247,5 +253,72 @@ describe('Stamps Service Authorization & Branch Isolation (TNY-003, TNY-004)', (
 
     expect(result.transaction.id).toBe('tx_123');
     expect(mockStaffService.getStaffByUserId).not.toHaveBeenCalled();
+  });
+
+  describe('Idempotency Replay Authorization & Scoping (TNY-035)', () => {
+    it('rejects replaying a stamp idempotency key at an unassigned branch', async () => {
+      const employeeWithOtherBranch: TenantContext = {
+        userId: 'usr_emp_1',
+        businessId,
+        role: 'employee',
+        branchIds: ['brn_alex_2'],
+      };
+
+      mockRepository.findByIdempotencyKey.mockResolvedValue({
+        ...mockTx,
+        branchId: 'brn_cairo_1',
+        type: 'stamp',
+      });
+
+      await expect(
+        service.issueStamps(employeeWithOtherBranch, {
+          cardId,
+          branchId: 'brn_cairo_1',
+          qty: 1,
+          idempotencyKey: 'idem_existing_other_branch',
+        }),
+      ).rejects.toThrow(ForbiddenError);
+    });
+
+    it('rejects replaying a key when transaction type mismatches the operation', async () => {
+      const employeeTenant: TenantContext = {
+        userId: 'usr_emp_1',
+        businessId,
+        role: 'employee',
+        branchIds: [branchId],
+      };
+
+      // Existing transaction was a redeem, but caller is calling issueStamps
+      mockRepository.findByIdempotencyKey.mockResolvedValue({
+        ...mockTx,
+        branchId,
+        type: 'redeem',
+      });
+
+      await expect(
+        service.issueStamps(employeeTenant, {
+          cardId,
+          branchId,
+          qty: 1,
+          idempotencyKey: 'idem_cross_type',
+        }),
+      ).rejects.toThrow(BadRequestError);
+
+      // Existing transaction was a stamp, but caller is calling redeemReward
+      mockRepository.findByIdempotencyKey.mockResolvedValue({
+        ...mockTx,
+        branchId,
+        type: 'stamp',
+      });
+
+      await expect(
+        service.redeemReward(employeeTenant, {
+          cardId,
+          branchId,
+          qty: 1,
+          idempotencyKey: 'idem_cross_type_2',
+        }),
+      ).rejects.toThrow(BadRequestError);
+    });
   });
 });

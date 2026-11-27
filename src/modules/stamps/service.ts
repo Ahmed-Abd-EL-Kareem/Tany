@@ -81,6 +81,25 @@ export class StampsService {
     const existingTx = await this.repository.findByIdempotencyKey(businessId, input.idempotencyKey);
 
     if (existingTx) {
+      if (existingTx.type !== 'stamp') {
+        throw new BadRequestError(
+          'Idempotency key was previously used for a different transaction type',
+        );
+      }
+      if (existingTx.cardId !== input.cardId) {
+        throw new BadRequestError('Idempotency key card mismatch');
+      }
+      if (existingTx.branchId !== input.branchId) {
+        throw new BadRequestError('Idempotency key branch mismatch');
+      }
+      if (
+        context.role !== 'owner' &&
+        context.role !== 'superadmin' &&
+        !context.branchIds.includes(existingTx.branchId)
+      ) {
+        throw new ForbiddenError('You are not authorized to view transactions at this branch');
+      }
+
       const card = await this.cardsRepository.findById(existingTx.cardId);
       if (!card || card.businessId !== businessId) {
         throw new NotFoundError('Card not found');
@@ -123,6 +142,7 @@ export class StampsService {
     }
 
     // 3. Per-Staff Daily Stamp Limit Check
+    let dailyLimitCheck: { dailyLimit: number; startOfDay: Date } | undefined;
     if (context.role !== 'owner' && context.role !== 'superadmin') {
       const staffProfile = await this.staffService.getStaffByUserId(businessId, context.userId);
       if (!staffProfile || !staffProfile.isActive) {
@@ -130,6 +150,7 @@ export class StampsService {
       }
 
       const startOfDay = getStartOfDayInTimezone(context.timezone ?? 'Africa/Cairo');
+      dailyLimitCheck = { dailyLimit: staffProfile.dailyStampLimit, startOfDay };
 
       const countToday = await this.repository.getStaffDailyStampCount(
         businessId,
@@ -227,6 +248,7 @@ export class StampsService {
       carryOver: program.design?.carryOver,
       idempotencyKey: input.idempotencyKey,
       now,
+      dailyLimitCheck,
     });
 
     const isReplayed = Boolean(replayed);
@@ -322,6 +344,25 @@ export class StampsService {
     const existingTx = await this.repository.findByIdempotencyKey(businessId, input.idempotencyKey);
 
     if (existingTx) {
+      if (existingTx.type !== 'redeem') {
+        throw new BadRequestError(
+          'Idempotency key was previously used for a different transaction type',
+        );
+      }
+      if (existingTx.cardId !== input.cardId) {
+        throw new BadRequestError('Idempotency key card mismatch');
+      }
+      if (existingTx.branchId !== input.branchId) {
+        throw new BadRequestError('Idempotency key branch mismatch');
+      }
+      if (
+        context.role !== 'owner' &&
+        context.role !== 'superadmin' &&
+        !context.branchIds.includes(existingTx.branchId)
+      ) {
+        throw new ForbiddenError('You are not authorized to view transactions at this branch');
+      }
+
       const card = await this.cardsRepository.findById(existingTx.cardId);
       if (!card || card.businessId !== businessId) {
         throw new NotFoundError('Card not found');

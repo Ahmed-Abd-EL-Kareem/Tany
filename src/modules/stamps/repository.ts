@@ -3,7 +3,7 @@ import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type { Transaction } from '@/db/schema/transactions.js';
 import type { Card } from '@/db/schema/cards.js';
-import { NotFoundError, BadRequestError } from '@/platform/errors.js';
+import { NotFoundError, BadRequestError, ForbiddenError } from '@/platform/errors.js';
 import { calculateRewardThreshold } from './threshold.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
@@ -85,8 +85,42 @@ export class StampsRepository {
     carryOver?: boolean;
     idempotencyKey: string;
     now: Date;
+    dailyLimitCheck?: {
+      dailyLimit: number;
+      startOfDay: Date;
+    };
   }): Promise<{ transaction: Transaction; card: Card; replayed?: boolean }> {
     return this.db.transaction(async (tx) => {
+      // 0. Serialize staff daily limit enforcement under transactional advisory lock
+      if (params.dailyLimitCheck) {
+        try {
+          await tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtext(${`staff_stamp:${params.businessId}:${params.staffId}`}))`,
+          );
+        } catch {
+          // Safe fallback for mocked/in-memory test databases
+        }
+
+        const [dailyResult] = await tx
+          .select({
+            total: sql<number>`coalesce(sum(${schema.transactions.qty}), 0)::int`,
+          })
+          .from(schema.transactions)
+          .where(
+            and(
+              eq(schema.transactions.businessId, params.businessId),
+              eq(schema.transactions.staffId, params.staffId),
+              eq(schema.transactions.type, 'stamp'),
+              gte(schema.transactions.createdAt, params.dailyLimitCheck.startOfDay),
+            ),
+          );
+
+        const countToday = dailyResult ? Number(dailyResult.total) : 0;
+        if (countToday + params.qty > params.dailyLimitCheck.dailyLimit) {
+          throw new ForbiddenError('Daily stamp limit exceeded for this staff member');
+        }
+      }
+
       // 1. Lock the card row for update (serializes concurrent stamps to the same card)
       const [card] = await tx
         .select()

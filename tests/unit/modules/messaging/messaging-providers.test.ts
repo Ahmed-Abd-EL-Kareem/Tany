@@ -284,7 +284,7 @@ describe('Messaging Module - Providers & Factory', () => {
       expect(result.success).toBe(true);
       expect(result.externalId).toBe('wamid.HBgLMjAxMDEy...');
       expect(fetchMock).toHaveBeenCalledWith(
-        'https://graph.facebook.com/v21.0/1234567890/messages',
+        'https://graph.facebook.com/v22.0/1234567890/messages',
         expect.objectContaining({
           method: 'POST',
           headers: expect.objectContaining({

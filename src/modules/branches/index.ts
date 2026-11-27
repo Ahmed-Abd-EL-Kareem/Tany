@@ -10,6 +10,7 @@ export {
   type BranchPlanLimitChecker,
   branchPlanLimitChecker,
   PermissiveBranchPlanLimitChecker,
+  setBranchPlanLimitChecker,
 } from './limits.js';
 export {
   createBranchHandler,

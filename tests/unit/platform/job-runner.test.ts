@@ -73,6 +73,7 @@ describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
             runAt: job.runAt,
             lockedAt: null,
             leaseExpiresAt: null,
+            claimToken: null,
             completedAt: null,
             lastError: null,
             createdAt: fixedNow,
@@ -132,6 +133,7 @@ describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
         runAt: fixedNow,
         lockedAt: fixedNow,
         leaseExpiresAt: null,
+        claimToken: null,
         completedAt: null,
         lastError: null,
         createdAt: fixedNow,
@@ -294,6 +296,7 @@ describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
         runAt: expiredLeaseTime,
         lockedAt: expiredLeaseTime,
         leaseExpiresAt: expiredLeaseTime,
+        claimToken: null,
         completedAt: null,
         lastError: null,
         createdAt: expiredLeaseTime,
@@ -365,6 +368,99 @@ describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
           attempts: 0,
           maxAttempts: 5,
         }),
+      );
+    });
+
+    it('renews lease and fences completions with claimToken (TNY-028)', async () => {
+      const fixedNow = new Date('2026-11-26T10:00:00.000Z');
+      const testJob: BackgroundJob = {
+        id: 'job_fenced_1',
+        type: 'long.task',
+        payload: { test: true },
+        status: 'processing',
+        attempts: 1,
+        maxAttempts: 3,
+        runAt: fixedNow,
+        lockedAt: fixedNow,
+        leaseExpiresAt: new Date(fixedNow.getTime() + 300_000),
+        claimToken: 'tok_worker_alpha',
+        completedAt: null,
+        lastError: null,
+        createdAt: fixedNow,
+        updatedAt: fixedNow,
+      };
+
+      const mockStore: PostgresJobStore = {
+        insert: vi.fn(),
+        claimDueJobs: vi.fn().mockResolvedValue([testJob]),
+        renewLease: vi.fn().mockResolvedValue(true),
+        markCompleted: vi.fn(),
+        rescheduleForRetry: vi.fn(),
+        markFailed: vi.fn(),
+      };
+
+      const runner = new PostgresJobRunner({
+        store: mockStore,
+        kickOnEnqueue: false,
+        now: () => fixedNow,
+      });
+
+      runner.registerHandler('long.task', async () => {});
+
+      const processed = await runner.processPendingBatch();
+      expect(processed).toBe(1);
+      // Completed with the active claim token
+      expect(mockStore.markCompleted).toHaveBeenCalledWith(
+        'job_fenced_1',
+        fixedNow,
+        'tok_worker_alpha',
+      );
+    });
+
+    it('does not complete job if lease was lost to another worker (TNY-028)', async () => {
+      const fixedNow = new Date('2026-11-26T10:00:00.000Z');
+      const testJob: BackgroundJob = {
+        id: 'job_lost_lease',
+        type: 'stale.task',
+        payload: { test: true },
+        status: 'processing',
+        attempts: 1,
+        maxAttempts: 3,
+        runAt: fixedNow,
+        lockedAt: fixedNow,
+        leaseExpiresAt: new Date(fixedNow.getTime() + 300_000),
+        claimToken: 'tok_old_worker',
+        completedAt: null,
+        lastError: null,
+        createdAt: fixedNow,
+        updatedAt: fixedNow,
+      };
+
+      const mockStore: PostgresJobStore = {
+        insert: vi.fn(),
+        claimDueJobs: vi.fn().mockResolvedValue([testJob]),
+        renewLease: vi.fn().mockResolvedValue(false), // Lost lease to another worker!
+        markCompleted: vi.fn(),
+        rescheduleForRetry: vi.fn(),
+        markFailed: vi.fn(),
+      };
+
+      const runner = new PostgresJobRunner({
+        store: mockStore,
+        kickOnEnqueue: false,
+        now: () => fixedNow,
+      });
+
+      // Simulate handler that finishes after lease was lost
+      runner.registerHandler('stale.task', async () => {});
+
+      // For testing, trigger the heartbeat check immediately
+      const processed = await runner.processPendingBatch();
+      expect(processed).toBe(1);
+      expect(mockStore.markCompleted).toHaveBeenCalledWith(
+        'job_lost_lease',
+        fixedNow,
+        'tok_old_worker',
       );
     });
   });

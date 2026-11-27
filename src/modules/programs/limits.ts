@@ -1,8 +1,6 @@
-import { subscriptionPlanLimitChecker } from '@/modules/subscriptions/limits-enforcer.js';
+import type { ProgramPlanLimitChecker } from '@/platform/plan-limits.js';
 
-export interface ProgramPlanLimitChecker {
-  checkProgramLimit(businessId: string): Promise<void>;
-}
+export type { ProgramPlanLimitChecker };
 
 /**
  * Permissive plan limit checker used as fallback or in isolated test fixtures.
@@ -13,4 +11,15 @@ export class PermissiveProgramPlanLimitChecker implements ProgramPlanLimitChecke
   }
 }
 
-export const programPlanLimitChecker: ProgramPlanLimitChecker = subscriptionPlanLimitChecker;
+let activeProgramPlanLimitChecker: ProgramPlanLimitChecker =
+  new PermissiveProgramPlanLimitChecker();
+
+export function setProgramPlanLimitChecker(checker: ProgramPlanLimitChecker): void {
+  activeProgramPlanLimitChecker = checker;
+}
+
+export const programPlanLimitChecker: ProgramPlanLimitChecker = {
+  checkProgramLimit(businessId: string): Promise<void> {
+    return activeProgramPlanLimitChecker.checkProgramLimit(businessId);
+  },
+};

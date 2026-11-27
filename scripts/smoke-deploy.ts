@@ -2,12 +2,14 @@ import { runSmokeSuite } from '@/platform/smoke-client.js';
 
 interface CliOptions {
   baseUrl: string;
+  origin?: string;
   checkDocsDisabled: boolean;
   json: boolean;
 }
 
 function parseArgs(argv: string[]): CliOptions {
   let baseUrl = process.env.SMOKE_BASE_URL || 'http://127.0.0.1:4000';
+  let origin = process.env.SMOKE_ORIGIN;
   let checkDocsDisabled = process.env.SMOKE_CHECK_DOCS_DISABLED === 'true';
   let json = false;
 
@@ -18,6 +20,11 @@ function parseArgs(argv: string[]): CliOptions {
       i += 1;
     } else if (arg?.startsWith('--url=')) {
       baseUrl = arg.slice('--url='.length);
+    } else if (arg === '--origin' && argv[i + 1]) {
+      origin = argv[i + 1]!;
+      i += 1;
+    } else if (arg?.startsWith('--origin=')) {
+      origin = arg.slice('--origin='.length);
     } else if (arg === '--check-docs-disabled') {
       checkDocsDisabled = true;
     } else if (arg === '--json') {
@@ -25,13 +32,14 @@ function parseArgs(argv: string[]): CliOptions {
     }
   }
 
-  return { baseUrl, checkDocsDisabled, json };
+  return { baseUrl, origin, checkDocsDisabled, json };
 }
 
 async function main(): Promise<void> {
   const opts = parseArgs(process.argv.slice(2));
   const report = await runSmokeSuite({
     baseUrl: opts.baseUrl,
+    origin: opts.origin,
     checkDocsDisabled: opts.checkDocsDisabled,
   });
 

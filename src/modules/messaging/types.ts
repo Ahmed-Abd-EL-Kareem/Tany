@@ -48,6 +48,7 @@ export interface MessagingFactoryOptions {
   provider?: 'console' | 'waha' | 'baileys' | 'cloudapi' | 'manual' | 'memory';
   whatsappCloudApiToken?: string;
   whatsappPhoneNumberId?: string;
+  apiVersion?: string;
   wahaBaseUrl?: string;
   wahaApiKey?: string;
 }

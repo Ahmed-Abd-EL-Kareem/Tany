@@ -4,6 +4,8 @@ import { generatePrefixedId } from '@/platform/ids.js';
 import { buildPaginationMeta, type PaginationMeta } from '@/platform/pagination.js';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { logger } from '@/config/logger.js';
 import { getJobRunner, PostgresJobRunner, enqueueJobTx } from '@/platform/job-runner.js';
 import { campaignsRepository, type CampaignsRepository } from './repository.js';
 import { segmentResolver as defaultSegmentResolver, type SegmentResolver } from './segments.js';
@@ -332,8 +334,8 @@ export class CampaignsService {
         scheduledAt: null,
       });
 
-      // Transactional Outbox: insert into backgroundJobs atomically when using postgres backend
-      if (runner.backend === 'postgres' && client) {
+      // Transactional Outbox: insert into backgroundJobs atomically for durable dispatch across all backends
+      if (client && typeof (client as { insert?: unknown }).insert === 'function') {
         await enqueueJobTx(client, 'campaign.send', {
           businessId: campaign.businessId,
           campaignId: campaign.id,
@@ -360,6 +362,51 @@ export class CampaignsService {
     }
 
     return updated;
+  }
+
+  /**
+   * Reconciles stranded campaigns: finds campaigns stuck in 'sending'
+   * that still have deliverable work and ensures an active background job exists (TNY-027).
+   */
+  async reconcileStrandedCampaigns(now: Date = this.now()): Promise<number> {
+    const sendingCampaigns = await this.repository.listSendingCampaigns();
+    let reconciled = 0;
+
+    for (const campaign of sendingCampaigns) {
+      const hasWork = await this.repository.hasRemainingWork(campaign.businessId, campaign.id);
+      if (!hasWork) {
+        await this.repository.updateSendProgress(campaign.businessId, campaign.id, {
+          status: 'completed',
+          sentAt: now,
+        });
+        reconciled += 1;
+        continue;
+      }
+
+      // Check if there is an active background job in backgroundJobs
+      const activeJobs = await this.db
+        .select()
+        .from(schema.backgroundJobs)
+        .where(
+          and(
+            eq(schema.backgroundJobs.type, 'campaign.send'),
+            inArray(schema.backgroundJobs.status, ['pending', 'processing']),
+            sql`${schema.backgroundJobs.payload}->>'campaignId' = ${campaign.id}`,
+          ),
+        )
+        .limit(1);
+
+      if (activeJobs.length === 0) {
+        logger.info(
+          { campaignId: campaign.id },
+          'Re-enqueuing stranded campaign without active job',
+        );
+        this.worker.enqueue(campaign.businessId, campaign.id);
+        reconciled += 1;
+      }
+    }
+
+    return reconciled;
   }
 }
 
