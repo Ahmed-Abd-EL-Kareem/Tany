@@ -2,6 +2,22 @@ import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { createApp } from '@/app.js';
+
+vi.mock('@/db/client.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/db/client.js')>();
+  return {
+    ...actual,
+    checkDbHealth: vi.fn().mockResolvedValue({ status: 'ok', latencyMs: 1 }),
+  };
+});
+
+vi.mock('@/platform/redis.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/platform/redis.js')>();
+  return {
+    ...actual,
+    checkRedisHealth: vi.fn().mockResolvedValue({ status: 'ok', latencyMs: 1 }),
+  };
+});
 import {
   parseCorsOrigins,
   buildTrustedOrigins,

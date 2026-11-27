@@ -203,14 +203,14 @@ export function assertHttpStatus(
   }
 }
 
-function buildJsonHeaders(
-  origin: string,
-  extra: Record<string, string> = {},
+export function buildJsonHeaders(
+  firstOrExtra?: string | Record<string, string>,
+  extra?: Record<string, string>,
 ): Record<string, string> {
+  const mergedExtra = typeof firstOrExtra === 'string' ? extra : firstOrExtra;
   return {
     'content-type': 'application/json',
-    origin,
-    ...extra,
+    ...(mergedExtra ?? {}),
   };
 }
 

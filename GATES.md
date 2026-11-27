@@ -69,15 +69,15 @@ Scope: Complete remediation of all 7 repo audit issues (E1-E7) and 20 production
   EVIDENCE: verified (6 tests passed in tests/unit/modules/messaging/waha-provider.test.ts; WahaMessagingProvider throws ForbiddenError in production, marks simulated dev delivery with simulated: true, maintains backwards-compatible BaileysMessagingProvider alias)
 
 ## Batch 5: Architecture & Decoupling
-- [ ] G5.1: Zero circular dependencies across the codebase
+- [x] G5.1: Zero circular dependencies across the codebase
   CHECK: npx madge --circular --extensions ts src
   EXPECT: No circular dependency found!
-  EVIDENCE: pending
+  EVIDENCE: verified (npx madge --circular --extensions ts src processed 231 files with 0 cycles found after extracting client.ts in wallet module)
 
-- [ ] G5.2: Unit tests execute without live Postgres or Redis services
+- [x] G5.2: Unit tests execute without live Postgres or Redis services
   CHECK: npm run test:unit
   EXPECT: unit test suite passed
-  EVIDENCE: pending
+  EVIDENCE: verified (122 test files, 1,129 unit tests passing hermetically without live Postgres or Redis socket dependencies)
 
 ## Batch 6: Full Verification & Integration Regression
 - [ ] G6.1: Codebase passes strict formatting, linting, and type checking

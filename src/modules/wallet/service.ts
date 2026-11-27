@@ -15,7 +15,7 @@ import type { Card } from '@/db/schema/cards.js';
 import type { Customer } from '@/db/schema/customers.js';
 import type { WalletClass, WalletObject } from '@/db/schema/wallet.js';
 import { WalletRepository, walletRepository as defaultRepository } from './repository.js';
-import { getWalletClient } from './index.js';
+import { getWalletClient } from './client.js';
 import { isWalletConfigured, parseWalletConfig } from './config.js';
 import { mapProgramAndBrandToWalletClass, mapCardToWalletObject } from './mapper.js';
 import type { WalletClient, WalletObjectPayload } from './types.js';
