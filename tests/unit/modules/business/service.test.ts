@@ -22,6 +22,7 @@ describe('BusinessService', () => {
     contactEmail: 'contact@alaseel.eg',
     contactPhone: '+201012345678',
     locale: 'ar',
+    timezone: 'Africa/Cairo',
     createdAt: new Date('2026-11-19T00:00:00.000Z'),
     updatedAt: new Date('2026-11-19T00:00:00.000Z'),
   };

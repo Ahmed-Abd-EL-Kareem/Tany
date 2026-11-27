@@ -8,6 +8,7 @@ export interface TenantContext {
   businessId: string;
   role: TenantRole;
   branchIds: string[];
+  timezone?: string;
 }
 
 const tenantStorage = new AsyncLocalStorage<TenantContext>();

@@ -130,13 +130,19 @@ describe('Middleware / Auth and Tenancy', () => {
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockImplementation(() => {
               queryCount++;
-              // First query is membership check in member table
+              // First query: membership check in member table
               if (queryCount === 1) {
                 return {
                   limit: vi.fn().mockResolvedValue([{ role: 'owner' }]),
                 };
               }
-              // Second query is branch IDs query in branches table
+              // Second query: business status and timezone check
+              if (queryCount === 2) {
+                return {
+                  limit: vi.fn().mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]),
+                };
+              }
+              // Third query: branch IDs query in branches table for owner
               return Promise.resolve([{ id: 'brn_main_1' }, { id: 'brn_alex_2' }]);
             }),
           }),
@@ -160,7 +166,131 @@ describe('Middleware / Auth and Tenancy', () => {
         businessId: 'biz_123',
         role: 'owner',
         branchIds: ['brn_main_1', 'brn_alex_2'],
+        timezone: 'Africa/Cairo',
       });
+    });
+
+    it('rejects with 403 and revokes session when business is suspended', async () => {
+      const mockAuth = createMockAuth({ user: mockUser, session: mockSession });
+      let queryCount = 0;
+      const mockDelete = vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([]),
+      });
+
+      const mockDb = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockImplementation(() => {
+              queryCount++;
+              if (queryCount === 1) {
+                return { limit: vi.fn().mockResolvedValue([{ role: 'owner' }]) };
+              }
+              return { limit: vi.fn().mockResolvedValue([{ status: 'suspended', timezone: 'Africa/Cairo' }]) };
+            }),
+          }),
+        }),
+        delete: mockDelete,
+      } as unknown as PostgresJsDatabase<typeof schema>;
+
+      const app = express();
+      app.use(resolveTenantContext({ auth: mockAuth, db: mockDb }));
+      app.get('/tenant-data', (_req, res) => res.json({ ok: true }));
+      app.use(errorHandler);
+
+      const res = await request(app).get('/tenant-data');
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('BUSINESS_SUSPENDED');
+      expect(mockDelete).toHaveBeenCalled();
+    });
+
+    it('rejects with 403 when business record does not exist', async () => {
+      const mockAuth = createMockAuth({ user: mockUser, session: mockSession });
+      let queryCount = 0;
+      const mockDb = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockImplementation(() => {
+              queryCount++;
+              if (queryCount === 1) {
+                return { limit: vi.fn().mockResolvedValue([{ role: 'owner' }]) };
+              }
+              return { limit: vi.fn().mockResolvedValue([]) }; // No business found
+            }),
+          }),
+        }),
+      } as unknown as PostgresJsDatabase<typeof schema>;
+
+      const app = express();
+      app.use(resolveTenantContext({ auth: mockAuth, db: mockDb }));
+      app.get('/tenant-data', (_req, res) => res.json({ ok: true }));
+      app.use(errorHandler);
+
+      const res = await request(app).get('/tenant-data');
+      expect(res.status).toBe(403);
+      expect(res.body.error.message).toContain('Business not found or invalid tenant context');
+    });
+
+    it('rejects employee with 403 when staff profile is missing', async () => {
+      const employeeUser = { ...mockUser, id: 'usr_emp_1' };
+      const mockAuth = createMockAuth({ user: employeeUser, session: mockSession });
+      let queryCount = 0;
+      const mockDb = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockImplementation(() => {
+              queryCount++;
+              if (queryCount === 1) {
+                return { limit: vi.fn().mockResolvedValue([{ role: 'employee' }]) };
+              }
+              if (queryCount === 2) {
+                return { limit: vi.fn().mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]) };
+              }
+              // Staff profile lookup returns empty
+              return { limit: vi.fn().mockResolvedValue([]) };
+            }),
+          }),
+        }),
+      } as unknown as PostgresJsDatabase<typeof schema>;
+
+      const app = express();
+      app.use(resolveTenantContext({ auth: mockAuth, db: mockDb }));
+      app.get('/tenant-data', (_req, res) => res.json({ ok: true }));
+      app.use(errorHandler);
+
+      const res = await request(app).get('/tenant-data');
+      expect(res.status).toBe(403);
+      expect(res.body.error.message).toContain('Staff profile not configured or pending onboarding');
+    });
+
+    it('rejects employee with 403 when staff account is deactivated', async () => {
+      const employeeUser = { ...mockUser, id: 'usr_emp_1' };
+      const mockAuth = createMockAuth({ user: employeeUser, session: mockSession });
+      let queryCount = 0;
+      const mockDb = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockImplementation(() => {
+              queryCount++;
+              if (queryCount === 1) {
+                return { limit: vi.fn().mockResolvedValue([{ role: 'employee' }]) };
+              }
+              if (queryCount === 2) {
+                return { limit: vi.fn().mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]) };
+              }
+              return { limit: vi.fn().mockResolvedValue([{ isActive: false, branchIds: ['brn_1'] }]) };
+            }),
+          }),
+        }),
+      } as unknown as PostgresJsDatabase<typeof schema>;
+
+      const app = express();
+      app.use(resolveTenantContext({ auth: mockAuth, db: mockDb }));
+      app.get('/tenant-data', (_req, res) => res.json({ ok: true }));
+      app.use(errorHandler);
+
+      const res = await request(app).get('/tenant-data');
+      expect(res.status).toBe(403);
+      expect(res.body.error.message).toContain('Your staff account has been deactivated');
     });
 
     it('allows superadmin to bypass membership checks with platform context', async () => {
@@ -217,7 +347,12 @@ describe('Middleware / Auth and Tenancy', () => {
                   limit: vi.fn().mockResolvedValue([{ role: 'owner' }]),
                 };
               }
-              return Promise.resolve([]);
+              if (queryCount === 2) {
+                return {
+                  limit: vi.fn().mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]),
+                };
+              }
+              return Promise.resolve([{ id: 'brn_main_1' }]);
             }),
           }),
         }),
@@ -249,7 +384,14 @@ describe('Middleware / Auth and Tenancy', () => {
                   limit: vi.fn().mockResolvedValue([{ role: 'employee' }]),
                 };
               }
-              return Promise.resolve([]);
+              if (queryCount === 2) {
+                return {
+                  limit: vi.fn().mockResolvedValue([{ status: 'active', timezone: 'Africa/Cairo' }]),
+                };
+              }
+              return {
+                limit: vi.fn().mockResolvedValue([{ isActive: true, branchIds: ['brn_main_1'] }]),
+              };
             }),
           }),
         }),

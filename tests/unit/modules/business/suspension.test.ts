@@ -32,6 +32,7 @@ describe('Business Suspend & Reactivate (Step 7.4)', () => {
     contactEmail: 'contact@cairo-roastery.eg',
     contactPhone: '+201012345678',
     locale: 'ar',
+    timezone: 'Africa/Cairo',
     createdAt: new Date('2026-01-01T00:00:00Z'),
     updatedAt: new Date('2026-01-01T00:00:00Z'),
     ...overrides,

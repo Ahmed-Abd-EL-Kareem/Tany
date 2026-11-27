@@ -53,6 +53,7 @@ describe('Business Controller / Routes', () => {
     contactEmail: 'contact@alaseel.eg',
     contactPhone: '+201012345678',
     locale: 'ar',
+    timezone: 'Africa/Cairo',
     createdAt: new Date('2026-11-19T00:00:00.000Z'),
     updatedAt: new Date('2026-11-19T00:00:00.000Z'),
   };
@@ -73,6 +74,16 @@ describe('Business Controller / Routes', () => {
             if (table === schema.member) {
               return {
                 limit: vi.fn().mockResolvedValue(memberRole ? [{ role: memberRole }] : []),
+              };
+            }
+            if (table === schema.businesses) {
+              return {
+                limit: vi.fn().mockResolvedValue([mockBusiness]),
+              };
+            }
+            if (table === schema.staffProfiles) {
+              return {
+                limit: vi.fn().mockResolvedValue([{ isActive: true, branchIds: ['brn_1'] }]),
               };
             }
             if (table === schema.branches) {

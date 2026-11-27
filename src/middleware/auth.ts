@@ -159,81 +159,76 @@ export function resolveTenantContext(options: AuthMiddlewareOptions = {}) {
         role = memberRecord.role as ShopRole;
       }
 
-      // 6. Suspension check: if the business is suspended, block non-superadmins and revoke session
-      if (businessId !== 'platform' && currentUser.role !== 'superadmin') {
-        try {
-          const [biz] = await db
-            .select({ status: schema.businesses.status })
-            .from(schema.businesses)
-            .where(eq(schema.businesses.id, businessId))
-            .limit(1);
+      let businessTimezone = 'Africa/Cairo';
 
-          if (biz && biz.status === 'suspended') {
-            if (currentSession?.id) {
-              await db.delete(schema.session).where(eq(schema.session.id, currentSession.id));
-            }
-            throw new BusinessSuspendedError();
+      // 6. Suspension & Existence check: if the business is suspended or missing, block non-superadmins and revoke session
+      if (businessId !== 'platform' && currentUser.role !== 'superadmin') {
+        const [biz] = await db
+          .select({
+            status: schema.businesses.status,
+            timezone: schema.businesses.timezone,
+          })
+          .from(schema.businesses)
+          .where(eq(schema.businesses.id, businessId))
+          .limit(1);
+
+        if (!biz) {
+          throw new ForbiddenError('Business not found or invalid tenant context');
+        }
+
+        if (biz.status === 'suspended') {
+          if (currentSession?.id) {
+            await db.delete(schema.session).where(eq(schema.session.id, currentSession.id));
           }
-        } catch (err) {
-          if (err instanceof BusinessSuspendedError) {
-            throw err;
-          }
+          throw new BusinessSuspendedError();
+        }
+
+        if (biz.timezone) {
+          businessTimezone = biz.timezone;
         }
       }
 
       // 7. Fetch branches accessible in this business and verify staff status
       let branchIds: string[] = [];
       if (businessId !== 'platform') {
-        let staffProfile: { isActive: boolean; branchIds: unknown } | undefined;
+        if (role === 'owner' || role === 'superadmin') {
+          const branches = await db
+            .select({ id: schema.branches.id })
+            .from(schema.branches)
+            .where(
+              and(eq(schema.branches.businessId, businessId), eq(schema.branches.isActive, true)),
+            );
 
-        if (role !== 'owner' && role !== 'superadmin') {
-          try {
-            const staffQuery = db
-              .select({
-                isActive: schema.staffProfiles.isActive,
-                branchIds: schema.staffProfiles.branchIds,
-              })
-              .from(schema.staffProfiles)
-              .where(
-                and(
-                  eq(schema.staffProfiles.businessId, businessId),
-                  eq(schema.staffProfiles.userId, currentUser.id),
-                ),
-              );
+          branchIds = Array.isArray(branches) ? branches.map((b) => b.id) : [];
+        } else {
+          // Managers and employees REQUIRE an active staff profile
+          const [staffProfile] = await db
+            .select({
+              isActive: schema.staffProfiles.isActive,
+              branchIds: schema.staffProfiles.branchIds,
+            })
+            .from(schema.staffProfiles)
+            .where(
+              and(
+                eq(schema.staffProfiles.businessId, businessId),
+                eq(schema.staffProfiles.userId, currentUser.id),
+              ),
+            )
+            .limit(1);
 
-            const res =
-              typeof (staffQuery as { limit?: unknown }).limit === 'function'
-                ? await (staffQuery as { limit: (n: number) => Promise<unknown[]> }).limit(1)
-                : await (staffQuery as Promise<unknown[]>);
-
-            if (Array.isArray(res) && res.length > 0) {
-              staffProfile = res[0] as { isActive: boolean; branchIds: unknown };
-            }
-          } catch {
-            // Fall back cleanly if staffProfiles is not present or mocked
+          if (!staffProfile) {
+            throw new ForbiddenError(
+              'Staff profile not configured or pending onboarding for this business',
+            );
           }
-        }
 
-        if (staffProfile) {
           if (!staffProfile.isActive) {
             throw new ForbiddenError('Your staff account has been deactivated for this business');
           }
+
           branchIds = Array.isArray(staffProfile.branchIds)
             ? (staffProfile.branchIds as string[])
             : [];
-        } else {
-          try {
-            const branches = await db
-              .select({ id: schema.branches.id })
-              .from(schema.branches)
-              .where(
-                and(eq(schema.branches.businessId, businessId), eq(schema.branches.isActive, true)),
-              );
-
-            branchIds = Array.isArray(branches) ? branches.map((b) => b.id) : [];
-          } catch {
-            branchIds = [];
-          }
         }
       }
 
@@ -242,6 +237,7 @@ export function resolveTenantContext(options: AuthMiddlewareOptions = {}) {
         businessId,
         role,
         branchIds,
+        timezone: businessTimezone,
       };
 
       // 7. Run downstream handlers inside the AsyncLocalStorage scope

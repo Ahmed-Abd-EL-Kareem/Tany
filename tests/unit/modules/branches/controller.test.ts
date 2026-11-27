@@ -83,6 +83,16 @@ describe('Branches Controller & Routes', () => {
                 limit: vi.fn().mockResolvedValue(role ? [{ role }] : []),
               };
             }
+            if (table === schema.businesses) {
+              return {
+                limit: vi.fn().mockResolvedValue([{ id: 'biz_cafe_1', status: 'active', timezone: 'Africa/Cairo' }]),
+              };
+            }
+            if (table === schema.staffProfiles) {
+              return {
+                limit: vi.fn().mockResolvedValue([{ isActive: true, branchIds }]),
+              };
+            }
             if (table === schema.branches) {
               return Promise.resolve(branchIds.map((id) => ({ id })));
             }

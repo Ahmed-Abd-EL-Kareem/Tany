@@ -1,4 +1,5 @@
 import { generateUuid } from '@/platform/ids.js';
+import { getStartOfDayInTimezone } from '@/platform/timezone.js';
 import {
   NotFoundError,
   ForbiddenError,
@@ -116,7 +117,6 @@ export class StampsService {
     if (
       context.role !== 'owner' &&
       context.role !== 'superadmin' &&
-      context.branchIds.length > 0 &&
       !context.branchIds.includes(input.branchId)
     ) {
       throw new ForbiddenError('You are not authorized to issue stamps at this branch');
@@ -125,31 +125,32 @@ export class StampsService {
     // 3. Per-Staff Daily Stamp Limit Check
     if (context.role !== 'owner' && context.role !== 'superadmin') {
       const staffProfile = await this.staffService.getStaffByUserId(businessId, context.userId);
-      if (staffProfile) {
-        const startOfDay = new Date();
-        startOfDay.setUTCHours(0, 0, 0, 0);
+      if (!staffProfile || !staffProfile.isActive) {
+        throw new ForbiddenError('Active staff profile required to issue stamps');
+      }
 
-        const countToday = await this.repository.getStaffDailyStampCount(
+      const startOfDay = getStartOfDayInTimezone(context.timezone ?? 'Africa/Cairo');
+
+      const countToday = await this.repository.getStaffDailyStampCount(
+        businessId,
+        context.userId,
+        startOfDay,
+      );
+
+      if (countToday + qty > staffProfile.dailyStampLimit) {
+        await this.eventBus.emit('staff.limit_breached', {
           businessId,
-          context.userId,
-          startOfDay,
+          staffId: context.userId,
+          branchId: input.branchId,
+          cardId: input.cardId,
+          attemptedQty: qty,
+          dailyLimit: staffProfile.dailyStampLimit,
+          countToday,
+        });
+
+        throw new ForbiddenError(
+          `Daily stamp limit (${staffProfile.dailyStampLimit}) reached for this staff account`,
         );
-
-        if (countToday + qty > staffProfile.dailyStampLimit) {
-          await this.eventBus.emit('staff.limit_breached', {
-            businessId,
-            staffId: context.userId,
-            branchId: input.branchId,
-            cardId: input.cardId,
-            attemptedQty: qty,
-            dailyLimit: staffProfile.dailyStampLimit,
-            countToday,
-          });
-
-          throw new ForbiddenError(
-            `Daily stamp limit (${staffProfile.dailyStampLimit}) reached for this staff account`,
-          );
-        }
       }
     }
 
@@ -357,7 +358,6 @@ export class StampsService {
     if (
       context.role !== 'owner' &&
       context.role !== 'superadmin' &&
-      context.branchIds.length > 0 &&
       !context.branchIds.includes(input.branchId)
     ) {
       throw new ForbiddenError('You are not authorized to redeem rewards at this branch');
@@ -506,7 +506,6 @@ export class StampsService {
     if (
       context.role !== 'owner' &&
       context.role !== 'superadmin' &&
-      context.branchIds.length > 0 &&
       !context.branchIds.includes(originalTx.branchId)
     ) {
       throw new ForbiddenError('You are not authorized to void transactions at this branch');

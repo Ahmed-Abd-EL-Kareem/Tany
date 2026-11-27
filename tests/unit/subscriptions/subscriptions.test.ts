@@ -99,6 +99,7 @@ describe('Phase 7.2 - Subscriptions (Manual Billing, State Machine & Expiry Job)
     contactEmail: 'owner@roastery.eg',
     contactPhone: '+201012345678',
     locale: 'ar',
+    timezone: 'Africa/Cairo',
     createdAt: mockDate,
     updatedAt: mockDate,
   };

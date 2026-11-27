@@ -63,6 +63,14 @@ describe('Void Stamp HTTP Route (POST /api/v1/stamps/:txId/void)', () => {
                 limit: vi.fn().mockResolvedValue(role ? [{ role }] : []),
               };
             }
+            if (table === schema.businesses) {
+              return {
+                limit: vi.fn().mockResolvedValue([{ id: 'biz_cafe_1', status: 'active', timezone: 'Africa/Cairo' }]),
+              };
+            }
+            if (table === schema.branches) {
+              return [{ id: 'brn_main_1' }];
+            }
             if (table === schema.staffProfiles) {
               return {
                 limit: vi.fn().mockResolvedValue([

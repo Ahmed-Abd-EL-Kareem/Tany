@@ -128,6 +128,16 @@ describe('Auth Module / GET /api/v1/me', () => {
                 limit: vi.fn().mockResolvedValue([mockBusiness]),
               };
             }
+            if (table === schema.staffProfiles) {
+              return {
+                limit: vi.fn().mockResolvedValue([
+                  {
+                    isActive: true,
+                    branchIds: [mockBranches[0].id],
+                  },
+                ]),
+              };
+            }
             return Promise.resolve([]);
           }),
         })),
@@ -190,6 +200,16 @@ describe('Auth Module / GET /api/v1/me', () => {
             if (table === schema.businesses) {
               return {
                 limit: vi.fn().mockResolvedValue([mockBusiness]),
+              };
+            }
+            if (table === schema.staffProfiles) {
+              return {
+                limit: vi.fn().mockResolvedValue([
+                  {
+                    isActive: true,
+                    branchIds: [mockBranches[0].id],
+                  },
+                ]),
               };
             }
             return Promise.resolve([]);

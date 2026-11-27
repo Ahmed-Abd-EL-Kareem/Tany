@@ -176,6 +176,13 @@
       "when": 1795681192508,
       "tag": "0024_thick_bug",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795682000000,
+      "tag": "0025_add_business_timezone",
+      "breakpoints": true
     }
   ]
 }

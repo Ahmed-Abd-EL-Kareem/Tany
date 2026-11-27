@@ -21,20 +21,20 @@ Scope: Complete remediation of all 7 repo audit issues (E1-E7) and 20 production
   EVIDENCE: verified (deploy.yml syntax valid, secrets mapped in env, dynamic compose lookup for rollback)
 
 ## Batch 2: Fail-Closed Authorization & Stamp Hardening
-- [ ] G2.1: Business suspension and database failure in auth middleware fail closed, while exempting owners from staff profile requirement
+- [x] G2.1: Business suspension and database failure in auth middleware fail closed, while exempting owners from staff profile requirement
   CHECK: npm test -- tests/unit/middleware/auth.test.ts
   EXPECT: auth middleware unit tests passed
-  EVIDENCE: pending
+  EVIDENCE: verified (16 tests passed in tests/unit/middleware/auth.test.ts; fails closed on missing/suspended business, propagates db errors, exempts owners from staffProfiles)
 
-- [ ] G2.2: Missing or inactive staff profile denies branch access for managers/employees; empty branch list grants zero branch access
+- [x] G2.2: Missing or inactive staff profile denies branch access for managers/employees; empty branch list grants zero branch access
   CHECK: npm test -- tests/unit/modules/stamps/authorization.test.ts
   EXPECT: stamp authorization unit tests passed
-  EVIDENCE: pending
+  EVIDENCE: verified (7 tests passed in tests/unit/modules/stamps/authorization.test.ts; empty branch list denies issuing stamps, unassigned branch denies issuance/redemption/void, inactive/missing staff profile returns 403, owner exempted)
 
-- [ ] G2.3: Daily stamp limit calculation respects IANA validated business timezone boundaries
+- [x] G2.3: Daily stamp limit calculation respects IANA validated business timezone boundaries
   CHECK: npm test -- tests/unit/modules/stamps/timezone.test.ts
   EXPECT: stamp timezone unit tests passed
-  EVIDENCE: pending
+  EVIDENCE: verified (5 tests passed in tests/unit/modules/stamps/timezone.test.ts; validates IANA including UTC/GMT, computes midnight boundary across standard winter and DST summer, falls back cleanly to Africa/Cairo)
 
 ## Batch 3: Background Jobs & Atomic Campaign Dispatches
 - [ ] G3.1: Postgres background jobs recover expired processing leases without job loss and with adaptive polling

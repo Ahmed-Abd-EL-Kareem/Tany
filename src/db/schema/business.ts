@@ -8,6 +8,7 @@ export const businesses = pgTable('businesses', {
   contactEmail: text('contact_email'),
   contactPhone: text('contact_phone'),
   locale: text('locale').default('ar').notNull(),
+  timezone: text('timezone').default('Africa/Cairo').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

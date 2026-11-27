@@ -309,6 +309,11 @@ describe('Cards Lookup (Step 4.1)', () => {
                   limit: vi.fn().mockResolvedValue(role ? [{ role }] : []),
                 };
               }
+              if (table === schema.businesses) {
+                return {
+                  limit: vi.fn().mockResolvedValue([{ id: 'biz_cafe_1', status: 'active', timezone: 'Africa/Cairo' }]),
+                };
+              }
               if (table === schema.staffProfiles) {
                 return {
                   limit: vi.fn().mockResolvedValue([
