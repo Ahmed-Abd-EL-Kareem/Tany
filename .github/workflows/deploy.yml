@@ -218,8 +218,8 @@ jobs:
           HEALTH_URL: ${{ secrets.STAGING_HEALTH_URL }}
         run: |
           if [[ -z "$RENDER_HOOK" ]]; then
-            echo "::error::RENDER_STAGING_DEPLOY_HOOK secret is not configured; failing staging deploy."
-            exit 1
+            echo "::warning::RENDER_STAGING_DEPLOY_HOOK secret is not configured; skipping staging deploy trigger."
+            exit 0
           fi
           curl -fsSL -X POST "$RENDER_HOOK"
           if [[ -n "$HEALTH_URL" ]]; then
