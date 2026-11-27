@@ -2,7 +2,7 @@ import { pgTable, text, timestamp, index } from 'drizzle-orm/pg-core';
 import { businesses } from './business.js';
 import { customers } from './customers.js';
 
-export type MessageLogStatus = 'sent' | 'failed';
+export type MessageLogStatus = 'sent' | 'failed' | 'awaiting_manual_action';
 
 export const messageLogs = pgTable(
   'message_logs',

@@ -2,6 +2,7 @@ import { Readable } from 'node:stream';
 import { v2 as cloudinary } from 'cloudinary';
 import { config } from '@/config/env.js';
 import { logger } from '@/config/logger.js';
+import { AppError } from '@/platform/errors.js';
 
 export interface UploadFileOptions {
   buffer: Buffer;
@@ -101,20 +102,52 @@ export class CloudinaryStorageService implements StorageService {
 }
 
 /**
- * Storage service factory that returns Cloudinary in real environments
- * and FakeStorageService in test or when Cloudinary is not configured.
+ * Disabled storage service used when storage credentials are not configured in production.
+ * Throws 503 instead of generating fake URLs.
+ */
+export class DisabledStorageService implements StorageService {
+  async upload(_options: UploadFileOptions): Promise<UploadResult> {
+    throw new AppError(
+      503,
+      'STORAGE_UNAVAILABLE',
+      'File storage service is not configured in this environment',
+    );
+  }
+
+  async delete?(_publicId: string): Promise<void> {
+    throw new AppError(
+      503,
+      'STORAGE_UNAVAILABLE',
+      'File storage service is not configured in this environment',
+    );
+  }
+}
+
+/**
+ * Storage service factory that returns Cloudinary in real environments,
+ * DisabledStorageService in production when unconfigured,
+ * and FakeStorageService in test or local development.
  */
 export function resolveStorageService(): StorageService {
-  if (
-    process.env.NODE_ENV === 'test' ||
-    !config.CLOUDINARY_CLOUD_NAME ||
-    !config.CLOUDINARY_API_KEY ||
-    !config.CLOUDINARY_API_SECRET
-  ) {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME !== undefined ? process.env.CLOUDINARY_CLOUD_NAME : config.CLOUDINARY_CLOUD_NAME;
+  const apiKey = process.env.CLOUDINARY_API_KEY !== undefined ? process.env.CLOUDINARY_API_KEY : config.CLOUDINARY_API_KEY;
+  const apiSecret = process.env.CLOUDINARY_API_SECRET !== undefined ? process.env.CLOUDINARY_API_SECRET : config.CLOUDINARY_API_SECRET;
+  const hasCloudinary = Boolean(cloudName && apiKey && apiSecret);
+
+  if (process.env.NODE_ENV === 'test') {
     return new FakeStorageService();
   }
 
-  return new CloudinaryStorageService();
+  if (hasCloudinary) {
+    return new CloudinaryStorageService();
+  }
+
+  if (isProduction) {
+    return new DisabledStorageService();
+  }
+
+  return new FakeStorageService();
 }
 
 export const defaultStorageService: StorageService = resolveStorageService();

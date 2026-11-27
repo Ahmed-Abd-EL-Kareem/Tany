@@ -19,6 +19,7 @@ export class ManualWaMeMessagingProvider implements MessagingProvider {
 
     return {
       success: true,
+      status: 'awaiting_manual_action',
       messageId,
       provider: this.name,
       recipient: options.to,

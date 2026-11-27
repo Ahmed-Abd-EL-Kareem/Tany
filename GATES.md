@@ -53,20 +53,20 @@ Scope: Complete remediation of all 7 repo audit issues (E1-E7) and 20 production
   EVIDENCE: verified (10 tests passed in tests/unit/modules/campaigns/campaigns.worker.test.ts; claimDeliverableSends uses SKIP LOCKED, chunked into 50 recipients, outbox enqueue occurs inside db.transaction)
 
 ## Batch 4: Truthful External Providers
-- [ ] G4.1: Production environment cleanly soft-disables unconfigured wallet and storage with 503 instead of silent fakes
+- [x] G4.1: Production environment cleanly soft-disables unconfigured wallet and storage with 503 instead of silent fakes
   CHECK: npm test -- tests/unit/platform/providers-production.test.ts
   EXPECT: production provider rejection tests passed
-  EVIDENCE: pending
+  EVIDENCE: verified (4 tests passed in tests/unit/platform/providers-production.test.ts; UnavailableWalletClient throws 503 WALLET_UNAVAILABLE in production, DisabledStorageService throws 503 STORAGE_UNAVAILABLE in production when Cloudinary is unconfigured)
 
-- [ ] G4.2: Manual WhatsApp provider reports awaiting_manual_action without marking delivery
+- [x] G4.2: Manual WhatsApp provider reports awaiting_manual_action without marking delivery
   CHECK: npm test -- tests/unit/modules/messaging/manual-provider.test.ts
   EXPECT: manual messaging provider tests passed
-  EVIDENCE: pending
+  EVIDENCE: verified (2 tests passed in tests/unit/modules/messaging/manual-provider.test.ts; ManualWaMeMessagingProvider returns status awaiting_manual_action and waMeUrl, campaign worker marks send status awaiting_manual_action and does not increment successfulDelta)
 
-- [ ] G4.3: WAHA bridge provider renamed and blocked from production instantiation
+- [x] G4.3: WAHA bridge provider renamed and blocked from production instantiation
   CHECK: npm test -- tests/unit/modules/messaging/waha-provider.test.ts
   EXPECT: waha provider guard tests passed
-  EVIDENCE: pending
+  EVIDENCE: verified (6 tests passed in tests/unit/modules/messaging/waha-provider.test.ts; WahaMessagingProvider throws ForbiddenError in production, marks simulated dev delivery with simulated: true, maintains backwards-compatible BaileysMessagingProvider alias)
 
 ## Batch 5: Architecture & Decoupling
 - [ ] G5.1: Zero circular dependencies across the codebase

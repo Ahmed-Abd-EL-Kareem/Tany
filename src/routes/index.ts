@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { healthRouter } from '@/routes/health.js';
 import { internalJobsRouter } from '@/routes/jobs.js';
+import { webhooksRouter } from '@/routes/webhooks.js';
 import { authRouter } from '@/modules/auth/index.js';
 import { businessRouter } from '@/modules/business/index.js';
 import { branchesRouter } from '@/modules/branches/index.js';
@@ -22,6 +23,7 @@ export const apiRouter = Router();
 
 apiRouter.use(healthRouter);
 apiRouter.use(internalJobsRouter);
+apiRouter.use(webhooksRouter);
 apiRouter.use(authRouter);
 apiRouter.use(businessRouter);
 apiRouter.use(branchesRouter);

@@ -2,7 +2,7 @@ import { config } from '@/config/env.js';
 import type { MessagingFactoryOptions, MessagingProvider } from './types.js';
 import { ConsoleMessagingProvider } from './providers/console.js';
 import { MemoryMessagingProvider } from './providers/memory.js';
-import { BaileysMessagingProvider } from './providers/baileys.js';
+import { WahaMessagingProvider } from './providers/waha.js';
 import { WhatsAppCloudApiMessagingProvider } from './providers/cloudapi.js';
 import { ManualWaMeMessagingProvider } from './providers/manual.js';
 
@@ -15,9 +15,10 @@ export function createMessagingProvider(options: MessagingFactoryOptions = {}): 
     return new MemoryMessagingProvider();
   }
 
-  if (provider === 'baileys') {
-    return new BaileysMessagingProvider({
+  if (provider === 'waha' || provider === 'baileys') {
+    return new WahaMessagingProvider({
       env,
+      name: provider,
       baseUrl: options.wahaBaseUrl ?? config.WAHA_BASE_URL,
       apiKey: options.wahaApiKey ?? config.WAHA_API_KEY,
     });

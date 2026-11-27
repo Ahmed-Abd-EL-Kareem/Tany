@@ -70,9 +70,13 @@ export const envSchema = z
     LOCKOUT_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
     LOCKOUT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
 
-    MESSAGING_PROVIDER: z.enum(['console', 'baileys', 'cloudapi', 'manual']).default('console'),
+    MESSAGING_PROVIDER: z
+      .enum(['console', 'waha', 'baileys', 'cloudapi', 'manual'])
+      .default('console'),
     WHATSAPP_CLOUD_API_TOKEN: z.string().optional(),
     WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+    WHATSAPP_APP_SECRET: z.string().optional(),
+    WHATSAPP_VERIFY_TOKEN: z.string().optional(),
     WAHA_BASE_URL: z.string().optional(),
     WAHA_API_KEY: z.string().optional(),
 
@@ -204,11 +208,11 @@ export const envSchema = z
       });
     }
 
-    if (env.MESSAGING_PROVIDER === 'baileys') {
+    if (env.MESSAGING_PROVIDER === 'baileys' || env.MESSAGING_PROVIDER === 'waha') {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['MESSAGING_PROVIDER'],
-        message: 'MESSAGING_PROVIDER="baileys" is strictly prohibited in production',
+        message: `MESSAGING_PROVIDER="${env.MESSAGING_PROVIDER}" is strictly prohibited in production`,
       });
     }
 

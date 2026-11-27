@@ -228,6 +228,7 @@ describe('Messaging Module - Providers & Factory', () => {
       });
 
       expect(result.success).toBe(true);
+      expect(result.status).toBe('awaiting_manual_action');
       expect(result.provider).toBe('manual');
       expect(result.waMeUrl).toBe(
         'https://wa.me/201012345678?text=Hello%20Mostafa%2C%20you%20have%20a%20new%20stamp!',

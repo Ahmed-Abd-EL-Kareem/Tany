@@ -284,6 +284,26 @@ export class CampaignsRepository {
     return updated ?? null;
   }
 
+  async markSendAwaitingAction(
+    businessId: string,
+    sendId: string,
+    actionUrl?: string | null,
+  ): Promise<CampaignSend | null> {
+    const [updated] = await this.db
+      .update(schema.campaignSends)
+      .set({
+        status: 'awaiting_manual_action',
+        externalId: actionUrl ?? null,
+        errorMessage: null,
+      })
+      .where(
+        and(eq(schema.campaignSends.businessId, businessId), eq(schema.campaignSends.id, sendId)),
+      )
+      .returning();
+
+    return updated ?? null;
+  }
+
   async markSendFailed(
     businessId: string,
     sendId: string,

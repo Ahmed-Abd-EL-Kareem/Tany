@@ -3,6 +3,7 @@ import { logger } from '@/config/logger.js';
 import type { WalletClient } from './types.js';
 import { FakeWalletClient } from './clients/fake-wallet.client.js';
 import { GoogleWalletClient } from './clients/google-wallet.client.js';
+import { UnavailableWalletClient } from './clients/unavailable-wallet.client.js';
 import { isWalletConfigured, parseWalletConfig } from './config.js';
 
 export * from './types.js';
@@ -22,6 +23,7 @@ export {
 export { WalletService, walletService, type WalletServiceDependencies } from './service.js';
 export { FakeWalletClient } from './clients/fake-wallet.client.js';
 export { GoogleWalletClient } from './clients/google-wallet.client.js';
+export { UnavailableWalletClient } from './clients/unavailable-wallet.client.js';
 
 import './openapi.js';
 
@@ -29,6 +31,14 @@ let defaultWalletClient: WalletClient | null = null;
 
 export function getWalletClient(): WalletClient {
   if (defaultWalletClient) {
+    return defaultWalletClient;
+  }
+
+  const isTest = process.env.NODE_ENV === 'test';
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  if (isTest && process.env.USE_REAL_WALLET !== 'true') {
+    defaultWalletClient = new FakeWalletClient();
     return defaultWalletClient;
   }
 
@@ -42,11 +52,20 @@ export function getWalletClient(): WalletClient {
       );
       return defaultWalletClient;
     } catch (err) {
+      if (isProduction) {
+        logger.error({ err }, 'Failed to parse Google Wallet config in production; soft-disabling');
+        defaultWalletClient = new UnavailableWalletClient();
+        return defaultWalletClient;
+      }
       logger.warn(
         { err },
         'Failed to parse Google Wallet config, falling back to FakeWalletClient',
       );
     }
+  } else if (isProduction) {
+    logger.warn('Google Wallet credentials not configured in production; soft-disabling');
+    defaultWalletClient = new UnavailableWalletClient();
+    return defaultWalletClient;
   } else {
     logger.debug('Google Wallet credentials not configured; using FakeWalletClient');
   }

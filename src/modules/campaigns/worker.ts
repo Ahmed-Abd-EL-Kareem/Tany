@@ -202,6 +202,7 @@ export class CampaignSendingWorker {
     const BATCH_SIZE = 50;
     let sent = 0;
     let failed = 0;
+    let awaitingAction = 0;
     let skippedIdempotent = 0;
     let stoppedByQuota = false;
 
@@ -262,20 +263,41 @@ export class CampaignSendingWorker {
         // Dispatch with exponential-backoff retry policy
         try {
           const result = await this.dispatchWithRetry(campaign, freshSend, customer.name);
-          await this.repository.markSendSent(businessId, freshSend.id, result.externalId, this.now());
-          await this.messageLogsRepo.record({
-            id: this.idGenerator('mlg'),
-            businessId,
-            campaignId,
-            customerId: freshSend.customerId,
-            recipient: freshSend.phone,
-            channel: campaign.channel,
-            provider: result.provider,
-            status: 'sent',
-            externalId: result.externalId ?? null,
-          });
-          await this.repository.updateSendProgress(businessId, campaignId, { successfulDelta: 1 });
-          sent += 1;
+          if (result.status === 'awaiting_manual_action' || result.waMeUrl) {
+            await this.repository.markSendAwaitingAction(
+              businessId,
+              freshSend.id,
+              result.waMeUrl ?? result.externalId,
+            );
+            await this.messageLogsRepo.record({
+              id: this.idGenerator('mlg'),
+              businessId,
+              campaignId,
+              customerId: freshSend.customerId,
+              recipient: freshSend.phone,
+              channel: campaign.channel,
+              provider: result.provider,
+              status: 'awaiting_manual_action',
+              externalId: result.waMeUrl ?? result.externalId ?? null,
+            });
+            awaitingAction += 1;
+            // Do not increment successfulDelta for awaiting_manual_action
+          } else {
+            await this.repository.markSendSent(businessId, freshSend.id, result.externalId, this.now());
+            await this.messageLogsRepo.record({
+              id: this.idGenerator('mlg'),
+              businessId,
+              campaignId,
+              customerId: freshSend.customerId,
+              recipient: freshSend.phone,
+              channel: campaign.channel,
+              provider: result.provider,
+              status: 'sent',
+              externalId: result.externalId ?? null,
+            });
+            await this.repository.updateSendProgress(businessId, campaignId, { successfulDelta: 1 });
+            sent += 1;
+          }
         } catch (err) {
           const errorMessage = err instanceof Error ? err.message : String(err);
           await this.recordPermanentFailure(businessId, campaign, freshSend, errorMessage);
@@ -300,7 +322,7 @@ export class CampaignSendingWorker {
 
     return {
       campaignId,
-      processed: sent + failed,
+      processed: sent + failed + awaitingAction,
       sent,
       failed,
       skippedIdempotent,
@@ -312,7 +334,7 @@ export class CampaignSendingWorker {
     campaign: Campaign,
     send: CampaignSend,
     customerName: string,
-  ): Promise<{ provider: string; externalId?: string }> {
+  ): Promise<{ provider: string; externalId?: string; status?: string; waMeUrl?: string }> {
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
@@ -362,6 +384,8 @@ export class CampaignSendingWorker {
         return {
           provider: providerRes.provider,
           externalId: providerRes.externalId ?? providerRes.messageId,
+          status: providerRes.status,
+          waMeUrl: providerRes.waMeUrl,
         };
       } catch (err) {
         lastError = err;

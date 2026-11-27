@@ -47,22 +47,30 @@ export class WhatsAppCloudApiMessagingProvider implements MessagingProvider {
 
     try {
       const url = `https://graph.facebook.com/${this.apiVersion}/${this.phoneNumberId}/messages`;
+      const requestPayload: Record<string, unknown> = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: cleanPhone,
+      };
+
+      if (options.templateMessage) {
+        requestPayload.type = 'template';
+        requestPayload.template = options.templateMessage;
+      } else {
+        requestPayload.type = 'text';
+        requestPayload.text = {
+          preview_url: false,
+          body: renderedBody,
+        };
+      }
+
       const response = await fetch(url, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          messaging_product: 'whatsapp',
-          recipient_type: 'individual',
-          to: cleanPhone,
-          type: 'text',
-          text: {
-            preview_url: false,
-            body: renderedBody,
-          },
-        }),
+        body: JSON.stringify(requestPayload),
       });
 
       if (!response.ok) {
@@ -73,6 +81,7 @@ export class WhatsAppCloudApiMessagingProvider implements MessagingProvider {
         );
         return {
           success: false,
+          status: 'failed',
           messageId,
           provider: this.name,
           recipient: options.to,
@@ -86,6 +95,7 @@ export class WhatsAppCloudApiMessagingProvider implements MessagingProvider {
 
       return {
         success: true,
+        status: 'sent',
         messageId,
         provider: this.name,
         recipient: options.to,
