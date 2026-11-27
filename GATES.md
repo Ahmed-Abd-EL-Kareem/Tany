@@ -1,0 +1,91 @@
+# Gates: Tany Production Readiness & Audit Remediation
+
+OWNS: src/**, tests/**, Dockerfile, docker-compose.yml, docker-compose.prod.yml, .github/workflows/**, package.json, docs/**
+
+Scope: Complete remediation of all 7 repo audit issues (E1-E7) and 20 production readiness issues (TNY-001 through TNY-020).
+
+## Batch 1: CI/CD Pipeline, Migration Execution & Container Rollback Baseline
+- [x] G1.1: Node 22 runtime enforced in Dockerfile, engines declared in package.json
+  CHECK: node -e "const pkg = require('./package.json'); const df = require('fs').readFileSync('Dockerfile', 'utf8'); if (pkg.engines?.node && df.includes('node:22-alpine')) { console.log('runtime version verified'); } else { process.exit(1); }"
+  EXPECT: runtime version verified
+  EVIDENCE: verified (Dockerfile node:22-alpine, package.json engines >=22.12, .nvmrc 22, .npmrc engine-strict=true)
+
+- [x] G1.2: CLI database migration executes properly regardless of NODE_ENV setting
+  CHECK: npm test -- tests/unit/db/migrate.test.ts
+  EXPECT: migrate entrypoint tests passed
+  EVIDENCE: verified (5 tests passed in tests/unit/db/migrate.test.ts, isMainModule case-insensitive on win32)
+
+- [x] G1.3: GitHub Actions deploy workflow eliminates secrets in if expressions and uses dynamic Compose service discovery
+  CHECK: node -e "const deploy = require('fs').readFileSync('.github/workflows/deploy.yml', 'utf8'); if (!deploy.match(/if:.*secrets\./) && deploy.includes('docker compose') && !deploy.includes('|| true')) { console.log('deploy workflow verified'); } else { process.exit(1); }"
+  EXPECT: deploy workflow verified
+  EVIDENCE: verified (deploy.yml syntax valid, secrets mapped in env, dynamic compose lookup for rollback)
+
+## Batch 2: Fail-Closed Authorization & Stamp Hardening
+- [ ] G2.1: Business suspension and database failure in auth middleware fail closed, while exempting owners from staff profile requirement
+  CHECK: npm test -- tests/unit/middleware/auth.test.ts
+  EXPECT: auth middleware unit tests passed
+  EVIDENCE: pending
+
+- [ ] G2.2: Missing or inactive staff profile denies branch access for managers/employees; empty branch list grants zero branch access
+  CHECK: npm test -- tests/unit/modules/stamps/authorization.test.ts
+  EXPECT: stamp authorization unit tests passed
+  EVIDENCE: pending
+
+- [ ] G2.3: Daily stamp limit calculation respects IANA validated business timezone boundaries
+  CHECK: npm test -- tests/unit/modules/stamps/timezone.test.ts
+  EXPECT: stamp timezone unit tests passed
+  EVIDENCE: pending
+
+## Batch 3: Background Jobs & Atomic Campaign Dispatches
+- [ ] G3.1: Postgres background jobs recover expired processing leases without job loss and with adaptive polling
+  CHECK: npm test -- tests/unit/platform/job-runner.test.ts
+  EXPECT: job runner lease recovery tests passed
+  EVIDENCE: pending
+
+- [ ] G3.2: Production environment rejects memory job backend
+  CHECK: npm test -- tests/unit/config/env.test.ts
+  EXPECT: production env validation tests passed
+  EVIDENCE: pending
+
+- [ ] G3.3: Campaign recipients claimed atomically in batches of 50 with SKIP LOCKED and atomic job enqueue
+  CHECK: npm test -- tests/unit/modules/campaigns/worker.test.ts
+  EXPECT: campaign worker atomic claim tests passed
+  EVIDENCE: pending
+
+## Batch 4: Truthful External Providers
+- [ ] G4.1: Production environment cleanly soft-disables unconfigured wallet and storage with 503 instead of silent fakes
+  CHECK: npm test -- tests/unit/platform/providers-production.test.ts
+  EXPECT: production provider rejection tests passed
+  EVIDENCE: pending
+
+- [ ] G4.2: Manual WhatsApp provider reports awaiting_manual_action without marking delivery
+  CHECK: npm test -- tests/unit/modules/messaging/manual-provider.test.ts
+  EXPECT: manual messaging provider tests passed
+  EVIDENCE: pending
+
+- [ ] G4.3: WAHA bridge provider renamed and blocked from production instantiation
+  CHECK: npm test -- tests/unit/modules/messaging/waha-provider.test.ts
+  EXPECT: waha provider guard tests passed
+  EVIDENCE: pending
+
+## Batch 5: Architecture & Decoupling
+- [ ] G5.1: Zero circular dependencies across the codebase
+  CHECK: npx madge --circular --extensions ts src
+  EXPECT: No circular dependency found!
+  EVIDENCE: pending
+
+- [ ] G5.2: Unit tests execute without live Postgres or Redis services
+  CHECK: npm run test:unit
+  EXPECT: unit test suite passed
+  EVIDENCE: pending
+
+## Batch 6: Full Verification & Integration Regression
+- [ ] G6.1: Codebase passes strict formatting, linting, and type checking
+  CHECK: npm run format:check && npm run lint && npm run typecheck
+  EXPECT: checks passed
+  EVIDENCE: pending
+
+- [ ] G6.2: Complete test suite passes against Docker test services
+  CHECK: npm test
+  EXPECT: all tests passed
+  EVIDENCE: pending

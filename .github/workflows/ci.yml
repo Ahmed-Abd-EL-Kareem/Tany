@@ -78,8 +78,11 @@ jobs:
       - name: Run unit tests
         run: npm run test:unit
 
-      - name: Apply database migrations
-        run: npm run db:migrate
+      - name: Apply database migrations (compiled bundle)
+        run: node dist/db/migrate.js
+
+      - name: Assert database migrations applied
+        run: node -e "import('./dist/db/client.js').then(async (m) => { const sql = m.createSqlClient(process.env.DATABASE_URL); const [res] = await sql\`SELECT count(*)::int as count FROM information_schema.tables WHERE table_schema='public'\`; console.log('Public tables count:', res.count); if (res.count < 20) process.exit(1); await sql.end(); })"
 
       - name: Run integration tests
         run: npm run test:integration

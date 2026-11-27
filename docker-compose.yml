@@ -45,6 +45,7 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    command: ['sh', '-c', 'node dist/db/migrate.js && exec node dist/server.js']
     env_file:
       - path: .env
         required: false

@@ -39,6 +39,7 @@ jobs:
       environment: ${{ steps.target.outputs.environment }}
       dry_run: ${{ steps.target.outputs.dry_run }}
       image_tag: ${{ steps.target.outputs.image_tag }}
+      image_name: ${{ steps.target.outputs.image_name }}
     steps:
       - id: target
         run: |
@@ -53,9 +54,11 @@ jobs:
             DRY_RUN="false"
           fi
           TAG="${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::7}"
+          IMAGE_LOWER="$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
           echo "environment=${ENV_NAME}" >> "$GITHUB_OUTPUT"
           echo "dry_run=${DRY_RUN}" >> "$GITHUB_OUTPUT"
           echo "image_tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "image_name=${IMAGE_LOWER}" >> "$GITHUB_OUTPUT"
 
   verify:
     name: Quality & Integration Gate
@@ -129,8 +132,8 @@ jobs:
           file: ./Dockerfile
           push: ${{ needs.resolve-target.outputs.dry_run != 'true' }}
           tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.resolve-target.outputs.image_tag }}
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.resolve-target.outputs.environment }}-latest
+            ${{ env.REGISTRY }}/${{ needs.resolve-target.outputs.image_name }}:${{ needs.resolve-target.outputs.image_tag }}
+            ${{ env.REGISTRY }}/${{ needs.resolve-target.outputs.image_name }}:${{ needs.resolve-target.outputs.environment }}-latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -149,15 +152,20 @@ jobs:
       - run: npm run build
 
       - name: Create pre-migration Neon recovery branch
-        if: needs.resolve-target.outputs.dry_run != 'true' && secrets.NEON_API_KEY != '' && secrets.NEON_PROJECT_ID != ''
+        if: needs.resolve-target.outputs.dry_run != 'true'
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
         run: |
+          if [[ -z "$NEON_API_KEY" || -z "$NEON_PROJECT_ID" ]]; then
+            echo "NEON_API_KEY or NEON_PROJECT_ID not configured; cannot create recovery branch."
+            exit 1
+          fi
+          PARENT_BRANCH="${{ secrets.NEON_PARENT_BRANCH || (needs.resolve-target.outputs.environment == 'production' && 'main' || 'staging') }}"
           npx neon@latest branches create \
             --project-id "$NEON_PROJECT_ID" \
             --name "pre-deploy-${{ needs.resolve-target.outputs.image_tag }}" \
-            --parent "${{ needs.resolve-target.outputs.environment }}" || true
+            --parent "$PARENT_BRANCH"
 
       - name: Dry-run migration check
         if: needs.resolve-target.outputs.dry_run == 'true'
@@ -189,7 +197,7 @@ jobs:
         if: needs.resolve-target.outputs.dry_run == 'true'
         run: |
           echo "[DRY RUN] Target environment: ${{ needs.resolve-target.outputs.environment }}"
-          echo "[DRY RUN] Image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.resolve-target.outputs.image_tag }}"
+          echo "[DRY RUN] Image: ${{ env.REGISTRY }}/${{ needs.resolve-target.outputs.image_name }}:${{ needs.resolve-target.outputs.image_tag }}"
           echo "[DRY RUN] Health gate: GET /api/v1/health (status=ok, db=ok, redis=ok)"
           echo "[DRY RUN] Rollback ready via previous image tag + Neon branch pre-deploy-${{ needs.resolve-target.outputs.image_tag }}"
 
@@ -200,8 +208,8 @@ jobs:
           HEALTH_URL: ${{ secrets.STAGING_HEALTH_URL }}
         run: |
           if [[ -z "$RENDER_HOOK" ]]; then
-            echo "RENDER_STAGING_DEPLOY_HOOK secret is not configured; skipping live trigger."
-            exit 0
+            echo "::error::RENDER_STAGING_DEPLOY_HOOK secret is not configured; failing staging deploy."
+            exit 1
           fi
           curl -fsSL -X POST "$RENDER_HOOK"
           if [[ -n "$HEALTH_URL" ]]; then
@@ -223,7 +231,7 @@ jobs:
           PROD_USER: ${{ secrets.PROD_USER }}
           PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
           PROD_APP_DIR: ${{ secrets.PROD_APP_DIR || '/opt/tany-api' }}
-          NEW_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.resolve-target.outputs.image_tag }}
+          NEW_IMAGE: ${{ env.REGISTRY }}/${{ needs.resolve-target.outputs.image_name }}:${{ needs.resolve-target.outputs.image_tag }}
         run: |
           if [[ -z "$PROD_HOST" || -z "$PROD_USER" || -z "$PROD_SSH_KEY" ]]; then
             echo "PROD_HOST/PROD_USER/PROD_SSH_KEY secrets are not configured; failing production deploy."
@@ -236,7 +244,12 @@ jobs:
           ssh -i ~/.ssh/id_deploy "${PROD_USER}@${PROD_HOST}" bash -s <<EOF
             set -euo pipefail
             cd "${PROD_APP_DIR}"
-            PREV_IMAGE=\$(docker inspect --format='{{.Config.Image}}' tany-api-api-1 2>/dev/null || echo "")
+            PREV_CONTAINER=\$(docker compose -f docker-compose.prod.yml ps -q api 2>/dev/null || echo "")
+            if [[ -n "\$PREV_CONTAINER" ]]; then
+              PREV_IMAGE=\$(docker inspect --format='{{.Config.Image}}' "\$PREV_CONTAINER" 2>/dev/null || echo "")
+            else
+              PREV_IMAGE=""
+            fi
             echo "Previous image: \$PREV_IMAGE"
             export API_IMAGE="${NEW_IMAGE}"
             docker compose -f docker-compose.prod.yml pull api

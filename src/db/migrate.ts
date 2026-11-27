@@ -1,6 +1,7 @@
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createSqlClient, createDb } from '@/db/client.js';
 import { config } from '@/config/env.js';
 import { logger } from '@/config/logger.js';
@@ -18,9 +19,9 @@ export async function runMigrations(
 ): Promise<void> {
   logger.info('Starting database migrations...');
   const migrationClient = createSqlClient(databaseUrl, { max: 1 });
-  const migrationDb = createDb(migrationClient);
 
   try {
+    const migrationDb = createDb(migrationClient);
     const migrationsFolder = resolveMigrationsFolder();
     await migrate(migrationDb, { migrationsFolder });
     logger.info('Database migrations completed successfully');
@@ -32,8 +33,22 @@ export async function runMigrations(
   }
 }
 
+export function isMainModule(): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    const currentFilePath = fileURLToPath(import.meta.url);
+    const invokedFilePath = path.resolve(process.argv[1]);
+    if (process.platform === 'win32') {
+      return currentFilePath.toLowerCase() === invokedFilePath.toLowerCase();
+    }
+    return currentFilePath === invokedFilePath;
+  } catch {
+    return false;
+  }
+}
+
 // Execute directly if run via CLI
-if (process.env.NODE_ENV !== 'test') {
+if (isMainModule()) {
   runMigrations()
     .then(() => {
       process.exit(0);
