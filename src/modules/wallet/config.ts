@@ -47,9 +47,9 @@ export const walletConfigSchema = z.object({
 });
 
 export function isWalletConfigured(env: Partial<Record<string, unknown>> = globalConfig): boolean {
-  const issuerId = process.env.GOOGLE_WALLET_ISSUER_ID !== undefined ? process.env.GOOGLE_WALLET_ISSUER_ID : env.GOOGLE_WALLET_ISSUER_ID;
-  const saEmail = process.env.GOOGLE_WALLET_SA_EMAIL !== undefined ? process.env.GOOGLE_WALLET_SA_EMAIL : env.GOOGLE_WALLET_SA_EMAIL;
-  const privateKey = process.env.GOOGLE_WALLET_PRIVATE_KEY !== undefined ? process.env.GOOGLE_WALLET_PRIVATE_KEY : env.GOOGLE_WALLET_PRIVATE_KEY;
+  const issuerId = env.GOOGLE_WALLET_ISSUER_ID;
+  const saEmail = env.GOOGLE_WALLET_SA_EMAIL;
+  const privateKey = env.GOOGLE_WALLET_PRIVATE_KEY;
 
   return (
     typeof issuerId === 'string' &&
@@ -64,10 +64,10 @@ export function isWalletConfigured(env: Partial<Record<string, unknown>> = globa
 export function parseWalletConfig(
   env: Partial<Record<string, unknown>> = globalConfig,
 ): WalletConfig {
-  const rawIssuerId = process.env.GOOGLE_WALLET_ISSUER_ID !== undefined ? process.env.GOOGLE_WALLET_ISSUER_ID : env.GOOGLE_WALLET_ISSUER_ID;
-  const rawSaEmail = process.env.GOOGLE_WALLET_SA_EMAIL !== undefined ? process.env.GOOGLE_WALLET_SA_EMAIL : env.GOOGLE_WALLET_SA_EMAIL;
-  const rawPrivateKey = process.env.GOOGLE_WALLET_PRIVATE_KEY !== undefined ? process.env.GOOGLE_WALLET_PRIVATE_KEY : env.GOOGLE_WALLET_PRIVATE_KEY;
-  const rawClassPrefix = process.env.GOOGLE_WALLET_CLASS_PREFIX !== undefined ? process.env.GOOGLE_WALLET_CLASS_PREFIX : (env.GOOGLE_WALLET_CLASS_PREFIX || 'tany');
+  const rawIssuerId = env.GOOGLE_WALLET_ISSUER_ID;
+  const rawSaEmail = env.GOOGLE_WALLET_SA_EMAIL;
+  const rawPrivateKey = env.GOOGLE_WALLET_PRIVATE_KEY;
+  const rawClassPrefix = env.GOOGLE_WALLET_CLASS_PREFIX || 'tany';
 
   const result = walletConfigSchema.safeParse({
     issuerId: typeof rawIssuerId === 'string' ? rawIssuerId.trim() : '',

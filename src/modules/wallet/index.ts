@@ -42,9 +42,16 @@ export function getWalletClient(): WalletClient {
     return defaultWalletClient;
   }
 
-  if (isWalletConfigured(config)) {
+  const effectiveEnv: Partial<Record<string, unknown>> = {
+    ...config,
+    ...(process.env.GOOGLE_WALLET_ISSUER_ID !== undefined
+      ? { GOOGLE_WALLET_ISSUER_ID: process.env.GOOGLE_WALLET_ISSUER_ID }
+      : {}),
+  };
+
+  if (isWalletConfigured(effectiveEnv)) {
     try {
-      const walletConfig = parseWalletConfig(config);
+      const walletConfig = parseWalletConfig(effectiveEnv);
       defaultWalletClient = new GoogleWalletClient(walletConfig);
       logger.info(
         { issuerId: walletConfig.issuerId, classPrefix: walletConfig.classPrefix },
