@@ -31,19 +31,29 @@ Building and hardening Tany from an initial greenfield service through load test
 ### 4. Fault-Isolating External Wallet & Messaging Providers From Core POS Availability
 
 - **Lesson:** Making synchronous Google Wallet API patches or WhatsApp dispatches part of the checkout request turns upstream latency spikes or token expirations into stalled cash registers.
-- **Architectural Response:** Treated Wallet pass sync (`WalletQueue`) and outbound campaign dispatches as eventually consistent outbox workflows queued strictly after database commit, with bounded exponential retries and clean degradation (`FakeWalletClient` / `manual` `wa.me` links). Additionally, risky unofficial transports (`baileys` / WAHA) are enforced as runtime-illegal at both environment validation and provider factory construction whenever `NODE_ENV=production`.
+- **Architectural Response:** Treated Wallet pass sync (`WalletQueue`) and outbound campaign dispatches as eventually consistent outbox workflows queued strictly after database commit, with bounded exponential retries and clean degradation (`FakeWalletClient` / `manual` `wa.me` links). Additionally, risky unofficial transports (`baileys` / WAHA) and the development-only `console` provider are enforced as runtime-illegal at both environment validation and provider factory construction whenever `NODE_ENV=production`.
 
 ### 5. Modular Monolith Discipline & Serverless PostgreSQL Connection Mechanics
 
 - **Lesson:** Domain coupling creeps in silently as module count grows (15+ domains), and serverless PgBouncer poolers (Neon) behave differently from direct TCP PostgreSQL—breaking prepared statements (`42P05`), DDL migrations, and compiled path-alias imports at container startup.
 - **Architectural Response:**
   - Enforced module encapsulation statically via ESLint `no-restricted-imports` rules forbidding cross-module imports into internal `repository`, `service`, `controller`, `routes`, or `schemas` files outside each module's public `index.ts` barrel ([ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+  - Extracted shared plan-limit interfaces into `src/platform/plan-limits.ts` so module `limits.ts` files depend on a types-only contract rather than creating circular imports into `subscriptions/limits-enforcer.ts`. Zero circular dependencies enforced by `npx madge --circular` in CI.
   - Split pooled runtime traffic (`prepare: false` on `DATABASE_URL` in [client.ts](src/db/client.ts)) from unpooled DDL migrations (`DATABASE_URL_UNPOOLED` in [migrate.ts](src/db/migrate.ts)), and wired `tsc-alias` into `tsconfig.build.json` so compiled `dist/server.js` images boot cleanly without `tsx` overhead ([0002-production-deployment-decisions.md](docs/decisions/0002-production-deployment-decisions.md)).
 
 ### 6. Privacy-Safe Production Observability & Reversible Rollouts
 
 - **Lesson:** Default error-reporting SDK settings frequently leak customer phone numbers, session cookies, and request bodies, while unverified production deploys without pre-migration snapshots turn schema changes into downtime events.
-- **Architectural Response:** Configured `@sentry/node` ([sentry.ts](src/platform/sentry.ts)) with disabled default PII capture, regex/field scrubbing across events and breadcrumbs, `>= 500`-only exception capture, and zero trace sampling by default; paired with pre-migration Neon branch snapshots and health-gated automatic rollback in [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
+- **Architectural Response:** Configured `@sentry/node` ([sentry.ts](src/platform/sentry.ts)) with disabled default PII capture, regex/field scrubbing across events and breadcrumbs, `>= 500`-only exception capture, and zero trace sampling by default; paired with pre-migration Neon branch snapshots (required for production — missing credentials fail the workflow) and health-gated automatic rollback in [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
+
+### 7. Bounded Campaign Delivery & Distributed Job Fencing
+
+- **Lesson:** Background workers that claim jobs by ID without ownership tokens can overwrite each other's state when a lease expires mid-execution. Campaign recipient claims using row `createdAt` as the stale-claim clock allow active rows to be re-claimed immediately if they were created more than five minutes before processing started.
+- **Architectural Response:**
+  - Added a `claimToken` fencing token to `background_jobs`. All completion/retry/failure writes are conditional on the active claim token and expected status (`processing`), so stale workers match zero rows and cannot corrupt newer claims.
+  - A heartbeat timer (`renewLease`) runs while job handlers execute, extending the lease at half-interval so long-running jobs are never evicted while active.
+  - Campaign `campaign_sends` rows carry `claimedAt`, `attemptCount`, `maxAttempts`, and `nextAttemptAt`. Stale claim recovery compares `claimedAt` (not `createdAt`). Permanent failures exhaust `maxAttempts` and are never re-claimed. Transient failures back off with `nextAttemptAt`.
+  - The campaign service always inserts a durable outbox record in `background_jobs` inside the same database transaction that creates recipient rows — covering both PostgreSQL and QStash backends — so no campaign is ever stranded without a recoverable job.
 
 ---
 
@@ -61,7 +71,7 @@ Tany is structured as a **Modular Monolith** (`routes -> controller -> service -
 
 ## Prerequisites
 
-- **Node.js 20+** (verified on Node 24)
+- **Node.js 22+** (enforced via `.nvmrc`, `.npmrc` `engine-strict=true`, and `engines >= 22.12` in `package.json`)
 - **Docker & Docker Compose** (for local PostgreSQL 16 and Redis 7)
 
 ---
@@ -72,9 +82,9 @@ Tany is structured as a **Modular Monolith** (`routes -> controller -> service -
 - `npm run build`: Compile TypeScript via `tsconfig.build.json` and rewrite `@/*` aliases via `tsc-alias` into `dist/`.
 - `npm start` / `npm run start:migrate`: Run compiled `node dist/server.js` (optionally applying migrations first).
 - `npm run typecheck`: Run strict TypeScript check (`tsc --noEmit`).
-- `npm run lint` / `npm run lint:fix`: Run ESLint (including module-boundary restrictions).
+- `npm run lint` / `npm run lint:fix`: Run ESLint (including module-boundary restrictions). CI enforces `--max-warnings=0`.
 - `npm run format` / `npm run format:check`: Format or check code style with Prettier.
-- `npm run test:unit`: Run all unit tests (`vitest run tests/unit`).
+- `npm run test:unit`: Run all hermetic unit tests (`vitest run tests/unit`) — no live database or Redis required.
 - `npm run test:integration`: Run full end-to-end integration test suites against test PostgreSQL/Redis (`vitest run tests/integration --fileParallelism=false`).
 - `npm run test:smoke`: Run the production/staging HTTP smoke flow (`tsx scripts/smoke-deploy.ts`).
 - `npm run test:load`: Run concurrency & latency benchmarks (`tsx scripts/load-test.ts`).
@@ -87,10 +97,13 @@ Copy `.env.example` to `.env` and configure required variables:
 
 - **Databases:** `DATABASE_URL` (PostgreSQL 16; pooled URL with `sslmode=require` in production), `DATABASE_URL_UNPOOLED` (for migrations), `REDIS_URL` (`rediss://` TLS in production)
 - **Auth & Security:** `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `PII_ENCRYPTION_KEY` (64-hex), `QR_SIGNING_SECRET`, `CORS_ORIGINS`, `TRUST_PROXY`
-- **Background Jobs:** `JOB_RUNNER_BACKEND` (`memory` | `postgres` | `qstash`), optional `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`
+- **Background Jobs:** `JOB_RUNNER_BACKEND` (`memory` dev-only | `postgres` | `qstash`). Production rejects `memory`. Optional QStash: `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`
 - **Cloudinary (Brand Assets):** `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
 - **Google Wallet:** `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_SA_EMAIL`, `GOOGLE_WALLET_PRIVATE_KEY`, `GOOGLE_WALLET_CLASS_PREFIX`, `GOOGLE_WALLET_CALLBACK_SECRET`
-- **Email, Messaging & Monitoring:** `RESEND_API_KEY`, `EMAIL_FROM`, `MESSAGING_PROVIDER` (`console` | `memory` | `cloudapi` | `manual` | `wallet`), optional `SENTRY_DSN`
+- **Messaging:** `MESSAGING_PROVIDER` (`console` dev-only | `manual` | `cloudapi` | `wallet`). Production rejects `console`; requires explicit provider selection.
+  - When `MESSAGING_PROVIDER=cloudapi`: `WHATSAPP_CLOUD_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` are **required** in production. Optional: `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_GRAPH_API_VERSION` (default `v22.0`).
+- **Smoke Testing:** `SMOKE_ORIGIN` — the frontend origin sent as the `Origin` header (defaults to first `CORS_ORIGINS` entry or `http://localhost:3000`). Override with `--origin <url>` CLI flag.
+- **Monitoring:** `SENTRY_DSN`, `RESEND_API_KEY`, `EMAIL_FROM`
 
 ---
 
@@ -122,7 +135,9 @@ Copy `.env.example` to `.env` and configure required variables:
 
 ### Consent-Gated Messaging, Campaigns & PDPL Compliance
 
-- **Consent & Campaigns:** Explicit enrollment opt-in, immutable `consent_history`, zero-exception opt-out checks at both segment preview and send execution, optional Redis HMAC phone OTP (`PHONE_OTP_ENABLED`), and swappable providers (`console`, `cloudapi`, `manual`, `wallet`).
+- **Consent & Campaigns:** Explicit enrollment opt-in, immutable `consent_history`, zero-exception opt-out checks at both segment preview and send execution. Campaigns support `whatsapp` and `wallet` channels. WhatsApp campaigns can use **approved Meta message templates** (`templateName`, `templateLanguage`, `templateComponents`) for business-initiated messages outside the customer-service window.
+- **Campaign Delivery Safety:** Each recipient row carries `attemptCount`, `maxAttempts`, `nextAttemptAt`, and `claimedAt`. Workers claim only `pending` or retryable rows whose `nextAttemptAt` is due and whose attempt count is below the limit. Permanent failures are never re-claimed. Campaign completion is gated by `hasRemainingWork()` — a campaign with any `pending` or `sending` row cannot be marked `completed`.
+- **WhatsApp Webhook Security:** Delivery status updates (`sent`, `delivered`, `read`, `failed`) are HMAC-SHA256 verified against the raw request body using `WHATSAPP_APP_SECRET` (required in production). Processing is idempotent — duplicate callbacks do not change counters twice. State transitions are forward-only.
 - **PDPL Privacy Operations:**
   - `POST /api/v1/public/cards/:publicId/data-request`: Customer-initiated `export` or `delete` requests (rate-limited, duplicate-guarded).
   - `GET` / `POST /api/v1/privacy/requests`: Owner-scoped request processing (structured JSON export or atomic irreversible anonymization).
@@ -144,6 +159,9 @@ _(Disabled automatically when `NODE_ENV=production` unless `ENABLE_API_DOCS=true
 
 - **Staging Blueprint:** [render.yaml](render.yaml) (`runtime: docker`, `/api/v1/health` probe).
 - **Production Container Stack:** [docker-compose.prod.yml](docker-compose.prod.yml) + [Dockerfile](Dockerfile) (`node:22-alpine`, non-root user, compiled `dist/server.js`, bounded Docker log rotation).
-- **CI/CD & Rollback:** [.github/workflows/ci.yml](.github/workflows/ci.yml) + [.github/workflows/deploy.yml](.github/workflows/deploy.yml) with [deploy-and-rollback-runbook.md](docs/operations/deploy-and-rollback-runbook.md) (pre-deploy Neon branch snapshot + automated health-check rollback).
+- **CI/CD Pipeline:** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs two jobs:
+  - **`quality`** (no database/Redis): `format:check`, `lint --max-warnings=0`, `npx madge --circular`, `npm audit --omit=dev --audit-level=high`, `typecheck`, and `test:unit` (hermetic).
+  - **`test`** (with Postgres 16 + Redis 7 services): `db:migrate` with table-count assertion, then full integration test suite.
+- **Deployment & Rollback:** [.github/workflows/deploy.yml](.github/workflows/deploy.yml) with [deploy-and-rollback-runbook.md](docs/operations/deploy-and-rollback-runbook.md). Production migrations **require** a Neon pre-migration branch snapshot (`NEON_API_KEY` + `NEON_PROJECT_ID` — missing credentials abort the workflow before touching the database). Automated health-check rollback restores the previous Docker image on failure.
 - **Monitoring, Backups & Pilot Onboarding:** [monitoring-and-alerts.md](docs/operations/monitoring-and-alerts.md), [uptime-monitor.yml](.github/workflows/uptime-monitor.yml), [backup-restore-drill.md](docs/operations/backup-restore-drill.md), and [pilot-onboarding-checklist.md](docs/operations/pilot-onboarding-checklist.md).
-- **Live Smoke Verification:** Run `npm run test:smoke -- --url <URL> [--check-docs-disabled]` to validate end-to-end health, onboarding, stamping, Wallet link generation, analytics, and `/docs` gating.
+- **Live Smoke Verification:** Run `npm run test:smoke -- --url <URL> [--origin <frontend-origin>] [--check-docs-disabled]` to validate end-to-end health, onboarding, stamping, Wallet link generation, analytics, and `/docs` gating. The `--origin` flag (or `SMOKE_ORIGIN` env) sets the `Origin` header required by Better Auth CORS validation.
