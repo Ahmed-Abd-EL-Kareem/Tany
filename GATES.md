@@ -95,4 +95,3 @@ Scope: Complete remediation of all 7 repo audit issues (E1-E7) and 20 production
       CHECK: npm test
       EXPECT: all tests passed
       EVIDENCE: verified (131 test files, 1,264 tests passed cleanly: 121 unit test files with 1,122 passed, 10 integration test files with 142 passed sequentially against postgres and redis test containers)
-
