@@ -49,6 +49,9 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-tany}
+      REDIS_URL: redis://redis:6379
     ports:
       - '${PORT:-4000}:4000'
     depends_on:
