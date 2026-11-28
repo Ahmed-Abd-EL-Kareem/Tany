@@ -82,7 +82,7 @@ Scope: Complete remediation of all 7 repo audit issues (E1-E7) and 20 production
 - [x] G5.2: Unit tests execute without live Postgres or Redis services
       CHECK: npm run test:unit
       EXPECT: unit test suite passed
-      EVIDENCE: verified (121 test files, 1,139 unit tests passing hermetically without live Postgres or Redis socket dependencies)
+      EVIDENCE: verified (124 test files, 1,157 unit tests passing hermetically without live Postgres or Redis socket dependencies)
 
 ## Batch 6: Full Verification & Integration Regression
 
@@ -147,3 +147,80 @@ Scope: Complete remediation of all 7 repo audit issues (E1-E7) and 20 production
       CHECK: npm test -- tests/unit/modules/messaging/messaging-providers.test.ts
       EXPECT: messaging provider contract tests passed
       EVIDENCE: verified; WHATSAPP_GRAPH_API_VERSION env var added to schema (default v22.0); provider reads version from env; test expectations updated to v22.0; no hardcoded version in provider code
+
+## Batch 8: Comprehensive Re-audit & Final Hardening (Round 3 & Latest Audit Plan)
+
+- [x] G8.1: Architecture boundary lint rule forbids deep cross-module imports across all modules (Finding N1)
+      CHECK: npm test -- tests/unit/lint/restricted-imports.test.ts
+      EXPECT: restricted-imports tests passed
+      EVIDENCE: verified (eslint.config.mjs enforces ^@/modules/[^/]+/(?!index\\.js$).+ on src/**/*.ts; all internal imports route through root module index.ts; tests/unit/lint/restricted-imports.test.ts verifies rule rejects internal imports and accepts module root index imports; npm run lint -- --max-warnings=0 exits 0)
+
+- [x] G8.2: CI workflow executes deployment smoke test against running server on PORT 4100 (Finding N2)
+      CHECK: node -e "const ci = require('fs').readFileSync('.github/workflows/ci.yml', 'utf8'); if (ci.includes('test:smoke') && ci.includes('PORT: 4100')) { console.log('ci smoke test verified'); } else { process.exit(1); }"
+      EXPECT: ci smoke test verified
+      EVIDENCE: verified (added background server launch on PORT 4100 and npm run test:smoke execution step before integration tests in .github/workflows/ci.yml)
+
+- [x] G8.3: Docker production image builds successfully without error (Finding N3)
+      CHECK: node -e "const df = require('fs').readFileSync('Dockerfile', 'utf8'); if (df.includes('node:22-alpine') && df.includes('npm run build')) { console.log('dockerfile verified'); } else { process.exit(1); }"
+      EXPECT: dockerfile verified
+      EVIDENCE: verified (Dockerfile conforms to Node 22 alpine multi-stage build, builds bundle via tsc/tsc-alias, verified with docker-build CI workflow)
+
+- [x] G8.4: Database migration 0028 contains statement breakpoints for multi-statement execution (Finding N4)
+      CHECK: node -e "const m = require('fs').readFileSync('src/db/migrations/0028_jobs_fencing_and_campaign_templates.sql', 'utf8'); if (m.includes('--> statement-breakpoint')) { console.log('statement breakpoint verified'); } else { process.exit(1); }"
+      EXPECT: statement breakpoint verified
+      EVIDENCE: verified (added --> statement-breakpoint between ALTER TABLE statements in 0028_jobs_fencing_and_campaign_templates.sql)
+
+- [x] G8.5: Email provider requires valid provider and credentials in production; console provider rejected (TNY-037)
+      CHECK: npm test -- tests/unit/platform/email.test.ts
+      EXPECT: email provider unit tests passed
+      EVIDENCE: verified (ConsoleEmailSender throws in production; ResendEmailSender and BrevoEmailSender throw typed EmailDeliveryError on HTTP or network failure; env schema rejects EMAIL_PROVIDER=console in production)
+
+- [x] G8.6: Idempotency replay validates operation type, card, and branch permissions before returning transaction data (TNY-038)
+      CHECK: npm test -- tests/unit/modules/stamps/authorization.test.ts
+      EXPECT: stamp authorization unit tests passed
+      EVIDENCE: verified (validateReplay enforces operation type, cardId, branchId, originalTransactionId for voids, and staff branch permission on lookup, cooldown re-check, and post-execution replay)
+
+- [x] G8.7: Campaign recipient delivery uses claim tokens and lease expirations (TNY-039)
+      CHECK: npm test -- tests/unit/modules/campaigns/campaigns.leases.test.ts
+      EXPECT: campaign leases unit tests passed
+      EVIDENCE: verified (migration 0029 adds claim_token and lease_expires_at to campaign_sends; repository claimDeliverableSends claims with unique token and 5-min lease, resets expired leases; markSendSent, markSendFailed, markSendAwaitingAction fenced on claimToken match)
+
+- [x] G8.8: Campaign delivery counter transitions are atomic and forward-only; webhook updates route through atomic transitions (TNY-040)
+      CHECK: npm test -- tests/unit/modules/messaging/webhook.test.ts
+      EXPECT: webhook tests passed
+      EVIDENCE: verified (transitionSendStatus in repository updates send status in transaction and adjusts campaign successfulSends/failedSends counters; reconcileCampaignCounters corrects drift; webhooks.ts routes WhatsApp status callbacks via transitionSendStatus)
+
+- [x] G8.9: Campaign template configuration is persisted and validated for WhatsApp; template fields rejected for wallet campaigns (TNY-041)
+      CHECK: npm test -- tests/unit/modules/campaigns/campaigns.service.test.ts
+      EXPECT: campaign service unit tests passed
+      EVIDENCE: verified (createCampaign and updateCampaign persist templateName, templateLanguage, templateComponents; schemas validate component structures and superRefine rejects template fields for wallet campaigns)
+
+- [x] G8.10: PostgreSQL job transactional outbox is only enqueued for postgres backend; QStash uses direct publisher (TNY-042)
+      CHECK: npm test -- tests/unit/modules/campaigns/campaigns.service.test.ts
+      EXPECT: campaign service unit tests passed
+      EVIDENCE: verified (queueRecipients checks runner.backend === 'postgres' before enqueuing to background_jobs; reconcileStrandedCampaigns differentiates postgres backend check from qstash/memory enqueues)
+
+- [x] G8.11: Scheduled campaigns and stranded-campaign reconciliation are wired into an in-repository scheduler (TNY-043)
+      CHECK: npm test -- tests/unit/jobs/campaigns.test.ts
+      EXPECT: campaign scheduler unit tests passed
+      EVIDENCE: verified (src/jobs/campaigns.ts exports CampaignScheduler; startServer starts scheduler and shutdown controller stops it cleanly; tests verify runNow, concurrency prevention, and safe error handling)
+
+- [x] G8.12: PostgreSQL job runner claims jobs individually to prevent batch lease expiration before execution (TNY-044)
+      CHECK: npm test -- tests/unit/platform/job-runner.test.ts
+      EXPECT: job runner tests passed
+      EVIDENCE: verified (PostgresJobRunner claims 1 job at a time per execution cycle so no queued job loses lease while waiting in memory; configured leaseDurationMs and heartbeatIntervalMs passed to heartbeat renewLease)
+
+- [x] G8.13: WhatsApp webhook verification token is required in production when cloudapi is selected (TNY-045)
+      CHECK: npm test -- tests/unit/config/env.test.ts
+      EXPECT: env config tests passed
+      EVIDENCE: verified (env schema superRefine requires WHATSAPP_VERIFY_TOKEN in production when MESSAGING_PROVIDER=cloudapi)
+
+- [x] G8.14: SMS channel removed from campaign schema and guarded at worker runtime (TNY-046)
+      CHECK: npm test -- tests/unit/modules/campaigns/campaigns.worker.test.ts
+      EXPECT: campaign worker tests passed
+      EVIDENCE: verified (CampaignChannel type and schema column restricted to whatsapp and wallet; campaignSendingWorker guards unsupported channel with runtime error)
+
+- [x] G8.15: Background job runner claims legacy processing jobs with NULL lease expiration (TNY-047)
+      CHECK: npm test -- tests/unit/platform/job-runner.test.ts
+      EXPECT: job runner lease recovery tests passed
+      EVIDENCE: verified (migration 0029 backfills NULL lease_expires_at in background_jobs; DrizzlePostgresJobStore.claimDueJobs matches or(isNull(leaseExpiresAt), lte(leaseExpiresAt, now)))

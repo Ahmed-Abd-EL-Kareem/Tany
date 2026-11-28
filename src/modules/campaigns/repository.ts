@@ -1,6 +1,7 @@
 import { eq, and, count, desc, asc, lte, inArray, sql, or, isNull, ne } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
+import { generatePrefixedId } from '@/platform/ids.js';
 import type {
   Campaign,
   NewCampaign,
@@ -234,17 +235,17 @@ export class CampaignsRepository {
     limit = 50,
   ): Promise<CampaignSend[]> {
     return this.db.transaction(async (tx) => {
-      // Stale claim recovery: reset rows stuck in 'sending' for > 5 minutes back to 'pending'
-      // TNY-025: Use claimedAt instead of createdAt (fallback to createdAt only if claimedAt is null)
-      const staleThreshold = new Date(Date.now() - 5 * 60 * 1000);
-      await tx
-        .update(schema.campaignSends)
-        .set({ status: 'pending', claimedAt: null })
-        .where(
+      const now = new Date();
+      const staleThreshold = new Date(now.getTime() - 5 * 60 * 1000);
+
+      const expiredPredicate = and(
+        eq(schema.campaignSends.businessId, businessId),
+        eq(schema.campaignSends.campaignId, campaignId),
+        eq(schema.campaignSends.status, 'sending'),
+        or(
+          lte(schema.campaignSends.leaseExpiresAt, now),
           and(
-            eq(schema.campaignSends.businessId, businessId),
-            eq(schema.campaignSends.campaignId, campaignId),
-            eq(schema.campaignSends.status, 'sending'),
+            isNull(schema.campaignSends.leaseExpiresAt),
             or(
               lte(schema.campaignSends.claimedAt, staleThreshold),
               and(
@@ -253,11 +254,44 @@ export class CampaignsRepository {
               ),
             ),
           ),
+        ),
+      );
+
+      // Stale claim recovery (TNY-039):
+      // Expired claims that already reached maxAttempts become terminal failed
+      await tx
+        .update(schema.campaignSends)
+        .set({
+          status: 'failed',
+          errorMessage: 'Send lease expired and max attempts reached',
+          claimedAt: null,
+          claimToken: null,
+          leaseExpiresAt: null,
+        })
+        .where(
+          and(
+            expiredPredicate,
+            sql`${schema.campaignSends.attemptCount} >= ${schema.campaignSends.maxAttempts}`,
+          ),
         );
 
-      const now = new Date();
-      // TNY-024: Only claim rows with status = 'pending' or retryable 'failed',
-      // attemptCount < maxAttempts, and nextAttemptAt is null or in the past.
+      // Expired claims with attempts remaining reset to pending
+      await tx
+        .update(schema.campaignSends)
+        .set({
+          status: 'pending',
+          claimedAt: null,
+          claimToken: null,
+          leaseExpiresAt: null,
+        })
+        .where(
+          and(
+            expiredPredicate,
+            sql`${schema.campaignSends.attemptCount} < ${schema.campaignSends.maxAttempts}`,
+          ),
+        );
+
+      // Claim deliverable rows (TNY-024)
       const rows = await tx
         .select()
         .from(schema.campaignSends)
@@ -284,28 +318,57 @@ export class CampaignsRepository {
         return [];
       }
 
-      const claimedIds = rows.map((r) => r.id);
-      await tx
-        .update(schema.campaignSends)
-        .set({
-          status: 'sending',
-          claimedAt: now,
-          attemptCount: sql`${schema.campaignSends.attemptCount} + 1`,
-        })
-        .where(
-          and(
-            eq(schema.campaignSends.businessId, businessId),
-            inArray(schema.campaignSends.id, claimedIds),
-          ),
-        );
+      const leaseExpiresAt = new Date(now.getTime() + 5 * 60 * 1000);
+      const claimed: CampaignSend[] = [];
 
-      return rows.map((r) => ({
-        ...r,
-        status: 'sending' as const,
-        claimedAt: now,
-        attemptCount: r.attemptCount + 1,
-      }));
+      for (const row of rows) {
+        const claimToken = generatePrefixedId('tok');
+        const [updated] = await tx
+          .update(schema.campaignSends)
+          .set({
+            status: 'sending',
+            claimedAt: now,
+            claimToken,
+            leaseExpiresAt,
+            attemptCount: sql`${schema.campaignSends.attemptCount} + 1`,
+          })
+          .where(
+            and(
+              eq(schema.campaignSends.businessId, businessId),
+              eq(schema.campaignSends.id, row.id),
+            ),
+          )
+          .returning();
+
+        if (updated) {
+          claimed.push(updated);
+        }
+      }
+
+      return claimed;
     });
+  }
+
+  async renewSendLease(
+    businessId: string,
+    sendId: string,
+    claimToken: string,
+    newLeaseExpiresAt: Date,
+  ): Promise<boolean> {
+    const updated = await this.db
+      .update(schema.campaignSends)
+      .set({ leaseExpiresAt: newLeaseExpiresAt })
+      .where(
+        and(
+          eq(schema.campaignSends.businessId, businessId),
+          eq(schema.campaignSends.id, sendId),
+          eq(schema.campaignSends.status, 'sending'),
+          eq(schema.campaignSends.claimToken, claimToken),
+        ),
+      )
+      .returning({ id: schema.campaignSends.id });
+
+    return updated.length > 0;
   }
 
   async listSendingCampaigns(): Promise<Campaign[]> {
@@ -338,7 +401,17 @@ export class CampaignsRepository {
     sendId: string,
     externalId?: string | null,
     sentAt: Date = new Date(),
+    claimToken?: string,
   ): Promise<CampaignSend | null> {
+    const conditions = [
+      eq(schema.campaignSends.businessId, businessId),
+      eq(schema.campaignSends.id, sendId),
+      eq(schema.campaignSends.status, 'sending'),
+    ];
+    if (claimToken) {
+      conditions.push(eq(schema.campaignSends.claimToken, claimToken));
+    }
+
     const [updated] = await this.db
       .update(schema.campaignSends)
       .set({
@@ -346,10 +419,10 @@ export class CampaignsRepository {
         externalId: externalId ?? null,
         errorMessage: null,
         sentAt,
+        claimToken: null,
+        leaseExpiresAt: null,
       })
-      .where(
-        and(eq(schema.campaignSends.businessId, businessId), eq(schema.campaignSends.id, sendId)),
-      )
+      .where(and(...conditions))
       .returning();
 
     return updated ?? null;
@@ -359,17 +432,27 @@ export class CampaignsRepository {
     businessId: string,
     sendId: string,
     actionUrl?: string | null,
+    claimToken?: string,
   ): Promise<CampaignSend | null> {
+    const conditions = [
+      eq(schema.campaignSends.businessId, businessId),
+      eq(schema.campaignSends.id, sendId),
+      eq(schema.campaignSends.status, 'sending'),
+    ];
+    if (claimToken) {
+      conditions.push(eq(schema.campaignSends.claimToken, claimToken));
+    }
+
     const [updated] = await this.db
       .update(schema.campaignSends)
       .set({
         status: 'awaiting_manual_action',
         externalId: actionUrl ?? null,
         errorMessage: null,
+        claimToken: null,
+        leaseExpiresAt: null,
       })
-      .where(
-        and(eq(schema.campaignSends.businessId, businessId), eq(schema.campaignSends.id, sendId)),
-      )
+      .where(and(...conditions))
       .returning();
 
     return updated ?? null;
@@ -380,10 +463,21 @@ export class CampaignsRepository {
     sendId: string,
     errorMessage: string,
     exhaustAttempts = false,
+    claimToken?: string,
   ): Promise<CampaignSend | null> {
+    const conditions = [
+      eq(schema.campaignSends.businessId, businessId),
+      eq(schema.campaignSends.id, sendId),
+    ];
+    if (claimToken) {
+      conditions.push(eq(schema.campaignSends.claimToken, claimToken));
+    }
+
     const setPayload: Record<string, unknown> = {
       status: 'failed',
       errorMessage,
+      claimToken: null,
+      leaseExpiresAt: null,
     };
     if (exhaustAttempts) {
       setPayload.attemptCount = schema.campaignSends.maxAttempts;
@@ -391,9 +485,129 @@ export class CampaignsRepository {
     const [updated] = await this.db
       .update(schema.campaignSends)
       .set(setPayload)
+      .where(and(...conditions))
+      .returning();
+
+    return updated ?? null;
+  }
+
+  async transitionSendStatus(params: {
+    externalId: string;
+    toStatus: 'sent' | 'failed';
+    errorMessage?: string | null;
+  }): Promise<{ send: CampaignSend | null; transitioned: boolean }> {
+    return this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(schema.campaignSends)
+        .where(eq(schema.campaignSends.externalId, params.externalId))
+        .limit(1);
+
+      if (!existing) {
+        return { send: null, transitioned: false };
+      }
+
+      if (params.toStatus === 'sent') {
+        if (existing.status !== 'pending' && existing.status !== 'sending') {
+          return { send: existing, transitioned: false };
+        }
+
+        const [updated] = await tx
+          .update(schema.campaignSends)
+          .set({
+            status: 'sent',
+            errorMessage: null,
+            sentAt: new Date(),
+            claimToken: null,
+            leaseExpiresAt: null,
+          })
+          .where(
+            and(
+              eq(schema.campaignSends.id, existing.id),
+              inArray(schema.campaignSends.status, ['pending', 'sending']),
+            ),
+          )
+          .returning();
+
+        if (updated) {
+          await tx
+            .update(schema.campaigns)
+            .set({
+              successfulSends: sql`${schema.campaigns.successfulSends} + 1`,
+              updatedAt: new Date(),
+            })
+            .where(eq(schema.campaigns.id, existing.campaignId));
+          return { send: updated, transitioned: true };
+        }
+      } else if (params.toStatus === 'failed') {
+        if (existing.status === 'failed') {
+          return { send: existing, transitioned: false };
+        }
+
+        const wasSent = existing.status === 'sent';
+        const [updated] = await tx
+          .update(schema.campaignSends)
+          .set({
+            status: 'failed',
+            errorMessage: params.errorMessage || 'WhatsApp delivery failed',
+            claimToken: null,
+            leaseExpiresAt: null,
+          })
+          .where(
+            and(
+              eq(schema.campaignSends.id, existing.id),
+              ne(schema.campaignSends.status, 'failed'),
+            ),
+          )
+          .returning();
+
+        if (updated) {
+          await tx
+            .update(schema.campaigns)
+            .set({
+              failedSends: sql`${schema.campaigns.failedSends} + 1`,
+              ...(wasSent
+                ? { successfulSends: sql`GREATEST(0, ${schema.campaigns.successfulSends} - 1)` }
+                : {}),
+              updatedAt: new Date(),
+            })
+            .where(eq(schema.campaigns.id, existing.campaignId));
+          return { send: updated, transitioned: true };
+        }
+      }
+
+      return { send: existing, transitioned: false };
+    });
+  }
+
+  async reconcileCampaignCounters(
+    businessId: string,
+    campaignId: string,
+  ): Promise<Campaign | null> {
+    const [counts] = await this.db
+      .select({
+        successful: sql<number>`count(*) filter (where ${schema.campaignSends.status} = 'sent')::int`,
+        failed: sql<number>`count(*) filter (where ${schema.campaignSends.status} = 'failed' and ${schema.campaignSends.attemptCount} >= ${schema.campaignSends.maxAttempts})::int`,
+      })
+      .from(schema.campaignSends)
       .where(
-        and(eq(schema.campaignSends.businessId, businessId), eq(schema.campaignSends.id, sendId)),
-      )
+        and(
+          eq(schema.campaignSends.businessId, businessId),
+          eq(schema.campaignSends.campaignId, campaignId),
+        ),
+      );
+
+    const successfulSends = counts ? Number(counts.successful) : 0;
+    const failedSends = counts ? Number(counts.failed) : 0;
+
+    const [updated] = await this.db
+      .update(schema.campaigns)
+      .set({
+        successfulSends,
+        failedSends,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(schema.campaigns.businessId, businessId), eq(schema.campaigns.id, campaignId)))
       .returning();
 
     return updated ?? null;

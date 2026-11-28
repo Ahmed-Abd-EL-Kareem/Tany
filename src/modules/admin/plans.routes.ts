@@ -6,7 +6,7 @@ import {
   adminCreatePlanHandler,
   adminUpdatePlanHandler,
   adminDeletePlanHandler,
-} from '@/modules/subscriptions/controller.js';
+} from '@/modules/subscriptions/index.js';
 
 export const adminPlansRouter = Router();
 

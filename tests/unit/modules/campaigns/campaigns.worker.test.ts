@@ -77,6 +77,8 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
       errorMessage: null,
       sentAt: null,
       claimedAt: null,
+      claimToken: null,
+      leaseExpiresAt: null,
       attemptCount: 0,
       maxAttempts: 3,
       nextAttemptAt: null,
@@ -139,6 +141,8 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
               errorMessage: null,
               sentAt: null,
               claimedAt: null,
+              claimToken: null,
+              leaseExpiresAt: null,
               attemptCount: 0,
               maxAttempts: 3,
               nextAttemptAt: null,
@@ -641,23 +645,18 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
           phone: `+2010${String(i).padStart(8, '0')}`,
         }),
       );
-      failingSends.push({
-        id: `snd_fail_${i}`,
-        businessId,
-        campaignId: 'cmp_1',
-        customerId: custId,
-        phone: `+2010${String(i).padStart(8, '0')}`,
-        channel: 'whatsapp',
-        status: 'pending',
-        externalId: null,
-        errorMessage: null,
-        sentAt: null,
-        claimedAt: null,
-        attemptCount: 0,
-        maxAttempts: 3,
-        nextAttemptAt: null,
-        createdAt: new Date(),
-      });
+      failingSends.push(
+        makeSend({
+          id: `snd_fail_${i}`,
+          businessId,
+          campaignId: 'cmp_1',
+          customerId: custId,
+          phone: `+2010${String(i).padStart(8, '0')}`,
+          status: 'pending',
+          attemptCount: 0,
+          maxAttempts: 3,
+        }),
+      );
     }
 
     sendsStore = failingSends;
@@ -699,40 +698,24 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
 
   it('does not mark campaign completed while another worker still has sends in progress (TNY-026)', async () => {
     sendsStore = [
-      {
+      makeSend({
         id: 'snd_mine',
         businessId,
         campaignId: 'cmp_1',
         customerId: 'cst_1',
         phone: '+201011111111',
-        channel: 'whatsapp',
         status: 'pending',
-        externalId: null,
-        errorMessage: null,
-        sentAt: null,
-        claimedAt: null,
-        attemptCount: 0,
-        maxAttempts: 3,
-        nextAttemptAt: null,
-        createdAt: new Date(),
-      },
-      {
+      }),
+      makeSend({
         id: 'snd_other_worker',
         businessId,
         campaignId: 'cmp_1',
         customerId: 'cst_2',
         phone: '+201022222222',
-        channel: 'whatsapp',
         status: 'sending', // Still being sent by another concurrent worker
-        externalId: null,
-        errorMessage: null,
-        sentAt: null,
         claimedAt: new Date(),
         attemptCount: 1,
-        maxAttempts: 3,
-        nextAttemptAt: null,
-        createdAt: new Date(),
-      },
+      }),
     ];
 
     campaignStore = makeCampaign({ status: 'sending', totalRecipients: 2 });

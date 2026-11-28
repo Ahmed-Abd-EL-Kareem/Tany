@@ -70,6 +70,50 @@ export class StampsService {
     this.anomalyDetector = deps.anomalyDetector ?? defaultAnomalyDetector;
   }
 
+  private validateReplay(
+    context: TenantContext,
+    existingTx: {
+      type: string;
+      cardId: string;
+      branchId: string;
+      metadata?: unknown;
+    },
+    expectedType: 'stamp' | 'redeem' | 'void',
+    expectedInput: {
+      cardId?: string;
+      branchId?: string;
+      originalTransactionId?: string;
+    },
+  ): void {
+    if (existingTx.type !== expectedType) {
+      throw new BadRequestError(
+        'Idempotency key was previously used for a different transaction type',
+      );
+    }
+    if (expectedInput.cardId && existingTx.cardId !== expectedInput.cardId) {
+      throw new BadRequestError('Idempotency key card mismatch');
+    }
+    if (expectedInput.branchId && existingTx.branchId !== expectedInput.branchId) {
+      throw new BadRequestError('Idempotency key branch mismatch');
+    }
+    if (expectedType === 'void' && expectedInput.originalTransactionId) {
+      const meta = (existingTx.metadata as Record<string, unknown>) ?? {};
+      const voidedTxId = meta.originalTransactionId ? String(meta.originalTransactionId) : null;
+      if (voidedTxId && voidedTxId !== expectedInput.originalTransactionId) {
+        throw new BadRequestError(
+          'Idempotency key was previously used for a different voided transaction',
+        );
+      }
+    }
+    if (
+      context.role !== 'owner' &&
+      context.role !== 'superadmin' &&
+      !context.branchIds.includes(existingTx.branchId)
+    ) {
+      throw new ForbiddenError('You are not authorized to view transactions at this branch');
+    }
+  }
+
   async issueStamps(
     context: TenantContext,
     input: CreateStampInput & { idempotencyKey: string },
@@ -81,24 +125,10 @@ export class StampsService {
     const existingTx = await this.repository.findByIdempotencyKey(businessId, input.idempotencyKey);
 
     if (existingTx) {
-      if (existingTx.type !== 'stamp') {
-        throw new BadRequestError(
-          'Idempotency key was previously used for a different transaction type',
-        );
-      }
-      if (existingTx.cardId !== input.cardId) {
-        throw new BadRequestError('Idempotency key card mismatch');
-      }
-      if (existingTx.branchId !== input.branchId) {
-        throw new BadRequestError('Idempotency key branch mismatch');
-      }
-      if (
-        context.role !== 'owner' &&
-        context.role !== 'superadmin' &&
-        !context.branchIds.includes(existingTx.branchId)
-      ) {
-        throw new ForbiddenError('You are not authorized to view transactions at this branch');
-      }
+      this.validateReplay(context, existingTx, 'stamp', {
+        cardId: input.cardId,
+        branchId: input.branchId,
+      });
 
       const card = await this.cardsRepository.findById(existingTx.cardId);
       if (!card || card.businessId !== businessId) {
@@ -201,6 +231,11 @@ export class StampsService {
           input.idempotencyKey,
         );
         if (recheckTx) {
+          this.validateReplay(context, recheckTx, 'stamp', {
+            cardId: input.cardId,
+            branchId: input.branchId,
+          });
+
           return {
             transaction: {
               id: recheckTx.id,
@@ -253,6 +288,10 @@ export class StampsService {
 
     const isReplayed = Boolean(replayed);
     if (isReplayed) {
+      this.validateReplay(context, transaction, 'stamp', {
+        cardId: input.cardId,
+        branchId: input.branchId,
+      });
       return {
         transaction: {
           id: transaction.id,
@@ -344,24 +383,10 @@ export class StampsService {
     const existingTx = await this.repository.findByIdempotencyKey(businessId, input.idempotencyKey);
 
     if (existingTx) {
-      if (existingTx.type !== 'redeem') {
-        throw new BadRequestError(
-          'Idempotency key was previously used for a different transaction type',
-        );
-      }
-      if (existingTx.cardId !== input.cardId) {
-        throw new BadRequestError('Idempotency key card mismatch');
-      }
-      if (existingTx.branchId !== input.branchId) {
-        throw new BadRequestError('Idempotency key branch mismatch');
-      }
-      if (
-        context.role !== 'owner' &&
-        context.role !== 'superadmin' &&
-        !context.branchIds.includes(existingTx.branchId)
-      ) {
-        throw new ForbiddenError('You are not authorized to view transactions at this branch');
-      }
+      this.validateReplay(context, existingTx, 'redeem', {
+        cardId: input.cardId,
+        branchId: input.branchId,
+      });
 
       const card = await this.cardsRepository.findById(existingTx.cardId);
       if (!card || card.businessId !== businessId) {
@@ -431,6 +456,10 @@ export class StampsService {
 
     const isReplayed = Boolean(replayed);
     if (isReplayed) {
+      this.validateReplay(context, transaction, 'stamp', {
+        cardId: input.cardId,
+        branchId: input.branchId,
+      });
       return {
         transaction: {
           id: transaction.id,
@@ -502,6 +531,10 @@ export class StampsService {
     const existingTx = await this.repository.findByIdempotencyKey(businessId, input.idempotencyKey);
 
     if (existingTx) {
+      this.validateReplay(context, existingTx, 'void', {
+        originalTransactionId: txId,
+      });
+
       const card = await this.cardsRepository.findById(existingTx.cardId);
       if (!card || card.businessId !== businessId) {
         throw new NotFoundError('Card not found');

@@ -5,7 +5,7 @@ import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import { UnauthorizedError } from '@/platform/errors.js';
 import { getTenantContext } from '@/platform/tenant-context.js';
-import { deriveThemeTokens } from '@/modules/brand/tokens.js';
+import { DEFAULT_BRAND_THEME_TOKENS } from '@/platform/theme.js';
 import type { RegisterBusinessInput } from './schemas.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
@@ -107,33 +107,15 @@ export function createGetMeHandler(deps: GetMeHandlerDependencies = {}) {
                 version: brand.version,
               };
             } else {
-              const defaultTokens = deriveThemeTokens({
-                primaryColor: '#18181B',
-                secondaryColor: '#71717A',
-                accentColor: '#0284C7',
-                backgroundColor: '#FFFFFF',
-                textColor: '#09090B',
-                radius: 'md',
-                fontKey: 'cairo',
-              });
               brandData = {
-                tokens: defaultTokens,
+                tokens: DEFAULT_BRAND_THEME_TOKENS,
                 logoUrl: null,
                 version: 1,
               };
             }
           } catch {
-            const defaultTokens = deriveThemeTokens({
-              primaryColor: '#18181B',
-              secondaryColor: '#71717A',
-              accentColor: '#0284C7',
-              backgroundColor: '#FFFFFF',
-              textColor: '#09090B',
-              radius: 'md',
-              fontKey: 'cairo',
-            });
             brandData = {
-              tokens: defaultTokens,
+              tokens: DEFAULT_BRAND_THEME_TOKENS,
               logoUrl: null,
               version: 1,
             };

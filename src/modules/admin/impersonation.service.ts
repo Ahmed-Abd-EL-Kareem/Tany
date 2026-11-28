@@ -3,7 +3,7 @@ import { eq, and } from 'drizzle-orm';
 import { db as defaultDb } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { auditService as defaultAuditService, type AuditService } from '@/modules/audit/service.js';
+import { auditService as defaultAuditService, type AuditService } from '@/modules/audit/index.js';
 import { generateUuid } from '@/platform/ids.js';
 import { BadRequestError, NotFoundError, ForbiddenError } from '@/platform/errors.js';
 import type { ImpersonateUserInput, ImpersonateSessionDto, StopImpersonatingDto } from './types.js';

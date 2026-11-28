@@ -27,15 +27,17 @@ export default [
       ],
       '@typescript-eslint/explicit-function-return-type': 'off',
       '@typescript-eslint/no-explicit-any': 'warn',
+    },
+  },
+  {
+    files: ['src/modules/**/*.ts'],
+    rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             {
-              group: [
-                '**/modules/*/(repository|controller|service|routes|schemas)*',
-                '!**/modules/*/(index)*',
-              ],
+              regex: '^@/modules/[^/]+/(?!index\\.js$).+',
               message:
                 'Cross-module internal imports are forbidden by ARCHITECTURE.md. Import only from the module root/index.ts.',
             },

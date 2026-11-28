@@ -9,6 +9,7 @@ import { registerCardsSubscribers } from '@/modules/cards/index.js';
 import { registerWalletSubscribers, walletQueue } from '@/modules/wallet/index.js';
 import { registerSubscriptionsSubscribers } from '@/modules/subscriptions/index.js';
 import { startRetentionScheduler, stopRetentionScheduler } from '@/jobs/retention.js';
+import { startCampaignScheduler, stopCampaignScheduler } from '@/jobs/campaigns.js';
 import { getJobRunner } from '@/platform/job-runner.js';
 import { campaignSendingWorker } from '@/modules/campaigns/index.js';
 import { type Server } from 'node:http';
@@ -20,6 +21,7 @@ export interface ClosableServer {
 export interface ShutdownDependencies {
   server?: ClosableServer | null;
   stopRetentionScheduler?: () => void;
+  stopCampaignScheduler?: () => void;
   stopJobRunner?: () => void;
   clearCampaignTimers?: () => void;
   clearWalletQueue?: () => void;
@@ -58,6 +60,7 @@ export function createShutdownController(deps: ShutdownDependencies = {}) {
 
     activeShutdown = (async () => {
       (deps.stopRetentionScheduler ?? stopRetentionScheduler)();
+      (deps.stopCampaignScheduler ?? stopCampaignScheduler)();
       (deps.stopJobRunner ?? (() => getJobRunner().stop?.()))();
       (deps.clearCampaignTimers ?? (() => campaignSendingWorker.clearTimers()))();
       (deps.clearWalletQueue ?? (() => walletQueue.clear()))();
@@ -98,6 +101,7 @@ export function startServer(): Server {
   campaignSendingWorker.registerJobRunnerHandler();
   getJobRunner().start?.();
   startRetentionScheduler();
+  startCampaignScheduler();
 
   server = app.listen(config.PORT, () => {
     logger.info(

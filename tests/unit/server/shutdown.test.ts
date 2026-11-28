@@ -9,6 +9,7 @@ describe('Server / Graceful Shutdown (Step 10.3)', () => {
   it('closes HTTP server, schedulers, DB, and Redis exactly once on concurrent or repeated calls', async () => {
     const closeHttp = vi.fn((cb?: (err?: Error) => void) => cb?.());
     const stopRetentionScheduler = vi.fn();
+    const stopCampaignScheduler = vi.fn();
     const stopJobRunner = vi.fn();
     const clearCampaignTimers = vi.fn();
     const clearWalletQueue = vi.fn();
@@ -19,6 +20,7 @@ describe('Server / Graceful Shutdown (Step 10.3)', () => {
     const deps = {
       server: { close: closeHttp },
       stopRetentionScheduler,
+      stopCampaignScheduler,
       stopJobRunner,
       clearCampaignTimers,
       clearWalletQueue,
@@ -33,6 +35,7 @@ describe('Server / Graceful Shutdown (Step 10.3)', () => {
     await stopServer(deps);
 
     expect(stopRetentionScheduler).toHaveBeenCalledTimes(1);
+    expect(stopCampaignScheduler).toHaveBeenCalledTimes(1);
     expect(stopJobRunner).toHaveBeenCalledTimes(1);
     expect(clearCampaignTimers).toHaveBeenCalledTimes(1);
     expect(clearWalletQueue).toHaveBeenCalledTimes(1);

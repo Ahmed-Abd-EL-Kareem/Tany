@@ -95,6 +95,16 @@ export const createCampaignSchema = z
         message: 'inactiveDays is required when segmentType is inactive_days',
       });
     }
+    if (
+      data.channel === 'wallet' &&
+      (data.templateName || data.templateLanguage || data.templateComponents)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['templateName'],
+        message: 'Template fields are only supported for WhatsApp campaigns',
+      });
+    }
   });
 
 export const updateCampaignSchema = z
@@ -120,7 +130,19 @@ export const updateCampaignSchema = z
     segmentType: campaignSegmentTypeSchema.optional().openapi({ example: 'near_reward' }),
     segmentConfig: campaignSegmentConfigSchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (
+      data.channel === 'wallet' &&
+      (data.templateName || data.templateLanguage || data.templateComponents)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['templateName'],
+        message: 'Template fields are only supported for WhatsApp campaigns',
+      });
+    }
+  });
 
 export const scheduleCampaignSchema = z
   .object({

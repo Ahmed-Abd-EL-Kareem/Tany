@@ -1,4 +1,4 @@
-import type { SubscriptionWithPlan } from '@/modules/subscriptions/types.js';
+import type { SubscriptionWithPlan } from '@/modules/subscriptions/index.js';
 
 export interface AdminBusinessOwnerSummary {
   id: string;

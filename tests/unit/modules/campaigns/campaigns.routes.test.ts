@@ -377,6 +377,8 @@ describe('Campaigns Controller & Routes (Step 8.4)', () => {
               errorMessage: null,
               sentAt: new Date('2026-11-25T15:30:00.000Z'),
               claimedAt: null,
+              claimToken: null,
+              leaseExpiresAt: null,
               attemptCount: 1,
               maxAttempts: 3,
               nextAttemptAt: null,

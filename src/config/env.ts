@@ -250,6 +250,45 @@ export const envSchema = z
           message: 'WHATSAPP_APP_SECRET is required when MESSAGING_PROVIDER=cloudapi in production',
         });
       }
+      if (!env.WHATSAPP_VERIFY_TOKEN || env.WHATSAPP_VERIFY_TOKEN.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['WHATSAPP_VERIFY_TOKEN'],
+          message:
+            'WHATSAPP_VERIFY_TOKEN is required when MESSAGING_PROVIDER=cloudapi in production',
+        });
+      }
+    }
+
+    if (env.EMAIL_PROVIDER === 'console') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['EMAIL_PROVIDER'],
+        message:
+          'EMAIL_PROVIDER="console" is not permitted in production (must be resend or brevo)',
+      });
+    }
+
+    if (env.EMAIL_PROVIDER === 'resend') {
+      if (!env.RESEND_API_KEY || env.RESEND_API_KEY.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['RESEND_API_KEY'],
+          message: 'RESEND_API_KEY is required when EMAIL_PROVIDER=resend in production',
+        });
+      }
+    }
+
+    if (env.EMAIL_PROVIDER === 'brevo') {
+      const brevoKey = env.BREVO_API_KEY ?? env.BREVO_SMTP_KEY;
+      if (!brevoKey || brevoKey.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['BREVO_API_KEY'],
+          message:
+            'BREVO_API_KEY or BREVO_SMTP_KEY is required when EMAIL_PROVIDER=brevo in production',
+        });
+      }
     }
 
     const secretFields = [

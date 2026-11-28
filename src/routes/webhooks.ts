@@ -1,5 +1,5 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { config } from '@/config/env.js';
 import { db } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
@@ -9,7 +9,8 @@ import {
   verifyMetaWebhookChallenge,
   verifyMetaWebhookSignature,
   parseMetaWebhookStatuses,
-} from '@/modules/messaging/webhook.js';
+} from '@/modules/messaging/index.js';
+import { campaignsRepository } from '@/modules/campaigns/index.js';
 
 export const webhooksRouter = Router();
 
@@ -104,66 +105,19 @@ webhooksRouter.post(
           .set({ status: messageLogStatus })
           .where(eq(schema.messageLogs.externalId, update.id));
 
-        // Correlate with campaignSends and reconcile campaign counters without drift (TNY-033)
-        const [existingSend] = await db
-          .select()
-          .from(schema.campaignSends)
-          .where(eq(schema.campaignSends.externalId, update.id))
-          .limit(1);
-
-        if (existingSend) {
-          if (update.status === 'failed') {
-            if (existingSend.status !== 'failed') {
-              await db.transaction(async (tx) => {
-                await tx
-                  .update(schema.campaignSends)
-                  .set({
-                    status: 'failed',
-                    errorMessage: update.errors?.[0]?.message || 'WhatsApp delivery failed',
-                  })
-                  .where(eq(schema.campaignSends.id, existingSend.id));
-
-                const wasSent = existingSend.status === 'sent';
-                await tx
-                  .update(schema.campaigns)
-                  .set({
-                    failedSends: sql`${schema.campaigns.failedSends} + 1`,
-                    ...(wasSent
-                      ? {
-                          successfulSends: sql`GREATEST(0, ${schema.campaigns.successfulSends} - 1)`,
-                        }
-                      : {}),
-                    updatedAt: new Date(),
-                  })
-                  .where(eq(schema.campaigns.id, existingSend.campaignId));
-              });
-            }
-          } else if (
-            update.status === 'delivered' ||
-            update.status === 'read' ||
-            update.status === 'sent'
-          ) {
-            // Forward transition: do not overwrite a failed send
-            if (existingSend.status === 'pending' || existingSend.status === 'sending') {
-              await db.transaction(async (tx) => {
-                await tx
-                  .update(schema.campaignSends)
-                  .set({
-                    status: 'sent',
-                    sentAt: new Date(),
-                  })
-                  .where(eq(schema.campaignSends.id, existingSend.id));
-
-                await tx
-                  .update(schema.campaigns)
-                  .set({
-                    successfulSends: sql`${schema.campaigns.successfulSends} + 1`,
-                    updatedAt: new Date(),
-                  })
-                  .where(eq(schema.campaigns.id, existingSend.campaignId));
-              });
-            }
-          }
+        // Correlate with campaignSends and atomically transition counters without drift (TNY-033, TNY-040)
+        const toStatus = update.status === 'failed' ? 'failed' : 'sent';
+        if (
+          update.status === 'failed' ||
+          update.status === 'delivered' ||
+          update.status === 'read' ||
+          update.status === 'sent'
+        ) {
+          await campaignsRepository.transitionSendStatus({
+            externalId: update.id,
+            toStatus,
+            errorMessage: update.errors?.[0]?.message || 'WhatsApp delivery failed',
+          });
         }
       }
 

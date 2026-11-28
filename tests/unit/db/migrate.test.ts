@@ -68,6 +68,8 @@ describe('DB Migration Module', () => {
       CARD_TOKEN_SECRET: 'real_production_card_token_secret_16_chars',
       SUPERADMIN_PASSWORD: 'real_production_superadmin_password_123!',
       MESSAGING_PROVIDER: 'manual',
+      EMAIL_PROVIDER: 'resend',
+      RESEND_API_KEY: 're_production_test_api_key',
     };
 
     // When JOB_RUNNER_BACKEND is omitted in production, memory default is rejected

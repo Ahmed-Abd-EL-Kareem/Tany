@@ -11,6 +11,9 @@ import type { Card } from '@/db/schema/cards.js';
 import type { Program } from '@/db/schema/programs.js';
 import type { TenantContext } from '@/platform/tenant-context.js';
 import { BadRequestError, NotFoundError } from '@/platform/errors.js';
+import type { CampaignSendingWorker } from '@/modules/campaigns/worker.js';
+import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import type * as schema from '@/db/schema/index.js';
 
 describe('CampaignsService & SegmentResolver (Step 8.4)', () => {
   const FIXED_NOW = new Date('2026-11-25T12:00:00.000Z');
@@ -477,6 +480,177 @@ describe('CampaignsService & SegmentResolver (Step 8.4)', () => {
           expect.objectContaining({ customerId: 'cst_2_away', stampsRemaining: 2 }),
         ]),
       );
+    });
+  });
+
+  describe('Campaign Template Fields Persistence (TNY-041)', () => {
+    it('persists templateName, templateLanguage, and templateComponents on createCampaign', async () => {
+      let createdPayload: Partial<Campaign> | null = null;
+      const repo = {
+        create: vi.fn(async (data) => {
+          createdPayload = data;
+          return makeCampaign(data);
+        }),
+      } as unknown as CampaignsRepository;
+
+      const s = new CampaignsService({
+        repository: repo,
+        getTenantContext: () => tenantContext,
+      });
+
+      await s.createCampaign({
+        name: 'حملة القوالب المعتمدة',
+        message: 'رسالة تذكير',
+        channel: 'whatsapp',
+        templateName: 'loyalty_reward_v1',
+        templateLanguage: 'ar',
+        templateComponents: [{ type: 'body', parameters: [{ type: 'text', text: '5' }] }],
+      });
+
+      expect(createdPayload).not.toBeNull();
+      expect(createdPayload!.templateName).toBe('loyalty_reward_v1');
+      expect(createdPayload!.templateLanguage).toBe('ar');
+      expect(createdPayload!.templateComponents).toEqual([
+        { type: 'body', parameters: [{ type: 'text', text: '5' }] },
+      ]);
+    });
+
+    it('persists template updates while preserving omitted fields on updateCampaign', async () => {
+      let updatedPayload: Partial<Campaign> | null = null;
+      const existingCampaign = makeCampaign({
+        templateName: 'old_template',
+        templateLanguage: 'ar',
+        templateComponents: [{ type: 'body' }],
+      });
+
+      const repo = {
+        findById: vi.fn(async () => existingCampaign),
+        update: vi.fn(async (_biz, _id, data) => {
+          updatedPayload = data;
+          return { ...existingCampaign, ...data };
+        }),
+      } as unknown as CampaignsRepository;
+
+      const s = new CampaignsService({
+        repository: repo,
+        getTenantContext: () => tenantContext,
+      });
+
+      await s.updateCampaign('cmp_1', {
+        templateName: 'new_template_v2',
+      });
+
+      expect(updatedPayload).not.toBeNull();
+      expect(updatedPayload!.templateName).toBe('new_template_v2');
+      expect(updatedPayload!.templateLanguage).toBeUndefined();
+    });
+
+    it('rejects template fields on wallet campaigns in API schemas (TNY-041)', async () => {
+      const { createCampaignSchema, updateCampaignSchema } =
+        await import('@/modules/campaigns/schemas.js');
+
+      const invalidCreate = createCampaignSchema.safeParse({
+        name: 'حملة محفظة خاطئة',
+        message: 'رسالة محفظة',
+        channel: 'wallet',
+        templateName: 'not_allowed_for_wallet',
+      });
+      expect(invalidCreate.success).toBe(false);
+
+      const invalidUpdate = updateCampaignSchema.safeParse({
+        channel: 'wallet',
+        templateName: 'not_allowed_for_wallet',
+      });
+      expect(invalidUpdate.success).toBe(false);
+
+      const validWhatsApp = createCampaignSchema.safeParse({
+        name: 'حملة واتساب صحيحة',
+        message: 'رسالة واتساب',
+        channel: 'whatsapp',
+        templateName: 'allowed_template',
+      });
+      expect(validWhatsApp.success).toBe(true);
+    });
+
+    it('launches due scheduled campaigns (TNY-043)', async () => {
+      const dueCampaign = makeCampaign({
+        id: 'cmp_due_1',
+        status: 'scheduled',
+        scheduledAt: new Date('2026-11-20T10:00:00.000Z'),
+      });
+
+      const repo = {
+        findDueScheduledCampaigns: vi.fn(async () => [dueCampaign]),
+        createPendingSends: vi.fn(async () => []),
+        update: vi.fn(async (_biz, _id, data) => ({ ...dueCampaign, ...data })),
+      } as unknown as CampaignsRepository;
+
+      const resolver = {
+        resolveAudience: vi.fn(async () => [{ customerId: 'cst_1', phone: '+201012345678' }]),
+      } as unknown as SegmentResolver;
+
+      const worker = {
+        enqueue: vi.fn(),
+      };
+
+      const s = new CampaignsService({
+        repository: repo,
+        segmentResolver: resolver,
+        worker: worker as unknown as CampaignSendingWorker,
+        getTenantContext: () => tenantContext,
+        now: () => FIXED_NOW,
+        db: {} as unknown as PostgresJsDatabase<typeof schema>,
+      });
+
+      const launched = await s.processDueScheduledCampaigns(FIXED_NOW);
+      expect(launched).toBe(1);
+      expect(repo.createPendingSends).toHaveBeenCalledTimes(1);
+      expect(repo.update).toHaveBeenCalledWith(
+        'biz_cafe_1',
+        'cmp_due_1',
+        expect.objectContaining({
+          status: 'sending',
+          totalRecipients: 1,
+        }),
+      );
+    });
+
+    it('reconciles stranded campaigns: completes if no work left, re-enqueues if work remains (TNY-043)', async () => {
+      const sendingFinished = makeCampaign({ id: 'cmp_finished', status: 'sending' });
+      const sendingStranded = makeCampaign({ id: 'cmp_stranded', status: 'sending' });
+
+      const repo = {
+        listSendingCampaigns: vi.fn(async () => [sendingFinished, sendingStranded]),
+        hasRemainingWork: vi.fn(async (_biz, id) => id === 'cmp_stranded'),
+        updateSendProgress: vi.fn(async (_biz, _id, data) =>
+          makeCampaign(data as Partial<Campaign>),
+        ),
+      } as unknown as CampaignsRepository;
+
+      const worker = {
+        enqueue: vi.fn(),
+      };
+
+      const s = new CampaignsService({
+        repository: repo,
+        worker: worker as unknown as CampaignSendingWorker,
+        getTenantContext: () => tenantContext,
+        now: () => FIXED_NOW,
+        db: {} as unknown as PostgresJsDatabase<typeof schema>,
+      });
+
+      const reconciled = await s.reconcileStrandedCampaigns(FIXED_NOW);
+      expect(reconciled).toBe(2);
+
+      // Finished campaign marked completed
+      expect(repo.updateSendProgress).toHaveBeenCalledWith(
+        'biz_cafe_1',
+        'cmp_finished',
+        expect.objectContaining({ status: 'completed' }),
+      );
+
+      // Stranded campaign re-enqueued to worker
+      expect(worker.enqueue).toHaveBeenCalledWith('biz_cafe_1', 'cmp_stranded');
     });
   });
 });

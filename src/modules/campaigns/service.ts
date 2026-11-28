@@ -122,6 +122,9 @@ export class CampaignsService {
       name: input.name.trim(),
       message: input.message.trim(),
       channel: input.channel ?? 'whatsapp',
+      templateName: input.templateName ?? null,
+      templateLanguage: input.templateLanguage ?? null,
+      templateComponents: input.templateComponents ?? null,
       segmentType,
       segmentConfig,
       status: 'draft',
@@ -145,6 +148,11 @@ export class CampaignsService {
       ...(input.name !== undefined ? { name: input.name.trim() } : {}),
       ...(input.message !== undefined ? { message: input.message.trim() } : {}),
       ...(input.channel !== undefined ? { channel: input.channel } : {}),
+      ...(input.templateName !== undefined ? { templateName: input.templateName } : {}),
+      ...(input.templateLanguage !== undefined ? { templateLanguage: input.templateLanguage } : {}),
+      ...(input.templateComponents !== undefined
+        ? { templateComponents: input.templateComponents }
+        : {}),
       ...(input.segmentType !== undefined ? { segmentType: input.segmentType } : {}),
       ...(input.segmentConfig !== undefined ? { segmentConfig: input.segmentConfig } : {}),
     });
@@ -334,8 +342,12 @@ export class CampaignsService {
         scheduledAt: null,
       });
 
-      // Transactional Outbox: insert into backgroundJobs atomically for durable dispatch across all backends
-      if (client && typeof (client as { insert?: unknown }).insert === 'function') {
+      // Transactional Outbox: insert into backgroundJobs atomically when using postgres runner (TNY-042)
+      if (
+        runner.backend === 'postgres' &&
+        client &&
+        typeof (client as { insert?: unknown }).insert === 'function'
+      ) {
         await enqueueJobTx(client, 'campaign.send', {
           businessId: campaign.businessId,
           campaignId: campaign.id,
@@ -366,10 +378,11 @@ export class CampaignsService {
 
   /**
    * Reconciles stranded campaigns: finds campaigns stuck in 'sending'
-   * that still have deliverable work and ensures an active background job exists (TNY-027).
+   * that still have deliverable work and ensures an active background job exists (TNY-027, TNY-042).
    */
   async reconcileStrandedCampaigns(now: Date = this.now()): Promise<number> {
     const sendingCampaigns = await this.repository.listSendingCampaigns();
+    const runner = getJobRunner();
     let reconciled = 0;
 
     for (const campaign of sendingCampaigns) {
@@ -383,23 +396,32 @@ export class CampaignsService {
         continue;
       }
 
-      // Check if there is an active background job in backgroundJobs
-      const activeJobs = await this.db
-        .select()
-        .from(schema.backgroundJobs)
-        .where(
-          and(
-            eq(schema.backgroundJobs.type, 'campaign.send'),
-            inArray(schema.backgroundJobs.status, ['pending', 'processing']),
-            sql`${schema.backgroundJobs.payload}->>'campaignId' = ${campaign.id}`,
-          ),
-        )
-        .limit(1);
+      if (runner.backend === 'postgres') {
+        // Check if there is an active background job in backgroundJobs
+        const activeJobs = await this.db
+          .select()
+          .from(schema.backgroundJobs)
+          .where(
+            and(
+              eq(schema.backgroundJobs.type, 'campaign.send'),
+              inArray(schema.backgroundJobs.status, ['pending', 'processing']),
+              sql`${schema.backgroundJobs.payload}->>'campaignId' = ${campaign.id}`,
+            ),
+          )
+          .limit(1);
 
-      if (activeJobs.length === 0) {
+        if (activeJobs.length === 0) {
+          logger.info(
+            { campaignId: campaign.id },
+            'Re-enqueuing stranded campaign without active job',
+          );
+          this.worker.enqueue(campaign.businessId, campaign.id);
+          reconciled += 1;
+        }
+      } else {
         logger.info(
-          { campaignId: campaign.id },
-          'Re-enqueuing stranded campaign without active job',
+          { campaignId: campaign.id, backend: runner.backend },
+          'Re-enqueuing stranded campaign for runner backend',
         );
         this.worker.enqueue(campaign.businessId, campaign.id);
         reconciled += 1;

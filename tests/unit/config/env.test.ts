@@ -168,6 +168,9 @@ describe('Config / env validation', () => {
       WHATSAPP_CLOUD_API_TOKEN: 'prod_whatsapp_cloud_api_token_123',
       WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
       WHATSAPP_APP_SECRET: 'prod_whatsapp_app_secret_123',
+      WHATSAPP_VERIFY_TOKEN: 'prod_whatsapp_verify_token_123',
+      EMAIL_PROVIDER: 'resend',
+      RESEND_API_KEY: 're_prod_secret_key_12345',
       JOB_RUNNER_BACKEND: 'postgres',
     };
 
@@ -236,6 +239,49 @@ describe('Config / env validation', () => {
           WHATSAPP_APP_SECRET: '',
         }),
       ).toThrowError(/WHATSAPP_APP_SECRET is required/);
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          MESSAGING_PROVIDER: 'cloudapi',
+          WHATSAPP_VERIFY_TOKEN: '',
+        }),
+      ).toThrowError(/WHATSAPP_VERIFY_TOKEN is required/);
+    });
+
+    it('validates email provider and required credentials in production (TNY-037)', () => {
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          EMAIL_PROVIDER: 'console',
+        }),
+      ).toThrowError(/EMAIL_PROVIDER="console" is not permitted in production/);
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          EMAIL_PROVIDER: 'resend',
+          RESEND_API_KEY: '',
+        }),
+      ).toThrowError(/RESEND_API_KEY is required when EMAIL_PROVIDER=resend in production/);
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          EMAIL_PROVIDER: 'brevo',
+          BREVO_API_KEY: '',
+          BREVO_SMTP_KEY: '',
+        }),
+      ).toThrowError(
+        /BREVO_API_KEY or BREVO_SMTP_KEY is required when EMAIL_PROVIDER=brevo in production/,
+      );
+
+      const brevoValid = parseEnv({
+        ...validProdEnv,
+        EMAIL_PROVIDER: 'brevo',
+        BREVO_API_KEY: 'xsmtpsib_prod_key',
+      });
+      expect(brevoValid.EMAIL_PROVIDER).toBe('brevo');
     });
 
     it('rejects baileys messaging provider and placeholder secrets in production', () => {

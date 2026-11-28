@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import '@/platform/openapi.js';
-import { programSchema, programDesignSchema } from '@/modules/programs/schemas.js';
-import { brandProfileSchema } from '@/modules/brand/schemas.js';
+import { programSchema, programDesignSchema } from '@/modules/programs/index.js';
+import { brandProfileSchema } from '@/modules/brand/index.js';
 import { policyVersionSchema } from '@/modules/customers/index.js';
 
 export const publicJoinParamSchema = z

@@ -5,6 +5,7 @@ import {
   MemoryEmailSender,
   ResendEmailSender,
   BrevoEmailSender,
+  EmailDeliveryError,
 } from '@/platform/email.js';
 
 describe('Platform / Email Sender Abstraction', () => {
@@ -60,6 +61,31 @@ describe('Platform / Email Sender Abstraction', () => {
         env: 'development',
       });
       expect(sender).toBeInstanceOf(ConsoleEmailSender);
+    });
+
+    it('throws error in production when credentials are missing or console provider is selected (TNY-037)', () => {
+      expect(() =>
+        createEmailSender({
+          provider: 'resend',
+          resendApiKey: '',
+          env: 'production',
+        }),
+      ).toThrowError(/Production email configuration missing Resend API key/);
+
+      expect(() =>
+        createEmailSender({
+          provider: 'brevo',
+          brevoApiKey: '',
+          env: 'production',
+        }),
+      ).toThrowError(/Production email configuration missing Brevo API key/);
+
+      expect(() =>
+        createEmailSender({
+          provider: 'console',
+          env: 'production',
+        }),
+      ).toThrowError(/Production email provider "console" is not permitted/);
     });
   });
 
@@ -123,7 +149,7 @@ describe('Platform / Email Sender Abstraction', () => {
       expect(requestBody.html).toContain('Click here: https://tany.app/reset');
     });
 
-    it('handles HTTP error responses from Resend gracefully without throwing', async () => {
+    it('throws EmailDeliveryError on HTTP error responses from Resend (TNY-037)', async () => {
       const mockFetch = vi.fn().mockResolvedValue({
         ok: false,
         status: 422,
@@ -139,12 +165,12 @@ describe('Platform / Email Sender Abstraction', () => {
         sender.send({
           to: 'user@example.com',
           subject: 'Test Failure',
-          text: 'This should fail gracefully',
+          text: 'This should reject',
         }),
-      ).resolves.not.toThrow();
+      ).rejects.toThrow(EmailDeliveryError);
     });
 
-    it('handles network-level fetch rejections gracefully without throwing', async () => {
+    it('throws EmailDeliveryError on network-level fetch rejections (TNY-037)', async () => {
       const mockFetch = vi.fn().mockRejectedValue(new Error('DNS lookup timeout'));
       global.fetch = mockFetch;
 
@@ -158,7 +184,7 @@ describe('Platform / Email Sender Abstraction', () => {
           subject: 'Network Failure',
           text: 'Network error test',
         }),
-      ).resolves.not.toThrow();
+      ).rejects.toThrow(EmailDeliveryError);
     });
   });
 
@@ -203,7 +229,7 @@ describe('Platform / Email Sender Abstraction', () => {
       expect(requestBody.htmlContent).toContain('Click here: https://tany.app/reset');
     });
 
-    it('handles HTTP error responses from Brevo gracefully without throwing', async () => {
+    it('throws EmailDeliveryError on HTTP error responses from Brevo (TNY-037)', async () => {
       const mockFetch = vi.fn().mockResolvedValue({
         ok: false,
         status: 400,
@@ -219,12 +245,12 @@ describe('Platform / Email Sender Abstraction', () => {
         sender.send({
           to: 'user@example.com',
           subject: 'Test Failure',
-          text: 'This should fail gracefully',
+          text: 'This should reject',
         }),
-      ).resolves.not.toThrow();
+      ).rejects.toThrow(EmailDeliveryError);
     });
 
-    it('handles network-level fetch rejections gracefully without throwing', async () => {
+    it('throws EmailDeliveryError on network-level fetch rejections (TNY-037)', async () => {
       const mockFetch = vi.fn().mockRejectedValue(new Error('Connection reset'));
       global.fetch = mockFetch;
 
@@ -238,12 +264,12 @@ describe('Platform / Email Sender Abstraction', () => {
           subject: 'Network Failure',
           text: 'Network error test',
         }),
-      ).resolves.not.toThrow();
+      ).rejects.toThrow(EmailDeliveryError);
     });
   });
 
   describe('ConsoleEmailSender', () => {
-    it('executes without error', async () => {
+    it('executes without error in dev/test', async () => {
       const sender = new ConsoleEmailSender();
       await expect(
         sender.send({

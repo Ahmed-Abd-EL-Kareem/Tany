@@ -276,6 +276,7 @@ export class CampaignSendingWorker {
               businessId,
               freshSend.id,
               result.waMeUrl ?? result.externalId,
+              send.claimToken ?? undefined,
             );
             await this.messageLogsRepo.record({
               id: this.idGenerator('mlg'),
@@ -291,11 +292,12 @@ export class CampaignSendingWorker {
             awaitingAction += 1;
             // Do not increment successfulDelta for awaiting_manual_action
           } else {
-            await this.repository.markSendSent(
+            const markedSent = await this.repository.markSendSent(
               businessId,
               freshSend.id,
               result.externalId,
               this.now(),
+              send.claimToken ?? undefined,
             );
             await this.messageLogsRepo.record({
               id: this.idGenerator('mlg'),
@@ -308,10 +310,12 @@ export class CampaignSendingWorker {
               status: 'sent',
               externalId: result.externalId ?? null,
             });
-            await this.repository.updateSendProgress(businessId, campaignId, {
-              successfulDelta: 1,
-            });
-            sent += 1;
+            if (markedSent) {
+              await this.repository.updateSendProgress(businessId, campaignId, {
+                successfulDelta: 1,
+              });
+              sent += 1;
+            }
           }
         } catch (err) {
           const errorMessage = err instanceof Error ? err.message : String(err);
@@ -362,6 +366,10 @@ export class CampaignSendingWorker {
 
     for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
       try {
+        if (campaign.channel !== 'whatsapp' && campaign.channel !== 'wallet') {
+          throw new NonRetryableDeliveryError(`Unsupported campaign channel "${campaign.channel}"`);
+        }
+
         if (campaign.channel === 'wallet') {
           const renderedBody = interpolateTemplate(campaign.message, { name: customerName });
           const walletRes = this.walletDispatcher
@@ -461,7 +469,13 @@ export class CampaignSendingWorker {
     send: CampaignSend,
     errorMessage: string,
   ): Promise<void> {
-    await this.repository.markSendFailed(businessId, send.id, errorMessage, true);
+    const markedFailed = await this.repository.markSendFailed(
+      businessId,
+      send.id,
+      errorMessage,
+      true,
+      send.claimToken ?? undefined,
+    );
     await this.messageLogsRepo.record({
       id: this.idGenerator('mlg'),
       businessId,
@@ -473,7 +487,9 @@ export class CampaignSendingWorker {
       status: 'failed',
       errorMessage,
     });
-    await this.repository.updateSendProgress(businessId, campaign.id, { failedDelta: 1 });
+    if (markedFailed) {
+      await this.repository.updateSendProgress(businessId, campaign.id, { failedDelta: 1 });
+    }
   }
 
   private async dispatchViaWalletService(

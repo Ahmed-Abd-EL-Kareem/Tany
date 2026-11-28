@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import { Client as QStashClient, Receiver as QStashReceiver } from '@upstash/qstash';
 import { config as globalConfig, type Env } from '@/config/env.js';
 import { logger } from '@/config/logger.js';
@@ -199,7 +199,10 @@ export class DrizzlePostgresJobStore implements PostgresJobStore {
             and(eq(schema.backgroundJobs.status, 'pending'), lte(schema.backgroundJobs.runAt, now)),
             and(
               eq(schema.backgroundJobs.status, 'processing'),
-              lte(schema.backgroundJobs.leaseExpiresAt, now),
+              or(
+                isNull(schema.backgroundJobs.leaseExpiresAt),
+                lte(schema.backgroundJobs.leaseExpiresAt, now),
+              ),
             ),
           ),
         )
@@ -345,6 +348,8 @@ export interface PostgresJobRunnerOptions {
   pollIntervalMs?: number;
   backoffMs?: number;
   batchSize?: number;
+  leaseDurationMs?: number;
+  heartbeatIntervalMs?: number;
   kickOnEnqueue?: boolean;
   idGenerator?: () => string;
   now?: () => Date;
@@ -357,6 +362,8 @@ export class PostgresJobRunner implements JobRunner {
   private pollIntervalMs: number;
   private backoffMs: number;
   private batchSize: number;
+  private leaseDurationMs: number;
+  private heartbeatIntervalMs: number;
   private kickOnEnqueue: boolean;
   private idGenerator: () => string;
   private now: () => Date;
@@ -370,6 +377,9 @@ export class PostgresJobRunner implements JobRunner {
     this.pollIntervalMs = deps.pollIntervalMs ?? globalConfig.JOB_RUNNER_POLL_INTERVAL_MS;
     this.backoffMs = deps.backoffMs ?? 1000;
     this.batchSize = deps.batchSize ?? 10;
+    this.leaseDurationMs = deps.leaseDurationMs ?? 300_000;
+    this.heartbeatIntervalMs =
+      deps.heartbeatIntervalMs ?? Math.min(60_000, Math.floor(this.leaseDurationMs / 3));
     this.kickOnEnqueue = deps.kickOnEnqueue ?? true;
     this.idGenerator = deps.idGenerator ?? (() => generatePrefixedId('job'));
     this.now = deps.now ?? (() => new Date());
@@ -419,7 +429,8 @@ export class PostgresJobRunner implements JobRunner {
     this.processing = true;
     try {
       const now = this.now();
-      const jobs = await this.store.claimDueJobs(this.batchSize, now);
+      // Claim 1 due job at a time to ensure leases do not tick down while waiting in local memory (TNY-044)
+      const jobs = await this.store.claimDueJobs(1, now);
       let processed = 0;
 
       for (const job of jobs) {
@@ -428,11 +439,12 @@ export class PostgresJobRunner implements JobRunner {
         let leaseLost = false;
 
         if (token && typeof this.store.renewLease === 'function') {
-          // Heartbeat timer: periodically renews the lease while executing
+          // Heartbeat timer: periodically renews the lease while executing using configured lease duration
+          const store = this.store;
           heartbeat = setInterval(async () => {
-            const extendedExpiry = new Date(Date.now() + 300_000);
+            const extendedExpiry = new Date(Date.now() + this.leaseDurationMs);
             try {
-              const renewed = await this.store.renewLease!(job.id, token, extendedExpiry);
+              const renewed = await store.renewLease!(job.id, token, extendedExpiry);
               if (!renewed) {
                 leaseLost = true;
                 if (heartbeat) clearInterval(heartbeat);
@@ -441,7 +453,7 @@ export class PostgresJobRunner implements JobRunner {
               leaseLost = true;
               if (heartbeat) clearInterval(heartbeat);
             }
-          }, 60_000);
+          }, this.heartbeatIntervalMs);
           heartbeat.unref();
         }
 
@@ -503,9 +515,9 @@ export class PostgresJobRunner implements JobRunner {
     this.timer = setTimeout(async () => {
       if (!this.running) return;
       const processed = await this.processPendingBatch();
-      // Adaptive polling: if queue has more work (batch was full), poll immediately to drain;
+      // Adaptive polling: if a job was processed, poll quickly (50ms) to drain without batch lease expiry;
       // otherwise, sleep for the configured pollIntervalMs
-      if (processed >= this.batchSize) {
+      if (processed > 0) {
         this.scheduleNextPoll(50);
       } else {
         this.scheduleNextPoll(this.pollIntervalMs);

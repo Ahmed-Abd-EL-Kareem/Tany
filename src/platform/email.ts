@@ -13,11 +13,26 @@ export interface EmailSender {
   send(options: SendEmailOptions): Promise<void>;
 }
 
+export class EmailDeliveryError extends Error {
+  public readonly provider: string;
+  public readonly statusCode?: number;
+
+  constructor(message: string, provider: string, statusCode?: number) {
+    super(message);
+    this.name = 'EmailDeliveryError';
+    this.provider = provider;
+    this.statusCode = statusCode;
+  }
+}
+
 /**
  * Development & fallback email sender that outputs message details to logs.
  */
 export class ConsoleEmailSender implements EmailSender {
   async send(options: SendEmailOptions): Promise<void> {
+    if (config.NODE_ENV === 'production') {
+      throw new EmailDeliveryError('ConsoleEmailSender cannot be used in production', 'console');
+    }
     logger.info(
       {
         to: options.to,
@@ -66,8 +81,9 @@ export class ResendEmailSender implements EmailSender {
   }
 
   async send(options: SendEmailOptions): Promise<void> {
+    let response: Response;
     try {
-      const response = await fetch('https://api.resend.com/emails', {
+      response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
@@ -81,18 +97,6 @@ export class ResendEmailSender implements EmailSender {
           html: options.html ?? (options.text ? `<p>${options.text}</p>` : undefined),
         }),
       });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        logger.error(
-          {
-            status: response.status,
-            error: errorText,
-            to: options.to,
-          },
-          'Failed to send email via Resend API',
-        );
-      }
     } catch (error) {
       logger.error(
         {
@@ -100,6 +104,25 @@ export class ResendEmailSender implements EmailSender {
           to: options.to,
         },
         'Network error during Resend email delivery',
+      );
+      throw new EmailDeliveryError(
+        error instanceof Error ? error.message : 'Network error during Resend email delivery',
+        'resend',
+      );
+    }
+
+    if (!response.ok) {
+      logger.error(
+        {
+          status: response.status,
+          to: options.to,
+        },
+        'Failed to send email via Resend API',
+      );
+      throw new EmailDeliveryError(
+        `Resend API returned non-2xx status code (${response.status})`,
+        'resend',
+        response.status,
       );
     }
   }
@@ -123,13 +146,14 @@ export class BrevoEmailSender implements EmailSender {
   }
 
   async send(options: SendEmailOptions): Promise<void> {
+    let response: Response;
     try {
       const fromStr = options.from ?? this.from;
       const match = fromStr.match(/^(?:([^<]+)\s*<)?([^>]+)>?$/);
       const senderName = match?.[1]?.trim() || 'Tany';
       const senderEmail = match?.[2]?.trim() || fromStr;
 
-      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      response = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: {
           'api-key': this.apiKey,
@@ -144,18 +168,6 @@ export class BrevoEmailSender implements EmailSender {
           htmlContent: options.html ?? (options.text ? `<p>${options.text}</p>` : undefined),
         }),
       });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        logger.error(
-          {
-            status: response.status,
-            error: errorText,
-            to: options.to,
-          },
-          'Failed to send email via Brevo API',
-        );
-      }
     } catch (error) {
       logger.error(
         {
@@ -163,6 +175,25 @@ export class BrevoEmailSender implements EmailSender {
           to: options.to,
         },
         'Network error during Brevo email delivery',
+      );
+      throw new EmailDeliveryError(
+        error instanceof Error ? error.message : 'Network error during Brevo email delivery',
+        'brevo',
+      );
+    }
+
+    if (!response.ok) {
+      logger.error(
+        {
+          status: response.status,
+          to: options.to,
+        },
+        'Failed to send email via Brevo API',
+      );
+      throw new EmailDeliveryError(
+        `Brevo API returned non-2xx status code (${response.status})`,
+        'brevo',
+        response.status,
       );
     }
   }
@@ -196,13 +227,29 @@ export function createEmailSender(options: EmailSenderFactoryOptions = {}): Emai
   }
 
   // If explicitly configured for Brevo
-  if (provider === 'brevo' && brevoApiKey && brevoApiKey.trim().length > 0) {
-    return new BrevoEmailSender({ apiKey: brevoApiKey, from });
+  if (provider === 'brevo') {
+    if (brevoApiKey && brevoApiKey.trim().length > 0) {
+      return new BrevoEmailSender({ apiKey: brevoApiKey, from });
+    }
+    if (env === 'production') {
+      throw new Error('Production email configuration missing Brevo API key');
+    }
   }
 
-  // Default to Resend if provider is resend (or default) and API key is provided
-  if (provider === 'resend' && resendApiKey && resendApiKey.trim().length > 0) {
-    return new ResendEmailSender({ apiKey: resendApiKey, from });
+  // If provider is resend (or default) and API key is provided
+  if (provider === 'resend') {
+    if (resendApiKey && resendApiKey.trim().length > 0) {
+      return new ResendEmailSender({ apiKey: resendApiKey, from });
+    }
+    if (env === 'production') {
+      throw new Error('Production email configuration missing Resend API key');
+    }
+  }
+
+  if (env === 'production') {
+    throw new Error(
+      `Production email provider "${provider}" is not permitted without valid credentials`,
+    );
   }
 
   if (env === 'test') {

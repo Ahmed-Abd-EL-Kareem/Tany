@@ -4,7 +4,7 @@ import { customers } from './customers.js';
 import { user } from './auth.js';
 
 export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'completed' | 'cancelled';
-export type CampaignChannel = 'whatsapp' | 'sms' | 'wallet';
+export type CampaignChannel = 'whatsapp' | 'wallet';
 export type CampaignSegmentType = 'all' | 'inactive_days' | 'near_reward';
 export type CampaignSendStatus =
   'pending' | 'sending' | 'sent' | 'failed' | 'awaiting_manual_action';
@@ -70,6 +70,8 @@ export const campaignSends = pgTable(
     errorMessage: text('error_message'),
     sentAt: timestamp('sent_at', { withTimezone: true }),
     claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    claimToken: text('claim_token'),
+    leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
     attemptCount: integer('attempt_count').default(0).notNull(),
     maxAttempts: integer('max_attempts').default(3).notNull(),
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
@@ -79,6 +81,7 @@ export const campaignSends = pgTable(
     index('campaign_sends_business_id_idx').on(table.businessId),
     index('campaign_sends_campaign_id_idx').on(table.campaignId),
     index('campaign_sends_customer_id_idx').on(table.customerId),
+    index('campaign_sends_status_lease_idx').on(table.status, table.leaseExpiresAt),
     uniqueIndex('campaign_sends_campaign_customer_unique').on(table.campaignId, table.customerId),
   ],
 );

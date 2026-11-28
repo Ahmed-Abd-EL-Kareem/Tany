@@ -65,6 +65,8 @@ describe('Manual WhatsApp Provider & Campaign Delivery Semantics (TNY-012 - Gate
       attemptCount: 0,
       maxAttempts: 3,
       nextAttemptAt: null,
+      claimToken: 'tok_manual_1',
+      leaseExpiresAt: new Date(),
       createdAt: new Date(),
     };
 
@@ -115,6 +117,7 @@ describe('Manual WhatsApp Provider & Campaign Delivery Semantics (TNY-012 - Gate
       'biz_1',
       'snd_manual_1',
       expect.stringContaining('https://wa.me/201012345678'),
+      'tok_manual_1',
     );
     expect(mockRepo.markSendSent).not.toHaveBeenCalled();
 

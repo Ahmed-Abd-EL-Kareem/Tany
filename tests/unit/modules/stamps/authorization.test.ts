@@ -320,5 +320,114 @@ describe('Stamps Service Authorization & Branch Isolation (TNY-003, TNY-004)', (
         }),
       ).rejects.toThrow(BadRequestError);
     });
+
+    it('rejects replaying a void transaction from an unauthorized branch (TNY-038)', async () => {
+      const managerBranchA: TenantContext = {
+        userId: 'usr_mgr_1',
+        businessId,
+        role: 'manager',
+        branchIds: ['brn_branch_a'],
+      };
+
+      // Void transaction exists at branch B
+      mockRepository.findByIdempotencyKey.mockResolvedValue({
+        id: 'tx_void_1',
+        businessId,
+        branchId: 'brn_branch_b',
+        cardId,
+        staffId: 'usr_staff_b',
+        type: 'void',
+        qty: 1,
+        metadata: { originalTransactionId: 'tx_stamp_1', reason: 'Customer error' },
+        idempotencyKey: 'idem_void_1',
+        createdAt: new Date(),
+      });
+
+      await expect(
+        service.voidStampTransaction(managerBranchA, 'tx_stamp_1', {
+          reason: 'Customer error',
+          idempotencyKey: 'idem_void_1',
+        }),
+      ).rejects.toThrow(ForbiddenError);
+    });
+
+    it('rejects replaying a stamp transaction through the void endpoint (TNY-038)', async () => {
+      const managerTenant: TenantContext = {
+        userId: 'usr_mgr_1',
+        businessId,
+        role: 'manager',
+        branchIds: [branchId],
+      };
+
+      mockRepository.findByIdempotencyKey.mockResolvedValue({
+        ...mockTx,
+        type: 'stamp',
+      });
+
+      await expect(
+        service.voidStampTransaction(managerTenant, 'tx_stamp_1', {
+          reason: 'Customer error',
+          idempotencyKey: 'idem_stamp_replayed_as_void',
+        }),
+      ).rejects.toThrow(BadRequestError);
+    });
+
+    it('rejects replaying a void key with a different original transaction ID (TNY-038)', async () => {
+      const managerTenant: TenantContext = {
+        userId: 'usr_mgr_1',
+        businessId,
+        role: 'manager',
+        branchIds: [branchId],
+      };
+
+      mockRepository.findByIdempotencyKey.mockResolvedValue({
+        id: 'tx_void_1',
+        businessId,
+        branchId,
+        cardId,
+        staffId: 'usr_mgr_1',
+        type: 'void',
+        qty: 1,
+        metadata: { originalTransactionId: 'tx_original_different', reason: 'Customer error' },
+        idempotencyKey: 'idem_void_diff',
+        createdAt: new Date(),
+      });
+
+      await expect(
+        service.voidStampTransaction(managerTenant, 'tx_original_requested', {
+          reason: 'Customer error',
+          idempotencyKey: 'idem_void_diff',
+        }),
+      ).rejects.toThrow(BadRequestError);
+    });
+
+    it('enforces branch authorization and transaction checks during cooldown recheck (TNY-038)', async () => {
+      const employeeOtherBranch: TenantContext = {
+        userId: 'usr_emp_1',
+        businessId,
+        role: 'employee',
+        branchIds: ['brn_alex_2'],
+      };
+
+      mockRedis.get.mockResolvedValue('1'); // In cooldown
+      // Initial idempotency check returns null
+      mockRepository.findByIdempotencyKey
+        .mockResolvedValueOnce(null)
+        // Cooldown recheck finds transaction at branch cairo (which caller is not authorized for)
+        .mockResolvedValueOnce({
+          ...mockTx,
+          branchId: 'brn_cairo_1',
+          type: 'stamp',
+        });
+
+      await expect(
+        service.issueStamps(employeeOtherBranch, {
+          cardId,
+          branchId: 'brn_cairo_1',
+          qty: 1,
+          idempotencyKey: 'idem_cooldown_cross_branch',
+        }),
+      ).rejects.toThrow(ForbiddenError);
+    });
   });
 });

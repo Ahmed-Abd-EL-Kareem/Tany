@@ -4,7 +4,7 @@ import {
   adminActivateSubscriptionHandler,
   adminGetBusinessSubscriptionHandler,
   adminCancelSubscriptionHandler,
-} from '@/modules/subscriptions/controller.js';
+} from '@/modules/subscriptions/index.js';
 
 export const adminSubscriptionsRouter = Router();
 
