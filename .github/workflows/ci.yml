@@ -117,22 +117,33 @@ jobs:
 
       - name: Start server in background for smoke testing (Finding N2)
         env:
+          NODE_ENV: development
           PORT: 4100
+          API_BASE_URL: http://127.0.0.1:4100
+          BETTER_AUTH_URL: http://127.0.0.1:4100
+          CORS_ORIGINS: http://localhost:3000
         run: |
           node dist/server.js &
           SERVER_PID=$!
           echo "SERVER_PID=$SERVER_PID" >> $GITHUB_ENV
+          READY=0
           for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:4100/health > /dev/null; then
+            if curl -sf http://127.0.0.1:4100/api/v1/health > /dev/null; then
               echo "Server is ready on port 4100"
+              READY=1
               break
             fi
             sleep 0.5
           done
+          if [ "$READY" -ne 1 ]; then
+            echo "Server failed to start within timeout"
+            exit 1
+          fi
 
       - name: Run deploy smoke tests against running server
         env:
           SMOKE_BASE_URL: http://127.0.0.1:4100
+          SMOKE_ORIGIN: http://localhost:3000
         run: npm run test:smoke
 
       - name: Stop background smoke server
@@ -140,6 +151,7 @@ jobs:
         run: |
           if [ -n "$SERVER_PID" ]; then
             kill $SERVER_PID || true
+            wait $SERVER_PID 2>/dev/null || true
           fi
 
       - name: Run integration tests
