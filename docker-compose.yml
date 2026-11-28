@@ -50,6 +50,7 @@ services:
       - path: .env
         required: false
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
       DATABASE_URL: postgres://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-tany}
       REDIS_URL: redis://redis:6379
     ports:

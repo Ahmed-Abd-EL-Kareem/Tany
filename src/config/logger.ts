@@ -45,17 +45,21 @@ export function createLogger(
   };
 
   if (isDev && !isTest) {
-    return pino({
-      ...baseConfig,
-      transport: {
-        target: 'pino-pretty',
-        options: {
-          colorize: true,
-          translateTime: 'SYS:standard',
-          ignore: 'pid,hostname',
+    try {
+      return pino({
+        ...baseConfig,
+        transport: {
+          target: 'pino-pretty',
+          options: {
+            colorize: true,
+            translateTime: 'SYS:standard',
+            ignore: 'pid,hostname',
+          },
         },
-      },
-    });
+      });
+    } catch {
+      return pino(baseConfig);
+    }
   }
 
   return pino(baseConfig);
