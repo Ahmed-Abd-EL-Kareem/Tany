@@ -45,10 +45,13 @@ export interface MessagingProvider {
 
 export interface MessagingFactoryOptions {
   env?: string;
-  provider?: 'console' | 'waha' | 'baileys' | 'cloudapi' | 'manual' | 'memory';
+  provider?: 'console' | 'waha' | 'baileys' | 'openwa' | 'cloudapi' | 'manual' | 'memory';
   whatsappCloudApiToken?: string;
   whatsappPhoneNumberId?: string;
   apiVersion?: string;
   wahaBaseUrl?: string;
   wahaApiKey?: string;
+  openwaBaseUrl?: string;
+  openwaApiKey?: string;
+  openwaSessionId?: string;
 }

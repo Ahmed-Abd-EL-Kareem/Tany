@@ -4,6 +4,7 @@ export * from './factory.js';
 export * from './providers/console.js';
 export * from './providers/memory.js';
 export * from './providers/waha.js';
+export * from './providers/openwa.js';
 export * from './providers/baileys.js';
 export * from './providers/cloudapi.js';
 export * from './providers/manual.js';

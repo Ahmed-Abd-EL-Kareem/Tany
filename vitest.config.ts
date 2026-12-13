@@ -7,8 +7,9 @@ export default defineConfig({
     environment: 'node',
     env: {
       NODE_ENV: 'test',
-      DATABASE_URL: 'postgres://app_test:app_test@localhost:5433/tany_test',
-      REDIS_URL: 'redis://localhost:6380',
+      DATABASE_URL:
+        process.env.TEST_DATABASE_URL || 'postgres://app_test:app_test@localhost:5433/tany_test',
+      REDIS_URL: process.env.TEST_REDIS_URL || 'redis://localhost:6380',
       BETTER_AUTH_SECRET: 'test_better_auth_secret_at_least_16_chars_long',
       CARD_TOKEN_SECRET: 'test_card_token_secret_at_least_16_chars_long',
       RESEND_API_KEY: '',

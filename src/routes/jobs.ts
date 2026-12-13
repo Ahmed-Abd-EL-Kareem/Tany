@@ -1,7 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { config } from '@/config/env.js';
-import { BadRequestError } from '@/platform/errors.js';
+import { BadRequestError, UnauthorizedError } from '@/platform/errors.js';
 import { getJobRunner, verifyQStashSignature, type JobRunner } from '@/platform/job-runner.js';
 import { registerRoute } from '@/platform/openapi.js';
 
@@ -37,10 +37,29 @@ registerRoute({
     'Internal webhook invoked by Upstash QStash to execute queued background tasks. Verified strictly using Upstash-Signature cryptographic signing keys.',
   tags: ['Internal'],
   request: {
+    headers: z.object({
+      'upstash-signature': z.string().openapi({
+        example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+        description: 'Upstash QStash cryptographic signature header for webhook verification',
+      }),
+      'x-request-id': z.string().optional().openapi({
+        example: 'req_01hy4abc123',
+        description: 'Request correlation ID',
+      }),
+    }),
     body: {
+      description: 'Signed background job dispatch payload',
       content: {
         'application/json': {
           schema: internalJobBodySchema,
+          example: {
+            type: 'wallet.update_card_object',
+            payload: {
+              businessId: 'biz_01hy4abc123',
+              cardId: 'crd_01hy4xyz789',
+              action: 'refresh_balance',
+            },
+          },
         },
       },
     },
@@ -82,9 +101,10 @@ export function createInternalJobsRouter(deps: InternalJobsRouterDeps = {}): Rou
         const signatureHeader = req.headers['upstash-signature'];
         const signature = Array.isArray(signatureHeader) ? signatureHeader[0] : signatureHeader;
         const reqWithRaw = req as Request & { rawBody?: Buffer };
-        const rawBody = reqWithRaw.rawBody
-          ? reqWithRaw.rawBody.toString('utf-8')
-          : JSON.stringify(req.body ?? {});
+        if (!reqWithRaw.rawBody) {
+          throw new UnauthorizedError('Missing raw request body for signature verification');
+        }
+        const rawBody = reqWithRaw.rawBody.toString('utf-8');
         const expectedUrl = `${config.API_BASE_URL.replace(/\/+$/, '')}/api/v1/internal/jobs`;
 
         await verify({ signature, rawBody, url: expectedUrl });

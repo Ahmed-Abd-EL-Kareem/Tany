@@ -76,6 +76,19 @@ Tany is structured as a **Modular Monolith** (`routes -> controller -> service -
 
 ---
 
+## Quick Start (Docker Compose)
+
+`docker-compose.yml` provides development-safe defaults (`NODE_ENV=development`, `JOB_RUNNER_BACKEND=memory`, `EMAIL_PROVIDER=console`, `MESSAGING_PROVIDER=console`) so a fresh clone boots cleanly even before creating `.env`:
+
+```bash
+cp .env.example .env        # optional: customize local dev variables
+docker compose up --build   # runs DB migrations and starts API on http://localhost:4000
+```
+
+Verify readiness with `GET http://localhost:4000/api/v1/health`. Production deployments use [docker-compose.prod.yml](docker-compose.prod.yml) with `.env.production.local` and `NODE_ENV=production`.
+
+---
+
 ## Development Scripts
 
 - `npm run dev`: Start local development server with watch reload (`tsx watch src/server.ts`).
@@ -88,6 +101,7 @@ Tany is structured as a **Modular Monolith** (`routes -> controller -> service -
 - `npm run test:integration`: Run full end-to-end integration test suites against test PostgreSQL/Redis (`vitest run tests/integration --fileParallelism=false`).
 - `npm run test:smoke`: Run the production/staging HTTP smoke flow (`tsx scripts/smoke-deploy.ts`).
 - `npm run test:load`: Run concurrency & latency benchmarks (`tsx scripts/load-test.ts`).
+- `npm run openapi:export`: Deterministically regenerate root `openapi.json` from the live route registry.
 
 ---
 
@@ -96,12 +110,13 @@ Tany is structured as a **Modular Monolith** (`routes -> controller -> service -
 Copy `.env.example` to `.env` and configure required variables:
 
 - **Databases:** `DATABASE_URL` (PostgreSQL 16; pooled URL with `sslmode=require` in production), `DATABASE_URL_UNPOOLED` (for migrations), `REDIS_URL` (`rediss://` TLS in production)
-- **Auth & Security:** `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `PII_ENCRYPTION_KEY` (64-hex), `QR_SIGNING_SECRET`, `CORS_ORIGINS`, `TRUST_PROXY`
+- **Auth & Security:** `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `PII_ENCRYPTION_KEY` (64-hex), `QR_SIGNING_SECRET`, `CORS_ORIGINS`, `TRUST_PROXY` (defaults to `1` for a single reverse proxy such as Render/Nginx; set to `0` if exposed directly without a trusted proxy to prevent `X-Forwarded-For` spoofing)
 - **Background Jobs:** `JOB_RUNNER_BACKEND` (`memory` dev-only | `postgres` | `qstash`). Production rejects `memory`. Optional QStash: `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`
 - **Cloudinary (Brand Assets):** `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
 - **Google Wallet:** `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_SA_EMAIL`, `GOOGLE_WALLET_PRIVATE_KEY`, `GOOGLE_WALLET_CLASS_PREFIX`, `GOOGLE_WALLET_CALLBACK_SECRET`
-- **Messaging:** `MESSAGING_PROVIDER` (`console` dev-only | `manual` | `cloudapi` | `wallet`). Production rejects `console`; requires explicit provider selection.
+- **Messaging:** `MESSAGING_PROVIDER` (`console` dev-only | `openwa` dev-only | `waha` dev-only | `manual` | `cloudapi`). Production rejects `console`, `openwa`, `waha`, and `baileys`; requires explicit provider selection.
   - When `MESSAGING_PROVIDER=cloudapi`: `WHATSAPP_CLOUD_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` are **required** in production. Optional: `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_GRAPH_API_VERSION` (default `v22.0`).
+  - When `MESSAGING_PROVIDER=openwa` (dev-only self-hosted [`rmyndharis/OpenWA`](https://github.com/rmyndharis/OpenWA) gateway): set `OPENWA_BASE_URL` (e.g. `http://localhost:2785`), optional `OPENWA_API_KEY`, and `OPENWA_SESSION_ID` (default `default`). Start the optional sidecar container with `docker compose --profile whatsapp up -d`.
 - **Smoke Testing:** `SMOKE_ORIGIN` — the frontend origin sent as the `Origin` header (defaults to first `CORS_ORIGINS` entry or `http://localhost:3000`). Override with `--origin <url>` CLI flag.
 - **Monitoring:** `SENTRY_DSN`, `RESEND_API_KEY`, `EMAIL_FROM`
 

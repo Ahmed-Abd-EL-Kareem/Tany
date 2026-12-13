@@ -49,6 +49,11 @@ jobs:
       - name: Run TypeScript typecheck
         run: npm run typecheck
 
+      - name: Verify OpenAPI spec is up to date
+        run: |
+          npm run openapi:export
+          git diff --exit-code openapi.json
+
       - name: Run hermetic unit tests (no services)
         run: npm run test:unit
 
@@ -174,6 +179,62 @@ jobs:
           context: .
           file: ./Dockerfile
           push: false
+          load: true
           tags: tany-api:ci-${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Verify production image runtime and dev-dep exclusion
+        run: |
+          NODE_VER=$(docker run --rm tany-api:ci-${{ github.sha }} node -v)
+          echo "Image Node version: $NODE_VER"
+          case "$NODE_VER" in
+            v22.*) ;;
+            *) echo "Expected Node v22.x, got $NODE_VER"; exit 1 ;;
+          esac
+          for pkg in typescript eslint prettier supertest; do
+            if docker run --rm tany-api:ci-${{ github.sha }} test -d "node_modules/$pkg"; then
+              echo "devDependency $pkg must not be present in production image"
+              exit 1
+            fi
+          done
+
+      - name: Setup Node.js for Compose smoke test
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies for Compose smoke test
+        run: npm ci
+
+      - name: Start fresh Docker Compose stack without .env
+        run: |
+          docker compose up -d --build
+          READY=0
+          for i in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:4000/api/v1/health > /dev/null; then
+              echo "Docker Compose API is ready on port 4000"
+              READY=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "Docker Compose API failed to become healthy within timeout"
+            exit 1
+          fi
+
+      - name: Run smoke test against Docker Compose stack
+        env:
+          SMOKE_BASE_URL: http://127.0.0.1:4000
+          SMOKE_ORIGIN: http://localhost:3000
+        run: npm run test:smoke
+
+      - name: Dump Docker Compose API logs on failure
+        if: failure()
+        run: docker compose logs api || true
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose down -v

@@ -1,5 +1,7 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { db, closeDb } from '@/db/client.js';
-import { config } from '@/config/env.js';
+import { config, isPlaceholderSecret } from '@/config/env.js';
 import { logger } from '@/config/logger.js';
 import { seedSuperadmin } from '@/modules/auth/index.js';
 import * as schema from '@/db/schema/index.js';
@@ -89,8 +91,25 @@ export async function seedPlans(): Promise<void> {
   logger.info('Baseline plans seeded successfully');
 }
 
+export function assertSafeSeedPassword(password: string, nodeEnv: string): void {
+  if (!password || typeof password !== 'string' || password.trim().length < 8) {
+    throw new Error('SUPERADMIN_PASSWORD must be at least 8 characters long');
+  }
+  if (isPlaceholderSecret(password)) {
+    if (nodeEnv !== 'development') {
+      throw new Error(
+        `Refusing to seed superadmin with a placeholder SUPERADMIN_PASSWORD when NODE_ENV="${nodeEnv}". Set an explicit non-placeholder SUPERADMIN_PASSWORD.`,
+      );
+    }
+    logger.warn(
+      'Seeding superadmin with a development placeholder password; never use this password outside local development.',
+    );
+  }
+}
+
 export async function runSeed(): Promise<void> {
   logger.info('Starting database seeding...');
+  assertSafeSeedPassword(config.SUPERADMIN_PASSWORD, config.NODE_ENV);
   try {
     const result = await seedSuperadmin({
       db,
@@ -108,11 +127,27 @@ export async function runSeed(): Promise<void> {
   }
 }
 
+export function isMainModule(): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    const currentFilePath = fileURLToPath(import.meta.url);
+    const invokedFilePath = path.resolve(process.argv[1]);
+    if (process.platform === 'win32') {
+      return currentFilePath.toLowerCase() === invokedFilePath.toLowerCase();
+    }
+    return currentFilePath === invokedFilePath;
+  } catch {
+    return false;
+  }
+}
+
 // Execute when invoked directly
-runSeed()
-  .then(() => {
-    process.exit(0);
-  })
-  .catch(() => {
-    process.exit(1);
-  });
+if (isMainModule()) {
+  runSeed()
+    .then(() => {
+      process.exit(0);
+    })
+    .catch(() => {
+      process.exit(1);
+    });
+}

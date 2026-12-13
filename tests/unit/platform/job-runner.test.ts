@@ -228,7 +228,13 @@ describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
       });
 
       const app = express();
-      app.use(express.json());
+      app.use(
+        express.json({
+          verify: (req, _res, buf) => {
+            (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+          },
+        }),
+      );
       app.use(
         '/api/v1',
         createInternalJobsRouter({
@@ -261,6 +267,34 @@ describe('Platform / JobRunner Abstraction (Step 10.2)', () => {
         .set('Upstash-Signature', 'valid_qstash_sig')
         .send({ type: 'unknown.type', payload: {} })
         .expect(400);
+    });
+
+    it('rejects /api/v1/internal/jobs with 401 when rawBody is missing', async () => {
+      const runner = new InProcessJobRunner();
+      const dispatched: unknown[] = [];
+      runner.registerHandler('campaign.send', async (payload) => {
+        dispatched.push(payload);
+      });
+
+      const app = express();
+      // Plain express.json() without verify rawBody capture
+      app.use(express.json());
+      app.use(
+        '/api/v1',
+        createInternalJobsRouter({
+          getRunner: () => runner,
+          verifySignature: async () => undefined,
+        }),
+      );
+      app.use(errorHandler);
+
+      await request(app)
+        .post('/api/v1/internal/jobs')
+        .set('Upstash-Signature', 'valid_qstash_sig')
+        .send({ type: 'campaign.send', payload: { campaignId: 'cmp_1' } })
+        .expect(401);
+
+      expect(dispatched).toEqual([]);
     });
   });
 

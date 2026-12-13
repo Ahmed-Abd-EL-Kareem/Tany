@@ -370,5 +370,33 @@ describe('Config / env validation', () => {
         }),
       ).toThrowError(/SENTRY_DSN must be a valid http\/https Sentry ingest URL/);
     });
+
+    it('supports MESSAGING_PROVIDER=openwa in development and rejects it in production', () => {
+      const devEmpty = parseEnv({
+        ...validBaseEnv,
+        MESSAGING_PROVIDER: 'openwa',
+        OPENWA_BASE_URL: '  ',
+      });
+      expect(devEmpty.MESSAGING_PROVIDER).toBe('openwa');
+      expect(devEmpty.OPENWA_BASE_URL).toBeUndefined();
+      expect(devEmpty.OPENWA_SESSION_ID).toBe('default');
+
+      const devConfigured = parseEnv({
+        ...validBaseEnv,
+        MESSAGING_PROVIDER: 'openwa',
+        OPENWA_BASE_URL: 'http://localhost:2785',
+        OPENWA_API_KEY: 'openwa_key',
+        OPENWA_SESSION_ID: 'tany-dev',
+      });
+      expect(devConfigured.OPENWA_BASE_URL).toBe('http://localhost:2785');
+      expect(devConfigured.OPENWA_SESSION_ID).toBe('tany-dev');
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          MESSAGING_PROVIDER: 'openwa',
+        }),
+      ).toThrowError(/MESSAGING_PROVIDER="openwa" is strictly prohibited in production/);
+    });
   });
 });

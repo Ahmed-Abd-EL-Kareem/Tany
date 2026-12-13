@@ -50,9 +50,15 @@ services:
       - path: .env
         required: false
     environment:
-      NODE_ENV: ${NODE_ENV:-production}
+      NODE_ENV: ${NODE_ENV:-development}
       DATABASE_URL: postgres://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-tany}
+      DATABASE_URL_UNPOOLED: postgres://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-tany}
       REDIS_URL: redis://redis:6379
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-tany_development_better_auth_secret_32_chars}
+      CARD_TOKEN_SECRET: ${CARD_TOKEN_SECRET:-tany_development_card_token_secret_32_chars}
+      JOB_RUNNER_BACKEND: ${JOB_RUNNER_BACKEND:-memory}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      MESSAGING_PROVIDER: ${MESSAGING_PROVIDER:-console}
     ports:
       - '${PORT:-4000}:4000'
     depends_on:
@@ -61,6 +67,19 @@ services:
       redis:
         condition: service_healthy
 
+  openwa:
+    profiles: ['whatsapp']
+    image: ghcr.io/rmyndharis/openwa:latest
+    restart: unless-stopped
+    stop_grace_period: 90s
+    environment:
+      ENGINE_TYPE: ${OPENWA_ENGINE_TYPE:-baileys}
+    ports:
+      - '127.0.0.1:${OPENWA_PORT:-2785}:2785'
+    volumes:
+      - openwadata:/app/data
+
 volumes:
   pgdata:
   redisdata:
+  openwadata:

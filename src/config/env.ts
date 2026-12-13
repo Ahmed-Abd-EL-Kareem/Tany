@@ -29,7 +29,7 @@ function isTlsRedisUrl(rawUrl: string): boolean {
   }
 }
 
-function isPlaceholderSecret(value: string): boolean {
+export function isPlaceholderSecret(value: string): boolean {
   const lower = value.trim().toLowerCase();
   return PLACEHOLDER_SECRET_PREFIXES.some((prefix) => lower.startsWith(prefix));
 }
@@ -71,7 +71,7 @@ export const envSchema = z
     LOCKOUT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
 
     MESSAGING_PROVIDER: z
-      .enum(['console', 'waha', 'baileys', 'cloudapi', 'manual'])
+      .enum(['console', 'waha', 'baileys', 'openwa', 'cloudapi', 'manual'])
       .default('console'),
     WHATSAPP_CLOUD_API_TOKEN: z.string().optional(),
     WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
@@ -80,6 +80,12 @@ export const envSchema = z
     WHATSAPP_GRAPH_API_VERSION: z.string().default('v22.0'),
     WAHA_BASE_URL: z.string().optional(),
     WAHA_API_KEY: z.string().optional(),
+    OPENWA_BASE_URL: z.preprocess(
+      (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+      z.string().url('OPENWA_BASE_URL must be a valid URL').optional(),
+    ),
+    OPENWA_API_KEY: z.string().optional(),
+    OPENWA_SESSION_ID: z.string().trim().min(1).default('default'),
 
     PHONE_OTP_ENABLED: z
       .preprocess((val) => val === 'true' || val === true, z.boolean())
@@ -209,7 +215,11 @@ export const envSchema = z
       });
     }
 
-    if (env.MESSAGING_PROVIDER === 'baileys' || env.MESSAGING_PROVIDER === 'waha') {
+    if (
+      env.MESSAGING_PROVIDER === 'baileys' ||
+      env.MESSAGING_PROVIDER === 'waha' ||
+      env.MESSAGING_PROVIDER === 'openwa'
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['MESSAGING_PROVIDER'],
