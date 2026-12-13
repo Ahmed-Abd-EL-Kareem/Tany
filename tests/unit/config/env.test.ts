@@ -172,6 +172,7 @@ describe('Config / env validation', () => {
       EMAIL_PROVIDER: 'resend',
       RESEND_API_KEY: 're_prod_secret_key_12345',
       JOB_RUNNER_BACKEND: 'postgres',
+      PHONE_OTP_ENABLED: 'true',
     };
 
     it('accepts valid Neon SSL and Upstash rediss:// URLs in production', () => {
@@ -328,6 +329,15 @@ describe('Config / env validation', () => {
           JOB_RUNNER_BACKEND: 'memory',
         }),
       ).toThrowError(/JOB_RUNNER_BACKEND=memory is not permitted in production/);
+    });
+
+    it('rejects PHONE_OTP_ENABLED=false in production (SEC-02)', () => {
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          PHONE_OTP_ENABLED: 'false',
+        }),
+      ).toThrowError(/PHONE_OTP_ENABLED must be true in production/);
     });
 
     it('validates QStash signing keys and token when JOB_RUNNER_BACKEND=qstash', () => {

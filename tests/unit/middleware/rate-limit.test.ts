@@ -158,6 +158,22 @@ describe('Middleware / Rate Limiter (Redis-backed)', () => {
     expect(res.body).toEqual({ success: true });
   });
 
+  it('fails closed with 503 SERVICE_UNAVAILABLE when failClosed is true and Redis errors (SEC-09)', async () => {
+    mockRedis.eval.mockRejectedValue(new Error('Redis connection refused'));
+
+    const limiter = createRateLimiter({
+      redisClient: mockRedis as unknown as Redis,
+      keyPrefix: 'auth',
+      failClosed: true,
+    });
+
+    const app = createTestApp(limiter);
+    const res = await request(app).get('/test');
+
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('SERVICE_UNAVAILABLE');
+  });
+
   it('bypasses rate limiting when skip returns true', async () => {
     const limiter = createRateLimiter({
       redisClient: mockRedis as unknown as Redis,

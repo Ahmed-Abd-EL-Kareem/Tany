@@ -165,6 +165,7 @@ describe('PublicJoinService', () => {
       } as unknown as ProgramsRepository;
 
       const mockCustomersService = {
+        getCustomerByPhone: vi.fn().mockResolvedValue(null),
         findOrCreateCustomer: vi.fn().mockResolvedValue({ customer: mockCustomer, isNew: true }),
       } as unknown as CustomersService;
 
@@ -206,12 +207,47 @@ describe('PublicJoinService', () => {
       expect(result.isNewCard).toBe(true);
     });
 
-    it('returns existing card when existing customer rejoins with same phone', async () => {
+    it('rejects unverified rejoin for existing customer without disclosing card or mutating consent (SEC-02)', async () => {
       const mockProgramsRepo = {
         findBySlug: vi.fn().mockResolvedValue(mockPublishedProgram),
       } as unknown as ProgramsRepository;
 
       const mockCustomersService = {
+        getCustomerByPhone: vi.fn().mockResolvedValue(mockCustomer),
+        findOrCreateCustomer: vi.fn(),
+      } as unknown as CustomersService;
+
+      const mockCardsService = {
+        issueOrGetCard: vi.fn(),
+      } as unknown as CardsService;
+
+      const service = new PublicJoinService({
+        programsRepository: mockProgramsRepo,
+        businessRepository: createMockBusinessRepo(),
+        customersService: mockCustomersService,
+        cardsService: mockCardsService,
+        phoneOtpEnabled: false,
+      });
+
+      await expect(
+        service.joinProgram('morning-coffee', {
+          name: 'Attacker',
+          phone: '+20 10 1234 5678',
+          marketingConsent: false,
+        }),
+      ).rejects.toThrow(BadRequestError);
+
+      expect(mockCustomersService.findOrCreateCustomer).not.toHaveBeenCalled();
+      expect(mockCardsService.issueOrGetCard).not.toHaveBeenCalled();
+    });
+
+    it('returns existing card when existing customer rejoins with verified phone ownership (SEC-02)', async () => {
+      const mockProgramsRepo = {
+        findBySlug: vi.fn().mockResolvedValue(mockPublishedProgram),
+      } as unknown as ProgramsRepository;
+
+      const mockCustomersService = {
+        getCustomerByPhone: vi.fn().mockResolvedValue(mockCustomer),
         findOrCreateCustomer: vi.fn().mockResolvedValue({ customer: mockCustomer, isNew: false }),
       } as unknown as CustomersService;
 
@@ -223,22 +259,87 @@ describe('PublicJoinService', () => {
         getBrand: vi.fn().mockResolvedValue(mockBrand),
       } as unknown as BrandService;
 
+      const mockOtpService = {
+        consumeVerification: vi.fn().mockResolvedValue(true),
+      };
+
       const service = new PublicJoinService({
         programsRepository: mockProgramsRepo,
         businessRepository: createMockBusinessRepo(),
         customersService: mockCustomersService,
         cardsService: mockCardsService,
         brandService: mockBrandService,
+        otpService: mockOtpService as unknown as PublicJoinService['otpService'],
+        phoneOtpEnabled: false,
       });
 
       const result = await service.joinProgram('morning-coffee', {
         name: 'أحمد محمود',
         phone: '+20 10 1234 5678', // Formatted
         marketingConsent: false,
+        verificationToken: 'valid_verified_token',
       });
 
+      expect(mockOtpService.consumeVerification).toHaveBeenCalledWith(
+        '+201012345678',
+        'join',
+        'valid_verified_token',
+      );
       expect(result.isNewCard).toBe(false);
       expect(result.card.publicId).toBe('crd_pub_random_123');
+    });
+
+    it('consumes verification token immediately when otpCode is submitted directly to joinProgram (SEC-02)', async () => {
+      const mockProgramsRepo = {
+        findBySlug: vi.fn().mockResolvedValue(mockPublishedProgram),
+      } as unknown as ProgramsRepository;
+
+      const mockCustomersService = {
+        getCustomerByPhone: vi.fn().mockResolvedValue(mockCustomer),
+        findOrCreateCustomer: vi.fn().mockResolvedValue({ customer: mockCustomer, isNew: false }),
+      } as unknown as CustomersService;
+
+      const mockCardsService = {
+        issueOrGetCard: vi.fn().mockResolvedValue({ card: mockCard, isNew: false }),
+      } as unknown as CardsService;
+
+      const mockBrandService = {
+        getBrand: vi.fn().mockResolvedValue(mockBrand),
+      } as unknown as BrandService;
+
+      const mockOtpService = {
+        verifyOtp: vi.fn().mockResolvedValue({
+          valid: true,
+          verificationToken: 'tok_direct_otp_123',
+          phone: '+201012345678',
+        }),
+        consumeVerification: vi.fn().mockResolvedValue(true),
+      };
+
+      const service = new PublicJoinService({
+        programsRepository: mockProgramsRepo,
+        businessRepository: createMockBusinessRepo(),
+        customersService: mockCustomersService,
+        cardsService: mockCardsService,
+        brandService: mockBrandService,
+        otpService: mockOtpService as unknown as PublicJoinService['otpService'],
+        phoneOtpEnabled: true,
+      });
+
+      const result = await service.joinProgram('morning-coffee', {
+        name: 'أحمد محمود',
+        phone: '01012345678',
+        marketingConsent: true,
+        otpCode: '123456',
+      });
+
+      expect(mockOtpService.verifyOtp).toHaveBeenCalledWith('+201012345678', '123456', 'join');
+      expect(mockOtpService.consumeVerification).toHaveBeenCalledWith(
+        '+201012345678',
+        'join',
+        'tok_direct_otp_123',
+      );
+      expect(result.isNewCard).toBe(false);
     });
 
     it('throws BadRequestError when honeypot field is filled by bot', async () => {
@@ -388,6 +489,7 @@ describe('PublicJoinService', () => {
       } as unknown as ProgramsRepository;
 
       const mockCustomersService = {
+        getCustomerByPhone: vi.fn().mockResolvedValue(null),
         findOrCreateCustomer: vi.fn().mockResolvedValue({ customer: mockCustomer, isNew: true }),
       } as unknown as CustomersService;
 
@@ -471,6 +573,116 @@ describe('PublicJoinService', () => {
       });
       expect(res.privacyPolicyVersion).toBe('2026-12-v3');
       expect(res.consentTextVersion).toBe('2026-12-v3');
+    });
+
+    it('rejects public re-opt-in (marketingConsent: true) without OTP proof (SEC-04)', async () => {
+      const mockCardsService = {
+        getCardByPublicId: vi.fn().mockResolvedValue(mockCard),
+      } as unknown as CardsService;
+
+      const mockCustomersService = {
+        getCustomerById: vi.fn().mockResolvedValue(mockCustomer),
+        updateConsent: vi.fn(),
+      } as unknown as CustomersService;
+
+      const service = new PublicJoinService({
+        cardsService: mockCardsService,
+        businessRepository: createMockBusinessRepo(),
+        customersService: mockCustomersService,
+      });
+
+      await expect(
+        service.updateCardConsent('crd_pub_random_123', {
+          marketingConsent: true,
+        }),
+      ).rejects.toThrow(BadRequestError);
+
+      expect(mockCustomersService.updateConsent).not.toHaveBeenCalled();
+    });
+
+    it('allows public re-opt-in with valid consent verificationToken and consumes token (SEC-04)', async () => {
+      const mockCardsService = {
+        getCardByPublicId: vi.fn().mockResolvedValue(mockCard),
+      } as unknown as CardsService;
+
+      const mockCustomersService = {
+        getCustomerById: vi.fn().mockResolvedValue(mockCustomer),
+        updateConsent: vi.fn().mockResolvedValue({
+          ...mockCustomer,
+          marketingConsent: true,
+        }),
+      } as unknown as CustomersService;
+
+      const mockOtpService = {
+        consumeVerification: vi.fn().mockResolvedValue(true),
+      };
+
+      const service = new PublicJoinService({
+        cardsService: mockCardsService,
+        businessRepository: createMockBusinessRepo(),
+        customersService: mockCustomersService,
+        otpService: mockOtpService as unknown as PublicJoinService['otpService'],
+      });
+
+      const res = await service.updateCardConsent('crd_pub_random_123', {
+        marketingConsent: true,
+        verificationToken: 'tok_consent_valid',
+      });
+
+      expect(mockOtpService.consumeVerification).toHaveBeenCalledWith(
+        mockCustomer.phone,
+        'consent',
+        'tok_consent_valid',
+      );
+      expect(mockCustomersService.updateConsent).toHaveBeenCalled();
+      expect(res.marketingConsent).toBe(true);
+    });
+
+    it('allows public re-opt-in with direct otpCode for purpose consent and consumes token (SEC-04)', async () => {
+      const mockCardsService = {
+        getCardByPublicId: vi.fn().mockResolvedValue(mockCard),
+      } as unknown as CardsService;
+
+      const mockCustomersService = {
+        getCustomerById: vi.fn().mockResolvedValue(mockCustomer),
+        updateConsent: vi.fn().mockResolvedValue({
+          ...mockCustomer,
+          marketingConsent: true,
+        }),
+      } as unknown as CustomersService;
+
+      const mockOtpService = {
+        verifyOtp: vi.fn().mockResolvedValue({
+          valid: true,
+          verificationToken: 'tok_consent_from_code',
+          phone: mockCustomer.phone,
+        }),
+        consumeVerification: vi.fn().mockResolvedValue(true),
+      };
+
+      const service = new PublicJoinService({
+        cardsService: mockCardsService,
+        businessRepository: createMockBusinessRepo(),
+        customersService: mockCustomersService,
+        otpService: mockOtpService as unknown as PublicJoinService['otpService'],
+      });
+
+      const res = await service.updateCardConsent('crd_pub_random_123', {
+        marketingConsent: true,
+        otpCode: '654321',
+      });
+
+      expect(mockOtpService.verifyOtp).toHaveBeenCalledWith(
+        mockCustomer.phone,
+        '654321',
+        'consent',
+      );
+      expect(mockOtpService.consumeVerification).toHaveBeenCalledWith(
+        mockCustomer.phone,
+        'consent',
+        'tok_consent_from_code',
+      );
+      expect(res.marketingConsent).toBe(true);
     });
   });
 });

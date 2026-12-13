@@ -1,5 +1,6 @@
 import {
   eq,
+  ne,
   and,
   or,
   gte,
@@ -30,6 +31,22 @@ export class MessageLogsRepository {
   async record(entry: NewMessageLog): Promise<MessageLog> {
     const [created] = await this.db.insert(schema.messageLogs).values(entry).returning();
     return created;
+  }
+
+  async updateStatusByExternalId(
+    externalId: string,
+    status: schema.MessageLogStatus,
+  ): Promise<number> {
+    // SEC-07: Monotonic status progression — terminal 'failed' state cannot revert to 'sent'
+    const updated = await this.db
+      .update(schema.messageLogs)
+      .set({ status })
+      .where(
+        and(eq(schema.messageLogs.externalId, externalId), ne(schema.messageLogs.status, 'failed')),
+      )
+      .returning({ id: schema.messageLogs.id });
+
+    return updated.length;
   }
 
   async countMonthlySent(businessId: string, now: Date = new Date()): Promise<number> {

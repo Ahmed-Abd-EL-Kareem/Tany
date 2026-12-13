@@ -6,7 +6,7 @@ import { eventBus as defaultEventBus, type TypedEventBus } from '@/platform/even
 import { recordVelocity } from '@/platform/anomaly.js';
 import { config } from '@/config/env.js';
 import { logger } from '@/config/logger.js';
-import { TooManyRequestsError } from '@/platform/errors.js';
+import { ServiceUnavailableError, TooManyRequestsError } from '@/platform/errors.js';
 
 export function hashLockoutIdentifier(identifier: string): string {
   return crypto.createHash('sha256').update(identifier.trim()).digest('hex').slice(0, 16);
@@ -109,6 +109,7 @@ export async function isLockedOut(
   redisClient: Redis,
   keyPrefix: string,
   identifier: string,
+  options?: { failClosed?: boolean },
 ): Promise<LockoutStatus> {
   const idHash = hashLockoutIdentifier(identifier);
   const activeKey = `rl:lockout:active:${keyPrefix}:${idHash}`;
@@ -126,6 +127,16 @@ export async function isLockedOut(
       retryAfterSeconds: 0,
     };
   } catch (error) {
+    if (options?.failClosed) {
+      logger.error(
+        { keyPrefix, err: error instanceof Error ? error.message : String(error) },
+        'Redis lockout check error on security-sensitive guard - failing closed',
+      );
+      throw new ServiceUnavailableError(
+        'Security verification service temporarily unavailable. Please retry shortly.',
+      );
+    }
+
     logger.warn(
       { keyPrefix, err: error instanceof Error ? error.message : String(error) },
       'Redis lockout check error - failing open to preserve service availability',
@@ -164,6 +175,7 @@ export interface LockoutGuardOptions {
   keyPrefix: string;
   keyGenerator: (req: Request) => string;
   message?: string;
+  failClosed?: boolean;
 }
 
 /**
@@ -173,18 +185,23 @@ export function createLockoutGuard(options: LockoutGuardOptions): RequestHandler
   const errorMessage =
     options.message ??
     'Account temporarily locked due to repeated failed attempts. Please try again later.';
+  const failClosed = options.failClosed ?? true;
 
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const redis = options.redisClient ?? getRedisClient();
-    const identifier = options.keyGenerator(req);
+    try {
+      const redis = options.redisClient ?? getRedisClient();
+      const identifier = options.keyGenerator(req);
 
-    const status = await isLockedOut(redis, options.keyPrefix, identifier);
-    if (status.locked) {
-      res.setHeader('Retry-After', Math.max(1, status.retryAfterSeconds));
-      next(new TooManyRequestsError(errorMessage));
-      return;
+      const status = await isLockedOut(redis, options.keyPrefix, identifier, { failClosed });
+      if (status.locked) {
+        res.setHeader('Retry-After', Math.max(1, status.retryAfterSeconds));
+        next(new TooManyRequestsError(errorMessage));
+        return;
+      }
+
+      next();
+    } catch (error) {
+      next(error);
     }
-
-    next();
   };
 }

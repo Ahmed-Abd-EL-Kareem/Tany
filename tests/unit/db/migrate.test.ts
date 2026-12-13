@@ -70,6 +70,7 @@ describe('DB Migration Module', () => {
       MESSAGING_PROVIDER: 'manual',
       EMAIL_PROVIDER: 'resend',
       RESEND_API_KEY: 're_production_test_api_key',
+      PHONE_OTP_ENABLED: 'true',
     };
 
     // When JOB_RUNNER_BACKEND is omitted in production, memory default is rejected

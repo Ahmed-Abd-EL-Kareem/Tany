@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSqlClient, createDb } from '@/db/client.js';
-import { config } from '@/config/env.js';
+import { getMigrationDatabaseUrl } from '@/config/migration-env.js';
 import { logger } from '@/config/logger.js';
 
 export function resolveMigrationsFolder(): string {
@@ -14,11 +14,10 @@ export function resolveMigrationsFolder(): string {
   return path.resolve(process.cwd(), 'src/db/migrations');
 }
 
-export async function runMigrations(
-  databaseUrl: string = config.DATABASE_URL_UNPOOLED || config.DATABASE_URL,
-): Promise<void> {
+export async function runMigrations(databaseUrl?: string): Promise<void> {
+  const targetUrl = databaseUrl ?? getMigrationDatabaseUrl();
   logger.info('Starting database migrations...');
-  const migrationClient = createSqlClient(databaseUrl, { max: 1 });
+  const migrationClient = createSqlClient(targetUrl, { max: 1 });
 
   try {
     const migrationDb = createDb(migrationClient);

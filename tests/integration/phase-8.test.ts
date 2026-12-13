@@ -11,6 +11,9 @@ import { FakeWalletClient, setWalletClientForTesting } from '@/modules/wallet/in
 import {
   BaileysMessagingProvider,
   createMessagingProvider,
+  messagingProvider,
+  MemoryMessagingProvider,
+  messageLogsRepository,
   type MessagingProvider,
 } from '@/modules/messaging/index.js';
 import {
@@ -232,10 +235,37 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
     expect(preview2.body.data.totalCount).toBe(1);
     expect(preview2.body.data.sample[0].phone).toBe('+201022222222');
 
-    // Customer One opts back in for subsequent quota test (making 2 consenting targets again)
+    // Unverified re-opt-in MUST be rejected with 400 (SEC-04)
+    await request(app)
+      .patch(`/api/v1/public/cards/${card1PublicId}/consent`)
+      .send({ marketingConsent: true })
+      .expect(400);
+
+    // Send OTP with purpose 'consent', verify, and opt back in
+    if (messagingProvider instanceof MemoryMessagingProvider) {
+      messagingProvider.clear();
+    }
+    await request(app)
+      .post('/api/v1/public/otp/send')
+      .send({ phone: '+201011111111', purpose: 'consent' })
+      .expect(200);
+
+    const otpMsg = (messagingProvider as MemoryMessagingProvider).sentMessages.at(-1)?.renderedBody;
+    const otpCode = otpMsg?.match(/\b(\d{6})\b/)?.[1];
+    expect(otpCode).toBeTruthy();
+
+    const verifyRes = await request(app)
+      .post('/api/v1/public/otp/verify')
+      .send({ phone: '+201011111111', code: otpCode, purpose: 'consent' })
+      .expect(200);
+
+    // Customer One opts back in with verified proof for subsequent quota test
     const optInRes = await request(app)
       .patch(`/api/v1/public/cards/${card1PublicId}/consent`)
-      .send({ marketingConsent: true });
+      .send({
+        marketingConsent: true,
+        verificationToken: verifyRes.body.data.verificationToken,
+      });
     expect(optInRes.status).toBe(200);
 
     // Verify consent_history audit trail recorded all transitions
@@ -530,5 +560,93 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
         message: 'Should fail',
       });
     expect(empCreate.status).toBe(403);
+  });
+
+  it('7. Serializes concurrent webhooks with FOR UPDATE and enforces monotonic message_logs state (SEC-07)', async () => {
+    const extId = 'wamid_sec07_integration_1';
+    const [ownerMember] = await db
+      .select({ userId: schema.member.userId })
+      .from(schema.member)
+      .where(eq(schema.member.organizationId, shopABusinessId))
+      .limit(1);
+
+    const [camp] = await db
+      .insert(schema.campaigns)
+      .values({
+        id: 'cmp_sec07_1',
+        businessId: shopABusinessId,
+        name: 'SEC-07 Monotonic Test',
+        message: 'Test {{name}}',
+        channel: 'whatsapp',
+        segmentType: 'all',
+        segmentConfig: {},
+        status: 'sending',
+        totalRecipients: 1,
+        successfulSends: 0,
+        failedSends: 0,
+        createdBy: ownerMember.userId,
+      })
+      .returning();
+
+    const [cust1] = await db
+      .select()
+      .from(schema.customers)
+      .where(eq(schema.customers.businessId, shopABusinessId))
+      .limit(1);
+
+    await db.insert(schema.campaignSends).values({
+      id: 'snd_sec07_1',
+      businessId: shopABusinessId,
+      campaignId: camp.id,
+      customerId: cust1.id,
+      phone: cust1.phone,
+      channel: 'whatsapp',
+      status: 'sending',
+      externalId: extId,
+    });
+
+    await db.insert(schema.messageLogs).values({
+      id: 'mlg_sec07_1',
+      businessId: shopABusinessId,
+      campaignId: camp.id,
+      customerId: cust1.id,
+      recipient: cust1.phone,
+      channel: 'whatsapp',
+      provider: 'cloudapi',
+      status: 'sent',
+      externalId: extId,
+    });
+
+    // Fire concurrent sent + failed webhooks and an out-of-order delayed sent webhook
+    await Promise.all([
+      campaignsRepository.transitionSendStatus({ externalId: extId, toStatus: 'sent' }),
+      campaignsRepository.transitionSendStatus({
+        externalId: extId,
+        toStatus: 'failed',
+        errorMessage: 'Blocked by recipient',
+      }),
+    ]);
+
+    await messageLogsRepository.updateStatusByExternalId(extId, 'failed');
+    await messageLogsRepository.updateStatusByExternalId(extId, 'sent');
+
+    const [finalSend] = await db
+      .select()
+      .from(schema.campaignSends)
+      .where(eq(schema.campaignSends.id, 'snd_sec07_1'));
+    expect(finalSend.status).toBe('failed');
+
+    const [finalCamp] = await db
+      .select()
+      .from(schema.campaigns)
+      .where(eq(schema.campaigns.id, camp.id));
+    expect(finalCamp.successfulSends).toBe(0);
+    expect(finalCamp.failedSends).toBe(1);
+
+    const [finalLog] = await db
+      .select()
+      .from(schema.messageLogs)
+      .where(eq(schema.messageLogs.id, 'mlg_sec07_1'));
+    expect(finalLog.status).toBe('failed');
   });
 });

@@ -1,6 +1,6 @@
 import { type Request, type Response, type NextFunction } from 'express';
 import crypto from 'node:crypto';
-import { config } from '@/config/env.js';
+import { config, type Env } from '@/config/env.js';
 import {
   impersonationService as defaultImpersonationService,
   type ImpersonationService,
@@ -16,7 +16,10 @@ function signCookieValue(value: string, secret: string): string {
 
 export function createAdminImpersonateUserHandler(
   service: ImpersonationService = defaultImpersonationService,
+  env: Pick<Env, 'NODE_ENV' | 'BETTER_AUTH_SECRET'> = config,
 ) {
+  const isProduction = env.NODE_ENV === 'production';
+
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const superadminId = req.user?.id;
@@ -31,9 +34,10 @@ export function createAdminImpersonateUserHandler(
       });
 
       // Set signed cookie for Better Auth session token
-      const signedCookie = signCookieValue(result.sessionToken, config.BETTER_AUTH_SECRET);
+      const signedCookie = signCookieValue(result.sessionToken, env.BETTER_AUTH_SECRET);
       res.cookie('tany.session_token', signedCookie, {
         httpOnly: true,
+        secure: isProduction,
         sameSite: 'lax',
         path: '/',
         expires: new Date(result.expiresAt),
@@ -48,7 +52,10 @@ export function createAdminImpersonateUserHandler(
 
 export function createAdminStopImpersonatingHandler(
   service: ImpersonationService = defaultImpersonationService,
+  env: Pick<Env, 'NODE_ENV'> = config,
 ) {
+  const isProduction = env.NODE_ENV === 'production';
+
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const actorId = req.user?.id;
@@ -68,7 +75,12 @@ export function createAdminStopImpersonatingHandler(
 
       const result = await service.stopImpersonating(token, actorId);
 
-      res.clearCookie('tany.session_token', { path: '/' });
+      res.clearCookie('tany.session_token', {
+        path: '/',
+        httpOnly: true,
+        secure: isProduction,
+        sameSite: 'lax',
+      });
       res.status(200).json({ data: result });
     } catch (error) {
       next(error);

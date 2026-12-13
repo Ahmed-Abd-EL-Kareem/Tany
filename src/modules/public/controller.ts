@@ -72,6 +72,8 @@ export function createUpdatePublicCardConsentHandler(service: PublicJoinService 
         source: req.body.source,
         privacyPolicyVersion: req.body.privacyPolicyVersion,
         consentTextVersion: req.body.consentTextVersion,
+        otpCode: req.body.otpCode,
+        verificationToken: req.body.verificationToken,
         ipAddress: req.ip || undefined,
         userAgent: req.headers['user-agent'],
       });

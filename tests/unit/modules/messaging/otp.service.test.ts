@@ -35,6 +35,39 @@ describe('OtpService (Step 8.3)', () => {
         const item = mockRedisStorage.get(key);
         return item ? item.ttl : -2;
       }),
+      eval: vi.fn(async (script: string, _numKeys: number, key: string, arg1: string | number) => {
+        if (script.includes('attemptsStr')) {
+          const item = mockRedisStorage.get(key);
+          if (!item) return [-1, ''];
+          try {
+            const parsed = JSON.parse(item.value) as { hash: string; attempts: number };
+            const maxAttempts = Number(arg1);
+            if (parsed.attempts >= maxAttempts) {
+              mockRedisStorage.delete(key);
+              return [-2, ''];
+            }
+            const nextAttempts = parsed.attempts + 1;
+            if (nextAttempts >= maxAttempts) {
+              mockRedisStorage.delete(key);
+            } else {
+              mockRedisStorage.set(key, {
+                value: JSON.stringify({ hash: parsed.hash, attempts: nextAttempts }),
+                ttl: item.ttl,
+              });
+            }
+            return [1, parsed.hash];
+          } catch {
+            mockRedisStorage.delete(key);
+            return [-1, ''];
+          }
+        }
+        // CONSUME_VERIFICATION_LUA
+        const item = mockRedisStorage.get(key);
+        if (!item) return 0;
+        const expectedToken = String(arg1 ?? '');
+        if (expectedToken !== '' && item.value !== expectedToken) return 0;
+        return mockRedisStorage.delete(key) ? 1 : 0;
+      }),
     };
 
     mockProvider = {
@@ -225,6 +258,37 @@ describe('OtpService (Step 8.3)', () => {
 
       // Status is now unverified
       expect(await otpService.isPhoneVerified('01012345678', 'join')).toBe(false);
+    });
+
+    it('uses atomic eval for concurrent attempt counting and single-use verification consumption (SEC-05)', async () => {
+      await otpService.sendOtp('01012345678', 'join');
+
+      // Fire 5 concurrent verification requests with wrong codes; maxAttempts is 3
+      const wrongResults = await Promise.allSettled([
+        otpService.verifyOtp('01012345678', '000001', 'join'),
+        otpService.verifyOtp('01012345678', '000002', 'join'),
+        otpService.verifyOtp('01012345678', '000003', 'join'),
+        otpService.verifyOtp('01012345678', '000004', 'join'),
+        otpService.verifyOtp('01012345678', '000005', 'join'),
+      ]);
+      expect(wrongResults.every((r) => r.status === 'rejected')).toBe(true);
+      expect(mockRedisStorage.has('otp:join:+201012345678')).toBe(false);
+
+      // Reset cooldown & request fresh OTP for concurrent token replay test
+      mockRedisStorage.clear();
+      await otpService.sendOtp('01012345678', 'consent');
+      const consentCode = String(sentMessages[1]?.vars?.code);
+      const { verificationToken } = await otpService.verifyOtp(
+        '01012345678',
+        consentCode,
+        'consent',
+      );
+
+      const consumeResults = await Promise.all([
+        otpService.consumeVerification('01012345678', 'consent', verificationToken),
+        otpService.consumeVerification('01012345678', 'consent', verificationToken),
+      ]);
+      expect(consumeResults.filter(Boolean)).toHaveLength(1);
     });
   });
 });

@@ -163,19 +163,25 @@ describe('CampaignsRepository / Leases, Fencing & Atomic Transitions (TNY-039, T
     let successfulCount = 0;
     let failedCount = 0;
 
+    const lockModes: string[] = [];
     const customTxDb = {
       select: vi.fn(() => ({
         from: vi.fn(() => ({
           where: vi.fn(() => ({
-            limit: vi.fn(async () => [
-              {
-                id: 'snd_test_transition',
-                businessId,
-                campaignId,
-                status: currentSendStatus,
-                externalId: 'wamid_123',
-              },
-            ]),
+            limit: vi.fn(() => ({
+              for: vi.fn(async (mode: string) => {
+                lockModes.push(mode);
+                return [
+                  {
+                    id: 'snd_test_transition',
+                    businessId,
+                    campaignId,
+                    status: currentSendStatus,
+                    externalId: 'wamid_123',
+                  },
+                ];
+              }),
+            })),
           })),
         })),
       })),
@@ -249,5 +255,6 @@ describe('CampaignsRepository / Leases, Fencing & Atomic Transitions (TNY-039, T
     expect(res4.transitioned).toBe(false);
     expect(successfulCount).toBe(0);
     expect(failedCount).toBe(1);
+    expect(lockModes).toEqual(['update', 'update', 'update', 'update']);
   });
 });

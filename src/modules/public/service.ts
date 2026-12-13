@@ -154,26 +154,44 @@ export class PublicJoinService {
     // 3. Normalize Egyptian phone number
     const normalizedPhone = normalizeEgyptianPhone(input.phone);
 
-    // Optional Phone OTP Verification (feature-flagged)
+    // Phone OTP Verification (required globally when PHONE_OTP_ENABLED=true, and always required to claim an existing customer/card)
     const isOtpRequired =
       this.phoneOtpEnabled !== undefined ? this.phoneOtpEnabled : config.PHONE_OTP_ENABLED;
-    if (isOtpRequired) {
-      let isVerified = false;
+    let isVerified = false;
 
-      if (input.verificationToken) {
-        isVerified = await this.otpService.consumeVerification(
+    if (input.verificationToken) {
+      isVerified = await this.otpService.consumeVerification(
+        normalizedPhone,
+        'join',
+        input.verificationToken,
+      );
+    } else if (input.otpCode) {
+      const result = await this.otpService.verifyOtp(normalizedPhone, input.otpCode, 'join');
+      isVerified = result.valid;
+      if (result.valid && typeof this.otpService.consumeVerification === 'function') {
+        await this.otpService.consumeVerification(
           normalizedPhone,
           'join',
-          input.verificationToken,
+          result.verificationToken,
         );
-      } else if (input.otpCode) {
-        const result = await this.otpService.verifyOtp(normalizedPhone, input.otpCode, 'join');
-        isVerified = result.valid;
       }
+    }
 
-      if (!isVerified) {
+    if (isOtpRequired && !isVerified) {
+      throw new BadRequestError(
+        'Phone verification is required. Please verify your phone number via OTP.',
+      );
+    }
+
+    // SEC-02: Never disclose or mutate an existing customer/card without verified phone ownership
+    if (!isVerified && typeof this.customersService.getCustomerByPhone === 'function') {
+      const existingCustomer = await this.customersService.getCustomerByPhone(
+        program.businessId,
+        normalizedPhone,
+      );
+      if (existingCustomer && !existingCustomer.deletedAt) {
         throw new BadRequestError(
-          'Phone verification is required. Please verify your phone number via OTP.',
+          'Phone verification is required to access or update an existing loyalty account.',
         );
       }
     }
@@ -196,6 +214,12 @@ export class PublicJoinService {
       programId: program.id,
       customerId: customer.id,
     });
+
+    if (!isNew && !isVerified) {
+      throw new BadRequestError(
+        'Phone verification is required to access or update an existing loyalty account.',
+      );
+    }
 
     // 6. Fetch shop brand details
     const brand = await this.brandService.getBrand(program.businessId);
@@ -272,6 +296,8 @@ export class PublicJoinService {
       source?: string;
       privacyPolicyVersion?: string;
       consentTextVersion?: string;
+      otpCode?: string;
+      verificationToken?: string;
       ipAddress?: string;
       userAgent?: string;
     },
@@ -290,6 +316,43 @@ export class PublicJoinService {
     const business = await this.businessRepository.findById(card.businessId);
     if (business && business.status === 'suspended') {
       throw new BusinessSuspendedError();
+    }
+
+    // SEC-04: Opting in (marketingConsent: true) via public link requires OTP proof of phone ownership.
+    // Opting out (marketingConsent: false) remains frictionless.
+    if (input.marketingConsent === true) {
+      const customer = await this.customersService.getCustomerById(
+        card.businessId,
+        card.customerId,
+      );
+      if (!customer || customer.deletedAt) {
+        throw new NotFoundError('Customer not found');
+      }
+
+      let isVerified = false;
+      if (input.verificationToken) {
+        isVerified = await this.otpService.consumeVerification(
+          customer.phone,
+          'consent',
+          input.verificationToken,
+        );
+      } else if (input.otpCode) {
+        const verifyRes = await this.otpService.verifyOtp(customer.phone, input.otpCode, 'consent');
+        isVerified = verifyRes.valid;
+        if (verifyRes.valid && typeof this.otpService.consumeVerification === 'function') {
+          await this.otpService.consumeVerification(
+            customer.phone,
+            'consent',
+            verifyRes.verificationToken,
+          );
+        }
+      }
+
+      if (!isVerified) {
+        throw new BadRequestError(
+          'Phone verification via OTP is required to opt in to marketing messages.',
+        );
+      }
     }
 
     const updated = await this.customersService.updateConsent(card.businessId, card.customerId, {

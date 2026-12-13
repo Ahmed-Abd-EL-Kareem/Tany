@@ -210,5 +210,36 @@ describe('Brute-Force Lockout Protection', () => {
       expect(res.body.error.message).toContain('Account temporarily locked');
       expect(res.headers['retry-after']).toBe('450');
     });
+
+    it('fails closed with 503 SERVICE_UNAVAILABLE by default when Redis errors (SEC-09)', async () => {
+      mockRedis.ttl.mockRejectedValue(new Error('Redis unavailable'));
+
+      const guard = createLockoutGuard({
+        redisClient: mockRedis as unknown as Redis,
+        keyPrefix: 'auth',
+        keyGenerator: (req) => req.body?.email ?? 'unknown',
+      });
+
+      const app = createTestApp(guard);
+      const res = await request(app).post('/login').send({ email: 'user@example.com' }).expect(503);
+
+      expect(res.body.error.code).toBe('SERVICE_UNAVAILABLE');
+    });
+
+    it('allows request when failClosed is explicitly set to false and Redis errors', async () => {
+      mockRedis.ttl.mockRejectedValue(new Error('Redis unavailable'));
+
+      const guard = createLockoutGuard({
+        redisClient: mockRedis as unknown as Redis,
+        keyPrefix: 'auth',
+        keyGenerator: (req) => req.body?.email ?? 'unknown',
+        failClosed: false,
+      });
+
+      const app = createTestApp(guard);
+      const res = await request(app).post('/login').send({ email: 'user@example.com' }).expect(200);
+
+      expect(res.body.success).toBe(true);
+    });
   });
 });

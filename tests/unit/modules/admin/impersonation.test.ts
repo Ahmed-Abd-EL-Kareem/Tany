@@ -376,6 +376,7 @@ describe('Superadmin Impersonation (Step 7.6)', () => {
       currentUser: User | null,
       service: ImpersonationService,
       currentSession: Session = regularSession,
+      nodeEnv: 'development' | 'test' | 'production' = 'test',
     ) => {
       const app = express();
       app.use(express.json());
@@ -387,10 +388,15 @@ describe('Superadmin Impersonation (Step 7.6)', () => {
         ) as unknown as AuthMiddlewareOptions['auth'],
       };
 
+      const envConfig = {
+        NODE_ENV: nodeEnv,
+        BETTER_AUTH_SECRET: 'test_better_auth_secret_32_characters_ok',
+      };
+
       app.post(
         '/api/v1/admin/impersonate/stop',
         requireAuth(authOpts),
-        createAdminStopImpersonatingHandler(service),
+        createAdminStopImpersonatingHandler(service, envConfig),
       );
 
       app.post(
@@ -398,7 +404,7 @@ describe('Superadmin Impersonation (Step 7.6)', () => {
         requireAuth(authOpts),
         requireSuperadmin,
         validateBody(impersonateUserBodySchema),
-        createAdminImpersonateUserHandler(service),
+        createAdminImpersonateUserHandler(service, envConfig),
       );
 
       app.use(errorHandler);
@@ -506,6 +512,38 @@ describe('Superadmin Impersonation (Step 7.6)', () => {
         'usr_merchant_1',
       );
       expect(res.headers['set-cookie']).toBeDefined();
+    });
+
+    it('sets Secure flag on impersonation session cookie in production and clears with matching attributes (SEC-08)', async () => {
+      const prodStartApp = buildTestApp(
+        superadminUser,
+        mockService as unknown as ImpersonationService,
+        regularSession,
+        'production',
+      );
+
+      const startRes = await request(prodStartApp)
+        .post('/api/v1/admin/impersonate/usr_merchant_1')
+        .send({ reason: 'Production support investigation' })
+        .expect(200);
+
+      const startCookies = startRes.headers['set-cookie'] as unknown as string[];
+      expect(
+        startCookies.some((c) => c.includes('tany.session_token=') && c.includes('; Secure')),
+      ).toBe(true);
+
+      const prodStopApp = buildTestApp(
+        targetMerchantUser,
+        mockService as unknown as ImpersonationService,
+        impersonatedSession,
+        'production',
+      );
+
+      const stopRes = await request(prodStopApp).post('/api/v1/admin/impersonate/stop').expect(200);
+      const stopCookies = stopRes.headers['set-cookie'] as unknown as string[];
+      expect(
+        stopCookies.some((c) => c.includes('tany.session_token=;') && c.includes('; Secure')),
+      ).toBe(true);
     });
   });
 });

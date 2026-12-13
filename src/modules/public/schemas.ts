@@ -76,7 +76,7 @@ export const requestOtpBodySchema = z
       .max(30, 'Phone number cannot exceed 30 characters')
       .regex(SAFE_PHONE_CHARS_REGEX, 'Phone number contains invalid characters')
       .openapi({ example: '01012345678' }),
-    purpose: z.enum(['join']).default('join').openapi({ example: 'join' }),
+    purpose: z.enum(['join', 'consent']).default('join').openapi({ example: 'join' }),
     website: z
       .string()
       .max(500)
@@ -101,7 +101,7 @@ export const verifyOtpBodySchema = z
       .trim()
       .regex(/^\d{6}$/, 'Verification code must be 6 digits')
       .openapi({ example: '123456' }),
-    purpose: z.enum(['join']).default('join').openapi({ example: 'join' }),
+    purpose: z.enum(['join', 'consent']).default('join').openapi({ example: 'join' }),
   })
   .strict();
 
@@ -207,6 +207,26 @@ export const updateConsentBodySchema = z
     source: z.string().trim().min(1).max(50).optional().openapi({ example: 'card_page' }),
     privacyPolicyVersion: policyVersionSchema.optional(),
     consentTextVersion: policyVersionSchema.optional(),
+    otpCode: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, 'OTP code must be 6 digits')
+      .optional()
+      .openapi({
+        example: '123456',
+        description:
+          '6-digit OTP code verified for purpose "consent" (required when setting marketingConsent: true)',
+      }),
+    verificationToken: z
+      .string()
+      .trim()
+      .max(500, 'Verification token too long')
+      .optional()
+      .openapi({
+        example: 'token_123',
+        description:
+          'Verification token from /public/otp/verify with purpose "consent" (required when setting marketingConsent: true)',
+      }),
   })
   .strict();
 

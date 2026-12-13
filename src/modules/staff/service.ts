@@ -64,6 +64,19 @@ export class StaffService {
     }
   }
 
+  private async isSharedOrPrivilegedUser(userId: string): Promise<boolean> {
+    const [membershipCount, userRole] = await Promise.all([
+      typeof this.repository.countUserMemberships === 'function'
+        ? this.repository.countUserMemberships(userId)
+        : Promise.resolve(1),
+      typeof this.repository.findUserRole === 'function'
+        ? this.repository.findUserRole(userId)
+        : Promise.resolve('user'),
+    ]);
+
+    return userRole === 'superadmin' || membershipCount > 1;
+  }
+
   async listStaff(
     query: ListStaffQuery,
   ): Promise<{ data: StaffProfileDto[]; meta: PaginationMeta }> {
@@ -220,7 +233,12 @@ export class StaffService {
     }
 
     if (input.isActive === false) {
-      await this.repository.revokeSessions(current.userId);
+      const sharedOrPrivileged = await this.isSharedOrPrivilegedUser(current.userId);
+      if (sharedOrPrivileged) {
+        await this.repository.revokeSessions(current.userId, context.businessId);
+      } else {
+        await this.repository.revokeSessions(current.userId);
+      }
       await this.auditService.record({
         action: 'staff.deactivated',
         target: staffId,
@@ -258,6 +276,13 @@ export class StaffService {
     }
 
     this.assertManagerScope(context, current.branchIds, current.role);
+
+    // SEC-01: Prevent tenant-level manager/owner from taking over a globally shared account
+    if (await this.isSharedOrPrivilegedUser(current.userId)) {
+      throw new ForbiddenError(
+        'Cannot reset password for a user with access to multiple businesses or platform privileges; the user must use self-service password recovery',
+      );
+    }
 
     const hashedPassword = await this.passwordHasher(input.newPassword);
     await this.repository.updatePassword(current.userId, hashedPassword);

@@ -5,9 +5,11 @@ import crypto from 'node:crypto';
 import {
   createJoinIpRateLimiter,
   createJoinPhoneRateLimiter,
+  createOtpVerifyPhoneRateLimiter,
   createPublicCardRateLimiter,
   JOIN_IP_MAX,
   JOIN_PHONE_MAX,
+  OTP_VERIFY_PHONE_MAX,
   PUBLIC_CARD_MAX,
 } from '@/modules/public/rate-limit.js';
 import { errorHandler } from '@/middleware/error-handler.js';
@@ -246,6 +248,69 @@ describe('Public Join Abuse Protection & Rate Limiting', () => {
 
       expect(endpoint?.responses?.['429']).toBeDefined();
       expect(endpoint?.responses?.['429']?.description).toContain('Too many card view requests');
+    });
+  });
+
+  describe('createOtpVerifyPhoneRateLimiter & SEC-09 Fail-Closed Behavior', () => {
+    it('normalizes phone number for rl:otp_verify_phone and enforces OTP_VERIFY_PHONE_MAX', async () => {
+      mockRedis.eval.mockResolvedValue([OTP_VERIFY_PHONE_MAX + 1, 120000]);
+
+      const limiter = createOtpVerifyPhoneRateLimiter({
+        redisClient: mockRedis as unknown as Redis,
+      });
+
+      const app = express();
+      app.use(express.json());
+      app.use(limiter);
+      app.post('/otp/verify', (_req: Request, res: Response) => res.json({ success: true }));
+      app.use(errorHandler);
+
+      const res = await request(app)
+        .post('/otp/verify')
+        .send({ phone: '+20 10 1234 5678', code: '123456' })
+        .expect(429);
+
+      expect(mockRedis.eval).toHaveBeenCalledWith(
+        expect.any(String),
+        1,
+        `rl:otp_verify_phone:${phoneHash('+201012345678')}`,
+        expect.any(Number),
+      );
+      expect(res.body.error.code).toBe('TOO_MANY_REQUESTS');
+    });
+
+    it('fails closed (503 SERVICE_UNAVAILABLE) when Redis errors on IP/phone/OTP limiters (SEC-09)', async () => {
+      mockRedis.eval.mockRejectedValue(new Error('Redis connection lost'));
+
+      for (const factory of [
+        createJoinIpRateLimiter,
+        createJoinPhoneRateLimiter,
+        createOtpVerifyPhoneRateLimiter,
+      ]) {
+        const app = express();
+        app.use(express.json());
+        app.use(factory({ redisClient: mockRedis as unknown as Redis }));
+        app.post('/sensitive', (_req: Request, res: Response) => res.json({ ok: true }));
+        app.use(errorHandler);
+
+        const res = await request(app)
+          .post('/sensitive')
+          .send({ phone: '01012345678' })
+          .expect(503);
+        expect(res.body.error.code).toBe('SERVICE_UNAVAILABLE');
+      }
+    });
+
+    it('continues to fail open (200 OK) for public card read rate limiter on Redis errors', async () => {
+      mockRedis.eval.mockRejectedValue(new Error('Redis connection lost'));
+
+      const app = express();
+      app.use(createPublicCardRateLimiter({ redisClient: mockRedis as unknown as Redis }));
+      app.get('/cards/:id', (_req: Request, res: Response) => res.json({ ok: true }));
+      app.use(errorHandler);
+
+      const res = await request(app).get('/cards/crd_123').expect(200);
+      expect(res.body).toEqual({ ok: true });
     });
   });
 });

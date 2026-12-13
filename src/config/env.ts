@@ -270,6 +270,14 @@ export const envSchema = z
       }
     }
 
+    if (!env.PHONE_OTP_ENABLED) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['PHONE_OTP_ENABLED'],
+        message: 'PHONE_OTP_ENABLED must be true in production to protect existing customer cards',
+      });
+    }
+
     if (env.EMAIL_PROVIDER === 'console') {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

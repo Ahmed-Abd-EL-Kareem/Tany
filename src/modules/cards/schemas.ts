@@ -19,7 +19,8 @@ export const cardsLookupQuerySchema = z
     }),
     branchId: z.string().trim().optional().openapi({
       example: 'brn_main_1',
-      description: 'Optional branch ID for staff terminal context',
+      description:
+        'Branch ID for staff terminal context (required for employee and manager roles; optional for owner/superadmin)',
     }),
   })
   .superRefine((data, ctx) => {

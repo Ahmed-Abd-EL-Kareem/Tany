@@ -51,7 +51,7 @@ jobs:
             DRY_RUN="false"
           else
             ENV_NAME="staging"
-            DRY_RUN="false"
+            DRY_RUN="true"
           fi
           TAG="${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::7}"
           IMAGE_LOWER="$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
@@ -158,13 +158,8 @@ jobs:
           NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
         run: |
           if [[ -z "$NEON_API_KEY" || -z "$NEON_PROJECT_ID" ]]; then
-            if [[ "${{ needs.resolve-target.outputs.environment }}" == "production" ]]; then
-              echo "::error::NEON_API_KEY and NEON_PROJECT_ID secrets are required for production pre-migration recovery branch."
-              exit 1
-            else
-              echo "::warning::NEON_API_KEY or NEON_PROJECT_ID not configured; skipping Neon recovery branch creation for staging."
-              exit 0
-            fi
+            echo "::error::NEON_API_KEY and NEON_PROJECT_ID secrets are required before running live migrations."
+            exit 1
           fi
           PARENT_BRANCH="${{ secrets.NEON_PARENT_BRANCH || (needs.resolve-target.outputs.environment == 'production' && 'main' || 'staging') }}"
           npx --yes neon@9.10.0 branches create \
@@ -183,23 +178,12 @@ jobs:
         if: needs.resolve-target.outputs.dry_run != 'true'
         env:
           NODE_ENV: production
-          JOB_RUNNER_BACKEND: postgres
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
-          REDIS_URL: ${{ secrets.REDIS_URL }}
-          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-          CARD_TOKEN_SECRET: ${{ secrets.CARD_TOKEN_SECRET }}
-          SUPERADMIN_PASSWORD: ${{ secrets.SUPERADMIN_PASSWORD }}
-          MESSAGING_PROVIDER: manual
         run: |
           if [[ -z "$DATABASE_URL" && -z "$DATABASE_URL_UNPOOLED" ]]; then
-            if [[ "${{ needs.resolve-target.outputs.environment }}" == "production" ]]; then
-              echo "::error::DATABASE_URL or DATABASE_URL_UNPOOLED secret is not configured for production migration."
-              exit 1
-            else
-              echo "::warning::DATABASE_URL not configured for staging; skipping live migration."
-              exit 0
-            fi
+            echo "::error::DATABASE_URL or DATABASE_URL_UNPOOLED secret is required for live migrations."
+            exit 1
           fi
           node dist/db/migrate.js
 
@@ -223,22 +207,20 @@ jobs:
           RENDER_HOOK: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK }}
           HEALTH_URL: ${{ secrets.STAGING_HEALTH_URL }}
         run: |
-          if [[ -z "$RENDER_HOOK" ]]; then
-            echo "::warning::RENDER_STAGING_DEPLOY_HOOK secret is not configured; skipping staging deploy trigger."
-            exit 0
-          fi
-          curl -fsSL -X POST "$RENDER_HOOK"
-          if [[ -n "$HEALTH_URL" ]]; then
-            for i in $(seq 1 24); do
-              if curl -fsSL "$HEALTH_URL" | grep -q '"status":"ok"'; then
-                echo "Staging health check passed."
-                exit 0
-              fi
-              sleep 10
-            done
-            echo "Staging health check timed out!"
+          if [[ -z "$RENDER_HOOK" || -z "$HEALTH_URL" ]]; then
+            echo "::error::RENDER_STAGING_DEPLOY_HOOK and STAGING_HEALTH_URL secrets are required for live staging deployment."
             exit 1
           fi
+          curl -fsSL -X POST "$RENDER_HOOK"
+          for i in $(seq 1 24); do
+            if curl -fsSL "$HEALTH_URL" | grep -q '"status":"ok"'; then
+              echo "Staging health check passed."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Staging health check timed out!"
+          exit 1
 
       - name: Deploy production (Oracle Cloud VM with automatic rollback)
         if: needs.resolve-target.outputs.dry_run != 'true' && needs.resolve-target.outputs.environment == 'production'

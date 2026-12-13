@@ -501,7 +501,8 @@ export class CampaignsRepository {
         .select()
         .from(schema.campaignSends)
         .where(eq(schema.campaignSends.externalId, params.externalId))
-        .limit(1);
+        .limit(1)
+        .for('update');
 
       if (!existing) {
         return { send: null, transitioned: false };

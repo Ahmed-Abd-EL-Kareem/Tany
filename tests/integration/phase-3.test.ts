@@ -5,6 +5,7 @@ import { createSqlClient } from '@/db/client.js';
 import { createRedisClient, closeRedis } from '@/platform/redis.js';
 import { setupTestDatabase, resetTestDatabase } from '../helpers/db.js';
 import { closeDb } from '@/db/client.js';
+import { messagingProvider, MemoryMessagingProvider } from '@/modules/messaging/index.js';
 import type postgres from 'postgres';
 import type { Redis } from 'ioredis';
 
@@ -201,7 +202,7 @@ describe('Phase 3 Integration Test Suite - Programs, Customers, Cards, and Publi
         .post(`/api/v1/public/join/${programSlug}`)
         .send({
           name: 'عميل اختبار',
-          phone: '01012345678',
+          phone: '01099990001',
         })
         .expect(400);
 
@@ -266,7 +267,7 @@ describe('Phase 3 Integration Test Suite - Programs, Customers, Cards, and Publi
         .post(`/api/v1/public/join/${programSlug}`)
         .send({
           name: 'Bot Spammer',
-          phone: '01012345678',
+          phone: '01099990002',
           website: 'http://spambot.com',
         })
         .expect(400);
@@ -313,13 +314,48 @@ describe('Phase 3 Integration Test Suite - Programs, Customers, Cards, and Publi
       customerId = res.body.data.customer.id;
     });
 
-    it('deduplicates customer: joining again with the same phone returns the existing card', async () => {
-      const res = await request(app)
+    it('rejects unverified rejoin and deduplicates customer only after OTP verification (SEC-02)', async () => {
+      const unverifiedRes = await request(app)
         .post(`/api/v1/public/join/${programSlug}`)
         .send({
           name: 'عمر شريف المعدل',
           phone: '+20 10 1234 5678', // Formatted with spaces & international prefix
           marketingConsent: true,
+        })
+        .expect(400);
+
+      expect(unverifiedRes.body.data).toBeUndefined();
+
+      if (messagingProvider instanceof MemoryMessagingProvider) {
+        messagingProvider.clear();
+      }
+
+      await request(app)
+        .post('/api/v1/public/otp/send')
+        .send({ phone: '01012345678', purpose: 'join' })
+        .expect(200);
+
+      const memProvider = messagingProvider as MemoryMessagingProvider;
+      const lastOtpMessage = memProvider.sentMessages.at(-1)?.renderedBody ?? '';
+      const otpMatch = lastOtpMessage.match(/\b(\d{6})\b/);
+      expect(otpMatch).not.toBeNull();
+      const otpCode = otpMatch![1];
+
+      const verifyRes = await request(app)
+        .post('/api/v1/public/otp/verify')
+        .send({ phone: '01012345678', code: otpCode, purpose: 'join' })
+        .expect(200);
+
+      const verificationToken = verifyRes.body.data.verificationToken as string;
+      expect(typeof verificationToken).toBe('string');
+
+      const res = await request(app)
+        .post(`/api/v1/public/join/${programSlug}`)
+        .send({
+          name: 'عمر شريف المعدل',
+          phone: '+20 10 1234 5678',
+          marketingConsent: true,
+          verificationToken,
         })
         .expect(201);
 

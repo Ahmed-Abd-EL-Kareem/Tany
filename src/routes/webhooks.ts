@@ -1,8 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
 import { config, type Env } from '@/config/env.js';
-import { db } from '@/db/client.js';
 import * as schema from '@/db/schema/index.js';
 import { UnauthorizedError } from '@/platform/errors.js';
 import { registerRoute } from '@/platform/openapi.js';
@@ -10,6 +8,7 @@ import {
   verifyMetaWebhookChallenge,
   verifyMetaWebhookSignature,
   parseMetaWebhookStatuses,
+  messageLogsRepository,
 } from '@/modules/messaging/index.js';
 import { campaignsRepository } from '@/modules/campaigns/index.js';
 
@@ -25,10 +24,7 @@ export function createWebhooksRouter(deps: WebhooksRouterDeps = {}): Router {
   const updateMessageLogStatus =
     deps.updateMessageLogStatus ??
     (async (externalId: string, status: schema.MessageLogStatus) => {
-      await db
-        .update(schema.messageLogs)
-        .set({ status })
-        .where(eq(schema.messageLogs.externalId, externalId));
+      await messageLogsRepository.updateStatusByExternalId(externalId, status);
     });
   const transitionSendStatus =
     deps.transitionSendStatus ?? campaignsRepository.transitionSendStatus.bind(campaignsRepository);

@@ -205,14 +205,15 @@ export class CardsService {
   async lookupCard(context: TenantContext, input: LookupCardInput): Promise<CardLookupResult> {
     const businessId = context.businessId;
 
-    // 1. Branch authorization check
-    if (input.branchId) {
-      if (
-        context.role !== 'owner' &&
-        context.role !== 'superadmin' &&
-        context.branchIds.length > 0 &&
-        !context.branchIds.includes(input.branchId)
-      ) {
+    // 1. Fail-closed branch authorization check for non-owner/non-superadmin staff (SEC-03)
+    if (context.role !== 'owner' && context.role !== 'superadmin') {
+      if (!context.branchIds || context.branchIds.length === 0) {
+        throw new ForbiddenError('No active branch assignments found for your staff profile');
+      }
+      if (!input.branchId) {
+        throw new ForbiddenError('branchId is required for branch-scoped card lookup');
+      }
+      if (!context.branchIds.includes(input.branchId)) {
         throw new ForbiddenError('You are not authorized to perform operations for this branch');
       }
     }

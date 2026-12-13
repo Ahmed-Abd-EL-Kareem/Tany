@@ -30,6 +30,49 @@ export interface VerifyOtpResult {
   phone: string;
 }
 
+const CONSUME_OTP_ATTEMPT_LUA = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+  return {-1, ''}
+end
+local hash = string.match(raw, '"hash"%s*:%s*"([^"]+)"')
+local attemptsStr = string.match(raw, '"attempts"%s*:%s*(%d+)')
+if not hash or not attemptsStr then
+  redis.call('DEL', KEYS[1])
+  return {-1, ''}
+end
+local attempts = tonumber(attemptsStr)
+local maxAttempts = tonumber(ARGV[1])
+if attempts >= maxAttempts then
+  redis.call('DEL', KEYS[1])
+  return {-2, ''}
+end
+local nextAttempts = attempts + 1
+if nextAttempts >= maxAttempts then
+  redis.call('DEL', KEYS[1])
+else
+  local pttl = redis.call('PTTL', KEYS[1])
+  if pttl <= 0 then
+    redis.call('DEL', KEYS[1])
+    return {-1, ''}
+  end
+  local updated = '{"hash":"' .. hash .. '","attempts":' .. tostring(nextAttempts) .. '}'
+  redis.call('SET', KEYS[1], updated, 'PX', pttl)
+end
+return {1, hash}
+`;
+
+const CONSUME_VERIFICATION_LUA = `
+local stored = redis.call('GET', KEYS[1])
+if not stored then
+  return 0
+end
+if ARGV[1] ~= '' and stored ~= ARGV[1] then
+  return 0
+end
+return redis.call('DEL', KEYS[1])
+`;
+
 export class OtpService {
   private redis: Redis;
   private messagingProvider: MessagingProvider;
@@ -113,45 +156,31 @@ export class OtpService {
     const otpKey = `otp:${purpose}:${normalizedPhone}`;
     const cooldownKey = `otp_cooldown:${purpose}:${normalizedPhone}`;
 
-    const raw = await this.redis.get(otpKey);
-    if (!raw) {
+    const [status, expectedHash] = (await this.redis.eval(
+      CONSUME_OTP_ATTEMPT_LUA,
+      1,
+      otpKey,
+      this.maxAttempts,
+    )) as [number, string];
+
+    const numericStatus = Number(status);
+    if (numericStatus === -1) {
       throw new BadRequestError('Verification code expired or not found');
     }
 
-    let parsed: { hash: string; attempts: number };
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      await this.redis.del(otpKey);
-      throw new BadRequestError('Verification code expired or not found');
-    }
-
-    // Check attempt limits
-    if (parsed.attempts >= this.maxAttempts) {
-      await this.redis.del(otpKey);
+    if (numericStatus === -2) {
       throw new BadRequestError(
         'Maximum verification attempts exceeded. Please request a new code.',
       );
     }
 
-    // Increment attempts
-    parsed.attempts += 1;
-    if (parsed.attempts >= this.maxAttempts) {
-      // Invalidate on reaching limit
-      await this.redis.del(otpKey);
-    } else {
-      const remainingTtl = await this.redis.ttl(otpKey);
-      if (remainingTtl > 0) {
-        await this.redis.setex(otpKey, remainingTtl, JSON.stringify(parsed));
-      }
-    }
-
     // Verify hash using timing-safe comparison
     const candidateHash = this.hashCode(normalizedPhone, code.trim());
     const bufCandidate = Buffer.from(candidateHash, 'hex');
-    const bufExpected = Buffer.from(parsed.hash, 'hex');
+    const bufExpected = Buffer.from(String(expectedHash), 'hex');
 
     const isValid =
+      bufCandidate.length > 0 &&
       bufCandidate.length === bufExpected.length &&
       crypto.timingSafeEqual(bufCandidate, bufExpected);
 
@@ -205,16 +234,8 @@ export class OtpService {
     try {
       const normalizedPhone = normalizeEgyptianPhone(phone);
       const verifiedKey = `otp_verified:${purpose}:${normalizedPhone}`;
-
-      if (token) {
-        const storedToken = await this.redis.get(verifiedKey);
-        if (storedToken !== token) {
-          return false;
-        }
-      }
-
-      const deleted = await this.redis.del(verifiedKey);
-      return deleted > 0;
+      const deleted = await this.redis.eval(CONSUME_VERIFICATION_LUA, 1, verifiedKey, token ?? '');
+      return Number(deleted) > 0;
     } catch {
       return false;
     }

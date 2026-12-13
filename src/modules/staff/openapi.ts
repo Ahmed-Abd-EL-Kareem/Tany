@@ -209,7 +209,8 @@ registerRoute({
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     403: {
-      description: 'Forbidden: managers cannot reset passwords for other managers or owners',
+      description:
+        'Forbidden: managers cannot reset passwords for other managers/owners, and tenant admins cannot reset credentials of multi-business or superadmin accounts',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     404: {

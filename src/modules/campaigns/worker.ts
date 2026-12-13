@@ -224,23 +224,58 @@ export class CampaignSendingWorker {
       for (let i = 0; i < batch.length; i++) {
         const send = batch[i];
 
-        // Idempotency guard: never re-send if a concurrent or previous attempt already succeeded
+        // Idempotency & fencing guard: never re-send if succeeded or reclaimed by another worker
         const freshSend = await this.repository.findSendById(businessId, send.id);
         if (!freshSend || freshSend.status === 'sent') {
           skippedIdempotent += 1;
           continue;
         }
+        if (
+          send.claimToken &&
+          (freshSend.claimToken !== send.claimToken ||
+            (send.status === 'sending' && freshSend.status !== 'sending'))
+        ) {
+          logger.warn(
+            { campaignId, sendId: send.id, status: freshSend.status },
+            'Campaign send claim lost or reclaimed prior to dispatch; skipping duplicate execution',
+          );
+          skippedIdempotent += 1;
+          continue;
+        }
+
+        // Renew lease before checking consent/quota/dispatching external messages (SEC-06)
+        if (send.claimToken && typeof this.repository.renewSendLease === 'function') {
+          const leaseRenewed = await this.repository.renewSendLease(
+            businessId,
+            send.id,
+            send.claimToken,
+            new Date(this.now().getTime() + LEASE_DURATION_MS),
+          );
+          if (!leaseRenewed) {
+            logger.warn(
+              { campaignId, sendId: send.id },
+              'Failed to renew campaign send lease prior to dispatch; skipping recipient',
+            );
+            skippedIdempotent += 1;
+            continue;
+          }
+        }
 
         // Fresh marketing consent check at dispatch time
         const customer = await this.customersService.getCustomerById(businessId, send.customerId);
         if (!customer || !isCustomerEligibleForMarketing(customer)) {
-          await this.recordPermanentFailure(
-            businessId,
-            campaign,
-            freshSend,
-            'Customer opted out or is no longer eligible for marketing',
-          );
-          failed += 1;
+          if (
+            await this.recordPermanentFailure(
+              businessId,
+              campaign,
+              freshSend,
+              'Customer opted out or is no longer eligible for marketing',
+            )
+          ) {
+            failed += 1;
+          } else {
+            skippedIdempotent += 1;
+          }
           continue;
         }
 
@@ -260,36 +295,50 @@ export class CampaignSendingWorker {
               if (!checkRemaining || checkRemaining.status === 'sent') {
                 continue;
               }
-              await this.recordPermanentFailure(businessId, campaign, checkRemaining, err.message);
-              failed += 1;
+              if (
+                remainingSend.claimToken &&
+                (checkRemaining.claimToken !== remainingSend.claimToken ||
+                  (remainingSend.status === 'sending' && checkRemaining.status !== 'sending'))
+              ) {
+                continue;
+              }
+              if (
+                await this.recordPermanentFailure(businessId, campaign, checkRemaining, err.message)
+              ) {
+                failed += 1;
+              }
             }
             break;
           }
           throw err;
         }
 
-        // Dispatch with exponential-backoff retry policy
+        // Dispatch with exponential-backoff retry policy & per-attempt lease fencing
         try {
           const result = await this.dispatchWithRetry(campaign, freshSend, customer.name);
           if (result.status === 'awaiting_manual_action' || result.waMeUrl) {
-            await this.repository.markSendAwaitingAction(
+            const markedAwaiting = await this.repository.markSendAwaitingAction(
               businessId,
               freshSend.id,
               result.waMeUrl ?? result.externalId,
               send.claimToken ?? undefined,
             );
-            await this.messageLogsRepo.record({
-              id: this.idGenerator('mlg'),
-              businessId,
-              campaignId,
-              customerId: freshSend.customerId,
-              recipient: freshSend.phone,
-              channel: campaign.channel,
-              provider: result.provider,
-              status: 'awaiting_manual_action',
-              externalId: result.waMeUrl ?? result.externalId ?? null,
-            });
-            awaitingAction += 1;
+            if (markedAwaiting) {
+              await this.messageLogsRepo.record({
+                id: this.idGenerator('mlg'),
+                businessId,
+                campaignId,
+                customerId: freshSend.customerId,
+                recipient: freshSend.phone,
+                channel: campaign.channel,
+                provider: result.provider,
+                status: 'awaiting_manual_action',
+                externalId: result.waMeUrl ?? result.externalId ?? null,
+              });
+              awaitingAction += 1;
+            } else {
+              skippedIdempotent += 1;
+            }
             // Do not increment successfulDelta for awaiting_manual_action
           } else {
             const markedSent = await this.repository.markSendSent(
@@ -299,28 +348,41 @@ export class CampaignSendingWorker {
               this.now(),
               send.claimToken ?? undefined,
             );
-            await this.messageLogsRepo.record({
-              id: this.idGenerator('mlg'),
-              businessId,
-              campaignId,
-              customerId: freshSend.customerId,
-              recipient: freshSend.phone,
-              channel: campaign.channel,
-              provider: result.provider,
-              status: 'sent',
-              externalId: result.externalId ?? null,
-            });
             if (markedSent) {
+              await this.messageLogsRepo.record({
+                id: this.idGenerator('mlg'),
+                businessId,
+                campaignId,
+                customerId: freshSend.customerId,
+                recipient: freshSend.phone,
+                channel: campaign.channel,
+                provider: result.provider,
+                status: 'sent',
+                externalId: result.externalId ?? null,
+              });
               await this.repository.updateSendProgress(businessId, campaignId, {
                 successfulDelta: 1,
               });
               sent += 1;
+            } else {
+              skippedIdempotent += 1;
             }
           }
         } catch (err) {
+          if (err instanceof ClaimLostError) {
+            logger.warn(
+              { campaignId, sendId: send.id },
+              'Campaign send lease lost during retry; aborting further delivery attempts',
+            );
+            skippedIdempotent += 1;
+            continue;
+          }
           const errorMessage = err instanceof Error ? err.message : String(err);
-          await this.recordPermanentFailure(businessId, campaign, freshSend, errorMessage);
-          failed += 1;
+          if (await this.recordPermanentFailure(businessId, campaign, freshSend, errorMessage)) {
+            failed += 1;
+          } else {
+            skippedIdempotent += 1;
+          }
         }
 
         // Rate-limit pacing between recipients
@@ -366,6 +428,22 @@ export class CampaignSendingWorker {
 
     for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
       try {
+        if (
+          attempt > 1 &&
+          send.claimToken &&
+          typeof this.repository.renewSendLease === 'function'
+        ) {
+          const leaseRenewed = await this.repository.renewSendLease(
+            campaign.businessId,
+            send.id,
+            send.claimToken,
+            new Date(this.now().getTime() + LEASE_DURATION_MS),
+          );
+          if (!leaseRenewed) {
+            throw new ClaimLostError('Campaign send lease could not be renewed before retry');
+          }
+        }
+
         if (campaign.channel !== 'whatsapp' && campaign.channel !== 'wallet') {
           throw new NonRetryableDeliveryError(`Unsupported campaign channel "${campaign.channel}"`);
         }
@@ -442,7 +520,11 @@ export class CampaignSendingWorker {
         };
       } catch (err) {
         lastError = err;
-        if (err instanceof NonRetryableDeliveryError || attempt >= this.maxAttempts) {
+        if (
+          err instanceof NonRetryableDeliveryError ||
+          err instanceof ClaimLostError ||
+          attempt >= this.maxAttempts
+        ) {
           break;
         }
         const delay = this.backoffMs * Math.pow(2, attempt - 1);
@@ -468,7 +550,7 @@ export class CampaignSendingWorker {
     campaign: Campaign,
     send: CampaignSend,
     errorMessage: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const markedFailed = await this.repository.markSendFailed(
       businessId,
       send.id,
@@ -476,6 +558,9 @@ export class CampaignSendingWorker {
       true,
       send.claimToken ?? undefined,
     );
+    if (!markedFailed) {
+      return false;
+    }
     await this.messageLogsRepo.record({
       id: this.idGenerator('mlg'),
       businessId,
@@ -487,9 +572,8 @@ export class CampaignSendingWorker {
       status: 'failed',
       errorMessage,
     });
-    if (markedFailed) {
-      await this.repository.updateSendProgress(businessId, campaign.id, { failedDelta: 1 });
-    }
+    await this.repository.updateSendProgress(businessId, campaign.id, { failedDelta: 1 });
+    return true;
   }
 
   private async dispatchViaWalletService(
@@ -519,6 +603,9 @@ export class CampaignSendingWorker {
   }
 }
 
+const LEASE_DURATION_MS = 5 * 60 * 1000;
+
 class NonRetryableDeliveryError extends Error {}
+class ClaimLostError extends Error {}
 
 export const campaignSendingWorker = new CampaignSendingWorker();

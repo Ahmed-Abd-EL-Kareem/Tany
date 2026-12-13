@@ -605,4 +605,51 @@ describe('Phase 2 Integration Test Suite - Business, Branches, Staff, and Brand 
       expect(crossContaminated).toBe(false);
     });
   });
+
+  describe('9. Cross-Tenant Shared User Password Isolation (SEC-01)', () => {
+    it('forbids resetting password of a staff member who belongs to multiple businesses and preserves other tenant sessions', async () => {
+      // Invite Shop B's owner (mona@alexbakery.eg) as an employee in Shop A
+      const inviteRes = await request(app)
+        .post('/api/v1/staff')
+        .set('Cookie', ownerACookie)
+        .send({
+          name: 'Mona Part-Time',
+          email: 'mona@alexbakery.eg',
+          password: 'IgnoredExistingUserPass123!',
+          role: 'employee',
+          branchIds: [branch1Id],
+        })
+        .expect(201);
+
+      const sharedStaffId = inviteRes.body.data.id;
+
+      // Verify Shop B owner's existing session works before any reset attempt
+      await request(app).get('/api/v1/me').set('Cookie', ownerBCookie).expect(200);
+
+      // Shop A owner MUST NOT be able to reset password of a shared user account
+      const resetRes = await request(app)
+        .post(`/api/v1/staff/${sharedStaffId}/reset-password`)
+        .set('Cookie', ownerACookie)
+        .send({ newPassword: 'HijackedPassword123!' })
+        .expect(403);
+
+      expect(resetRes.body.error.code).toBe('FORBIDDEN');
+
+      // Shop B owner's session remains active and original password still works
+      await request(app).get('/api/v1/me').set('Cookie', ownerBCookie).expect(200);
+      await request(app)
+        .post('/api/auth/sign-in/email')
+        .send({ email: 'mona@alexbakery.eg', password: 'Password123!' })
+        .expect(200);
+
+      // Deactivating the shared user inside Shop A revokes only Shop A scope and preserves Shop B session
+      const deactivateRes = await request(app)
+        .delete(`/api/v1/staff/${sharedStaffId}`)
+        .set('Cookie', ownerACookie)
+        .expect(200);
+      expect(deactivateRes.body.data.isActive).toBe(false);
+
+      await request(app).get('/api/v1/me').set('Cookie', ownerBCookie).expect(200);
+    });
+  });
 });

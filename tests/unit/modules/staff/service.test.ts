@@ -321,6 +321,28 @@ describe('StaffService', () => {
       expect(result.isActive).toBe(false);
     });
 
+    it('uses tenant-scoped session revocation when deactivating a multi-business user (SEC-01)', async () => {
+      const updatedStaff = { ...mockEmployeeStaff, isActive: false };
+      const mockRepo = {
+        findById: vi.fn().mockResolvedValue(mockEmployeeStaff),
+        countUserMemberships: vi.fn().mockResolvedValue(2),
+        findUserRole: vi.fn().mockResolvedValue('user'),
+        update: vi.fn().mockResolvedValue(updatedStaff),
+        revokeSessions: vi.fn().mockResolvedValue(undefined),
+      } as unknown as StaffRepository;
+
+      const service = new StaffService({
+        repository: mockRepo,
+        getTenantContext: () => mockOwnerContext,
+        auditService: mockAuditService,
+      });
+
+      const result = await service.deactivateStaff('stf_emp_1');
+
+      expect(mockRepo.revokeSessions).toHaveBeenCalledWith('usr_emp_1', 'biz_cafe_1');
+      expect(result.isActive).toBe(false);
+    });
+
     it('blocks owner from deactivating themselves with BadRequestError', async () => {
       const ownerStaffProfile: StaffProfileDto = {
         ...mockManagerStaff,
@@ -361,9 +383,11 @@ describe('StaffService', () => {
   });
 
   describe('resetPassword', () => {
-    it('hashes new password, updates account, and revokes active sessions', async () => {
+    it('hashes new password, updates account, and revokes all sessions for single-business staff', async () => {
       const mockRepo = {
         findById: vi.fn().mockResolvedValue(mockEmployeeStaff),
+        countUserMemberships: vi.fn().mockResolvedValue(1),
+        findUserRole: vi.fn().mockResolvedValue('user'),
         updatePassword: vi.fn().mockResolvedValue(undefined),
         revokeSessions: vi.fn().mockResolvedValue(undefined),
       } as unknown as StaffRepository;
@@ -388,6 +412,52 @@ describe('StaffService', () => {
         }),
       );
       expect(result.success).toBe(true);
+    });
+
+    it('blocks resetting password when user belongs to multiple businesses (SEC-01)', async () => {
+      const mockRepo = {
+        findById: vi.fn().mockResolvedValue(mockEmployeeStaff),
+        countUserMemberships: vi.fn().mockResolvedValue(2),
+        findUserRole: vi.fn().mockResolvedValue('user'),
+        updatePassword: vi.fn(),
+        revokeSessions: vi.fn(),
+      } as unknown as StaffRepository;
+
+      const service = new StaffService({
+        repository: mockRepo,
+        getTenantContext: () => mockOwnerContext,
+        auditService: mockAuditService,
+      });
+
+      await expect(
+        service.resetPassword('stf_emp_1', { newPassword: 'NewP@ssword123!' }),
+      ).rejects.toThrow(ForbiddenError);
+
+      expect(mockRepo.updatePassword).not.toHaveBeenCalled();
+      expect(mockRepo.revokeSessions).not.toHaveBeenCalled();
+    });
+
+    it('blocks resetting password when target user has superadmin role (SEC-01)', async () => {
+      const mockRepo = {
+        findById: vi.fn().mockResolvedValue(mockEmployeeStaff),
+        countUserMemberships: vi.fn().mockResolvedValue(1),
+        findUserRole: vi.fn().mockResolvedValue('superadmin'),
+        updatePassword: vi.fn(),
+        revokeSessions: vi.fn(),
+      } as unknown as StaffRepository;
+
+      const service = new StaffService({
+        repository: mockRepo,
+        getTenantContext: () => mockOwnerContext,
+        auditService: mockAuditService,
+      });
+
+      await expect(
+        service.resetPassword('stf_emp_1', { newPassword: 'NewP@ssword123!' }),
+      ).rejects.toThrow(ForbiddenError);
+
+      expect(mockRepo.updatePassword).not.toHaveBeenCalled();
+      expect(mockRepo.revokeSessions).not.toHaveBeenCalled();
     });
 
     it('blocks manager from resetting password of another manager', async () => {

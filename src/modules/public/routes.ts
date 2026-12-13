@@ -14,7 +14,12 @@ import {
   requestPublicOtpHandler,
   verifyPublicOtpHandler,
 } from './controller.js';
-import { joinIpRateLimiter, joinPhoneRateLimiter, publicCardRateLimiter } from './rate-limit.js';
+import {
+  joinIpRateLimiter,
+  joinPhoneRateLimiter,
+  otpVerifyPhoneRateLimiter,
+  publicCardRateLimiter,
+} from './rate-limit.js';
 
 export const publicRouter = Router();
 
@@ -30,6 +35,7 @@ publicRouter.post(
   '/public/otp/verify',
   joinIpRateLimiter,
   validateBody(verifyOtpBodySchema),
+  otpVerifyPhoneRateLimiter,
   verifyPublicOtpHandler,
 );
 

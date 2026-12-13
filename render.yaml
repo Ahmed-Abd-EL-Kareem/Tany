@@ -20,8 +20,12 @@ services:
         value: postgres
       - key: MESSAGING_PROVIDER
         value: manual
+      - key: PHONE_OTP_ENABLED
+        value: 'true'
       - key: EMAIL_PROVIDER
-        value: console
+        value: resend
+      - key: RESEND_API_KEY
+        sync: false
       - key: API_BASE_URL
         sync: false
       - key: APP_BASE_URL

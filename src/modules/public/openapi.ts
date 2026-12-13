@@ -133,7 +133,7 @@ registerRoute({
   path: '/api/v1/public/cards/{publicId}/consent',
   summary: 'Update Customer Marketing Consent (Opt In / Opt Out)',
   description:
-    'Public endpoint allowing card holders to update their marketing consent preferences directly using their unguessable card public ID.',
+    'Public endpoint allowing card holders to update their marketing consent preferences directly using their unguessable card public ID. Opting out (marketingConsent: false) requires no verification; opting in (marketingConsent: true) requires OTP phone verification with purpose "consent".',
   tags: ['Public'],
   request: {
     params: publicCardParamSchema,
@@ -155,7 +155,8 @@ registerRoute({
       },
     },
     400: {
-      description: 'Invalid input or card public ID format',
+      description:
+        'Invalid input, invalid card public ID format, or missing/invalid OTP verification when opting in',
       content: { 'application/json': { schema: errorResponseSchema } },
     },
     404: {

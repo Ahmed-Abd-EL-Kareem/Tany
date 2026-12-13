@@ -403,8 +403,9 @@ export const ENV_VARS_METADATA: Record<string, EnvVarDoc> = {
     type: 'boolean',
     category: 'Phone Verification & OTP',
     default: 'false',
-    requiredInProduction: false,
-    description: 'When true, requires SMS/WhatsApp OTP verification on customer self-enrollment.',
+    requiredInProduction: true,
+    description:
+      'When true, requires SMS/WhatsApp OTP verification on customer self-enrollment. Must be true in production.',
     example: 'true',
   },
   OTP_EXPIRY_SECONDS: {

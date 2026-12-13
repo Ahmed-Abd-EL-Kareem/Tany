@@ -116,7 +116,10 @@ describe('Cards Lookup (Step 4.1)', () => {
       mockCustomersService.getCustomerById.mockResolvedValue(mockCustomer);
       mockProgramsService.getProgramById.mockResolvedValue(mockProgram);
 
-      const result = await service.lookupCard(defaultTenant, { token: plainToken });
+      const result = await service.lookupCard(defaultTenant, {
+        token: plainToken,
+        branchId: 'brn_main_1',
+      });
 
       expect(result).toEqual({
         card: {
@@ -158,7 +161,10 @@ describe('Cards Lookup (Step 4.1)', () => {
       mockProgramsService.getProgramById.mockResolvedValue(mockProgram);
       mockCustomersService.getCustomerById.mockResolvedValue(mockCustomer);
 
-      const result = await service.lookupCard(defaultTenant, { phone: '01012345678' });
+      const result = await service.lookupCard(defaultTenant, {
+        phone: '01012345678',
+        branchId: 'brn_main_1',
+      });
 
       expect(mockCustomersService.getCustomerByPhone).toHaveBeenCalledWith(
         'biz_cafe_1',
@@ -178,6 +184,7 @@ describe('Cards Lookup (Step 4.1)', () => {
       const result = await service.lookupCard(defaultTenant, {
         phone: '01012345678',
         programId: 'prg_coffee_1',
+        branchId: 'brn_main_1',
       });
 
       expect(mockRepo.findByProgramAndCustomer).toHaveBeenCalledWith('prg_coffee_1', 'cst_ahmed_1');
@@ -187,9 +194,9 @@ describe('Cards Lookup (Step 4.1)', () => {
     it('throws NotFoundError if token does not exist', async () => {
       mockRepo.findByTokenHash.mockResolvedValue(null);
 
-      await expect(service.lookupCard(defaultTenant, { token: plainToken })).rejects.toThrow(
-        NotFoundError,
-      );
+      await expect(
+        service.lookupCard(defaultTenant, { token: plainToken, branchId: 'brn_main_1' }),
+      ).rejects.toThrow(NotFoundError);
     });
 
     it('throws NotFoundError if token belongs to another merchant (cross-tenant)', async () => {
@@ -198,26 +205,26 @@ describe('Cards Lookup (Step 4.1)', () => {
         businessId: 'biz_other_shop',
       });
 
-      await expect(service.lookupCard(defaultTenant, { token: plainToken })).rejects.toThrow(
-        NotFoundError,
-      );
+      await expect(
+        service.lookupCard(defaultTenant, { token: plainToken, branchId: 'brn_main_1' }),
+      ).rejects.toThrow(NotFoundError);
     });
 
     it('throws NotFoundError if customer does not exist for the phone', async () => {
       mockCustomersService.getCustomerByPhone.mockResolvedValue(null);
 
-      await expect(service.lookupCard(defaultTenant, { phone: '01012345678' })).rejects.toThrow(
-        NotFoundError,
-      );
+      await expect(
+        service.lookupCard(defaultTenant, { phone: '01012345678', branchId: 'brn_main_1' }),
+      ).rejects.toThrow(NotFoundError);
     });
 
     it('throws NotFoundError if customer has no cards enrolled', async () => {
       mockCustomersService.getCustomerByPhone.mockResolvedValue(mockCustomer);
       mockRepo.findCardsByCustomer.mockResolvedValue([]);
 
-      await expect(service.lookupCard(defaultTenant, { phone: '01012345678' })).rejects.toThrow(
-        NotFoundError,
-      );
+      await expect(
+        service.lookupCard(defaultTenant, { phone: '01012345678', branchId: 'brn_main_1' }),
+      ).rejects.toThrow(NotFoundError);
     });
 
     it('throws ForbiddenError if employee attempts lookup for an unauthorized branchId', async () => {
@@ -234,6 +241,37 @@ describe('Cards Lookup (Step 4.1)', () => {
           branchId: 'brn_unauthorized_2',
         }),
       ).rejects.toThrow(ForbiddenError);
+    });
+
+    it('throws ForbiddenError if non-owner staff omits branchId or has empty branchIds (SEC-03)', async () => {
+      await expect(service.lookupCard(defaultTenant, { token: plainToken })).rejects.toThrow(
+        ForbiddenError,
+      );
+
+      const emptyBranchEmployee: TenantContext = {
+        userId: 'usr_emp_empty',
+        businessId: 'biz_cafe_1',
+        role: 'employee',
+        branchIds: [],
+      };
+
+      await expect(
+        service.lookupCard(emptyBranchEmployee, {
+          token: plainToken,
+          branchId: 'brn_main_1',
+        }),
+      ).rejects.toThrow(ForbiddenError);
+
+      const emptyBranchManager: TenantContext = {
+        userId: 'usr_mgr_empty',
+        businessId: 'biz_cafe_1',
+        role: 'manager',
+        branchIds: [],
+      };
+
+      await expect(service.lookupCard(emptyBranchManager, { token: plainToken })).rejects.toThrow(
+        ForbiddenError,
+      );
     });
 
     it('allows owner to lookup card for any branchId', async () => {

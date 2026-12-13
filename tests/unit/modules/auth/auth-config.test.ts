@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { buildBetterAuthConfig } from '@/modules/auth/config.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as schema from '@/db/schema/index.js';
 import { createApp } from '@/app.js';
+import { getRedisClient } from '@/platform/redis.js';
 
 describe('buildBetterAuthConfig', () => {
   const dummyDb = {} as PostgresJsDatabase<typeof schema>;
@@ -102,12 +103,17 @@ import { buildOpenApiDocument } from '@/platform/openapi.js';
 
 describe('Express Better Auth mount order', () => {
   it('mounts Better Auth handler before express.json body parser', async () => {
-    const app = createApp();
+    const evalSpy = vi.spyOn(getRedisClient(), 'eval').mockResolvedValue([1, 60000] as never);
+    try {
+      const app = createApp();
 
-    // Verify /api/auth/ok responds from the Better Auth handler
-    const res = await request(app).get('/api/auth/ok');
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true });
+      // Verify /api/auth/ok responds from the Better Auth handler
+      const res = await request(app).get('/api/auth/ok');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ ok: true });
+    } finally {
+      evalSpy.mockRestore();
+    }
   });
 
   it('includes /api/auth/ok in generated OpenAPI specification', () => {

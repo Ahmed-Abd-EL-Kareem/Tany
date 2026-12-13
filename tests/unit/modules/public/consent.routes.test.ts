@@ -198,4 +198,45 @@ describe('Public Card Consent Route (PATCH /api/v1/public/cards/:publicId/consen
       })
       .expect(400);
   });
+
+  it('forwards otpCode and verificationToken when provided for opt-in (SEC-04)', async () => {
+    const mockService = {
+      updateCardConsent: vi.fn().mockResolvedValue({
+        success: true,
+        marketingConsent: true,
+        consentAt: new Date('2026-11-22T07:00:00.000Z'),
+        privacyPolicyVersion: '2026-11-v1',
+        consentTextVersion: '2026-11-v1',
+      }),
+    };
+
+    const app = createTestApp(mockService);
+
+    await request(app)
+      .patch(`/api/v1/public/cards/${validPublicId}/consent`)
+      .send({
+        marketingConsent: true,
+        otpCode: '123456',
+        verificationToken: 'ver_tok_abc',
+      })
+      .expect(200);
+
+    expect(mockService.updateCardConsent).toHaveBeenCalledWith(
+      validPublicId,
+      expect.objectContaining({
+        marketingConsent: true,
+        otpCode: '123456',
+        verificationToken: 'ver_tok_abc',
+      }),
+    );
+
+    // Rejects malformed otpCode at schema validation layer
+    await request(app)
+      .patch(`/api/v1/public/cards/${validPublicId}/consent`)
+      .send({
+        marketingConsent: true,
+        otpCode: 'abc',
+      })
+      .expect(400);
+  });
 });

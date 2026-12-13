@@ -791,4 +791,83 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
       }),
     );
   });
+
+  it('aborts cleanly before dispatch or retry when claim token is lost or lease renewal fails (SEC-06)', async () => {
+    const claimedSend = makeSend({
+      id: 'snd_lease_lost',
+      status: 'sending',
+      claimToken: 'tok_worker_a',
+    });
+
+    // Simulate claim already lost to another worker on pre-dispatch reload
+    const reclaimedSend = { ...claimedSend, claimToken: 'tok_worker_b' };
+    const repoLostBeforeDispatch = {
+      ...mockRepo,
+      claimDeliverableSends: vi.fn(async () => [claimedSend]),
+      findSendById: vi.fn(async () => reclaimedSend),
+      renewSendLease: vi.fn(async () => true),
+    };
+
+    const worker1 = new CampaignSendingWorker({
+      repository: repoLostBeforeDispatch as unknown as CampaignsRepository,
+      customersService: mockCustomersService as CustomersService,
+      messagingProvider: mockMessagingProvider,
+      messageLogsRepo: mockMessageLogsRepo as MessageLogsRepository,
+      quotaChecker: { checkMessageQuota: async () => ({ limit: 100, used: 0, remaining: 100 }) },
+      rateLimitDelayMs: 0,
+    });
+
+    const res1 = await worker1.processCampaign(businessId, 'cmp_1');
+    expect(res1.skippedIdempotent).toBe(1);
+    expect(res1.sent).toBe(0);
+    expect(mockMessagingProvider.send).not.toHaveBeenCalled();
+    expect(messageLogsStore).toHaveLength(0);
+
+    // Now test failing lease renewal BEFORE retry attempt #2
+    campaignStore = makeCampaign({ status: 'sending' });
+    const retrySend = makeSend({
+      id: 'snd_lease_retry',
+      status: 'sending',
+      claimToken: 'tok_worker_retry',
+    });
+    const renewMock = vi
+      .fn()
+      .mockResolvedValueOnce(true) // pre-dispatch OK
+      .mockResolvedValueOnce(false); // retry #2 expired/reclaimed
+
+    const failingProvider: MessagingProvider = {
+      name: 'memory',
+      send: vi.fn(async () => {
+        throw new Error('Transient network error');
+      }),
+    };
+
+    const repoLostOnRetry = {
+      ...mockRepo,
+      claimDeliverableSends: vi.fn(async () => [retrySend]),
+      findSendById: vi.fn(async () => retrySend),
+      renewSendLease: renewMock,
+      markSendFailed: vi.fn(),
+    };
+
+    const worker2 = new CampaignSendingWorker({
+      repository: repoLostOnRetry as unknown as CampaignsRepository,
+      customersService: mockCustomersService as CustomersService,
+      messagingProvider: failingProvider,
+      messageLogsRepo: mockMessageLogsRepo as MessageLogsRepository,
+      quotaChecker: { checkMessageQuota: async () => ({ limit: 100, used: 0, remaining: 100 }) },
+      rateLimitDelayMs: 0,
+      backoffMs: 1,
+      maxAttempts: 3,
+      sleep: async () => {},
+    });
+
+    const res2 = await worker2.processCampaign(businessId, 'cmp_1');
+    expect(res2.skippedIdempotent).toBe(1);
+    expect(res2.failed).toBe(0);
+    expect(failingProvider.send).toHaveBeenCalledTimes(1); // stopped before 2nd attempt
+    expect(renewMock).toHaveBeenCalledTimes(2);
+    expect(repoLostOnRetry.markSendFailed).not.toHaveBeenCalled();
+    expect(messageLogsStore).toHaveLength(0);
+  });
 });

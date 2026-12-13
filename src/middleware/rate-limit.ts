@@ -3,7 +3,7 @@ import { type Redis } from 'ioredis';
 import { getRedisClient } from '@/platform/redis.js';
 import { config } from '@/config/env.js';
 import { logger } from '@/config/logger.js';
-import { TooManyRequestsError } from '@/platform/errors.js';
+import { ServiceUnavailableError, TooManyRequestsError } from '@/platform/errors.js';
 
 export interface RateLimitOptions {
   redisClient?: Redis;
@@ -13,6 +13,7 @@ export interface RateLimitOptions {
   keyGenerator?: (req: Request) => string;
   message?: string;
   skip?: (req: Request) => boolean;
+  failClosed?: boolean;
 }
 
 const RATE_LIMIT_LUA = `
@@ -79,6 +80,22 @@ export function createRateLimiter(options: RateLimitOptions = {}) {
         return;
       }
 
+      if (options.failClosed) {
+        logger.error(
+          {
+            keyPrefix,
+            err: error instanceof Error ? error.message : String(error),
+          },
+          'Redis rate limiter error on security-sensitive route - failing closed',
+        );
+        next(
+          new ServiceUnavailableError(
+            'Rate limiting service temporarily unavailable. Please retry shortly.',
+          ),
+        );
+        return;
+      }
+
       // Fail open: log the Redis failure and allow traffic through
       logger.warn(
         {
@@ -97,6 +114,7 @@ export const authRateLimiter = createRateLimiter({
   windowMs: config.RATE_LIMIT_WINDOW_MS,
   maxRequests: config.RATE_LIMIT_AUTH_MAX,
   message: 'Too many authentication attempts. Please try again later.',
+  failClosed: true,
 });
 
 export const globalRateLimiter = createRateLimiter({

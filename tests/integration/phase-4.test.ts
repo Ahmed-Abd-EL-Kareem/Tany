@@ -243,9 +243,9 @@ describe('Phase 4 Integration & Concurrency Test Suite - Core Loyalty Engine', (
   });
 
   describe('1. Card Lookup Endpoint (Step 4.1)', () => {
-    it('allows cashier to look up customer card by normalized phone number', async () => {
+    it('allows cashier to look up customer card by normalized phone number within assigned branch', async () => {
       const res = await request(app)
-        .get(`/api/v1/cards/lookup?phone=${card1Phone}`)
+        .get(`/api/v1/cards/lookup?phone=${card1Phone}&branchId=${branch1Id}`)
         .set('Cookie', cashierACookie)
         .expect(200);
 
@@ -256,6 +256,20 @@ describe('Phase 4 Integration & Concurrency Test Suite - Core Loyalty Engine', (
       expect(res.body.data.customer.phone).toBe('+201011112222');
       expect(res.body.data.program.name).toBe('Roastery Club');
       expect(res.body.data.program.stampsRequired).toBe(10);
+    });
+
+    it('forbids cashier lookup when branchId is omitted or outside assigned branches (SEC-03)', async () => {
+      const omittedRes = await request(app)
+        .get(`/api/v1/cards/lookup?phone=${card1Phone}`)
+        .set('Cookie', cashierACookie)
+        .expect(403);
+      expect(omittedRes.body.error.code).toBe('FORBIDDEN');
+
+      const wrongBranchRes = await request(app)
+        .get(`/api/v1/cards/lookup?phone=${card1Phone}&branchId=${branch2Id}`)
+        .set('Cookie', cashierACookie)
+        .expect(403);
+      expect(wrongBranchRes.body.error.code).toBe('FORBIDDEN');
     });
 
     it('rejects cross-tenant card lookup (Shop B cannot lookup Shop A card)', async () => {

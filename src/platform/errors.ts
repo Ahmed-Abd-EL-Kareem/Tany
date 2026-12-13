@@ -81,3 +81,9 @@ export class InternalServerError extends AppError {
     super(500, 'INTERNAL_SERVER_ERROR', message, details);
   }
 }
+
+export class ServiceUnavailableError extends AppError {
+  constructor(message = 'Service Unavailable', details?: unknown) {
+    super(503, 'SERVICE_UNAVAILABLE', message, details);
+  }
+}

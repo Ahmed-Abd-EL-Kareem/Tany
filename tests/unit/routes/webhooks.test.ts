@@ -3,6 +3,7 @@ import express from 'express';
 import request from 'supertest';
 import { createHmac } from 'node:crypto';
 import { createWebhooksRouter, type WebhooksRouterDeps } from '@/routes/webhooks.js';
+import { messageLogsRepository } from '@/modules/messaging/index.js';
 import { errorHandler } from '@/middleware/error-handler.js';
 
 function signPayload(rawBody: string, secret: string): string {
@@ -193,6 +194,44 @@ describe('Routes / Webhooks WhatsApp', () => {
         toStatus: 'sent',
         errorMessage: 'WhatsApp delivery failed',
       });
+    });
+
+    it('delegates default log updates to monotonic messageLogsRepository.updateStatusByExternalId (SEC-07)', async () => {
+      const secret = 'test_app_secret_123';
+      const spy = vi.spyOn(messageLogsRepository, 'updateStatusByExternalId').mockResolvedValue(1);
+
+      const app = express();
+      app.use(
+        express.json({
+          verify: (req, _res, buf) => {
+            (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+          },
+        }),
+      );
+      app.use(
+        '/api/v1',
+        createWebhooksRouter({
+          getConfig: () => ({ WHATSAPP_VERIFY_TOKEN: 'v', WHATSAPP_APP_SECRET: secret }),
+          transitionSendStatus: vi.fn().mockResolvedValue({
+            send: null,
+            transitioned: false,
+          }) as WebhooksRouterDeps['transitionSendStatus'],
+        }),
+      );
+
+      const rawJson = JSON.stringify(samplePayload);
+      try {
+        await request(app)
+          .post('/api/v1/webhooks/whatsapp')
+          .set('x-hub-signature-256', signPayload(rawJson, secret))
+          .set('Content-Type', 'application/json')
+          .send(rawJson)
+          .expect(200);
+
+        expect(spy).toHaveBeenCalledWith('wamid.test123', 'sent');
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 });

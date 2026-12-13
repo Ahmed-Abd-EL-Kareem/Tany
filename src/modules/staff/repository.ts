@@ -255,8 +255,39 @@ export class StaffRepository {
       .where(and(eq(schema.account.userId, userId), eq(schema.account.providerId, 'credential')));
   }
 
-  async revokeSessions(userId: string): Promise<void> {
+  async revokeSessions(userId: string, businessId?: string): Promise<void> {
+    if (businessId) {
+      await this.db
+        .delete(schema.session)
+        .where(
+          and(
+            eq(schema.session.userId, userId),
+            eq(schema.session.activeOrganizationId, businessId),
+          ),
+        );
+      return;
+    }
+
     await this.db.delete(schema.session).where(eq(schema.session.userId, userId));
+  }
+
+  async countUserMemberships(userId: string): Promise<number> {
+    const [res] = await this.db
+      .select({ total: count() })
+      .from(schema.member)
+      .where(eq(schema.member.userId, userId));
+
+    return res ? Number(res.total) : 0;
+  }
+
+  async findUserRole(userId: string): Promise<string | null> {
+    const [row] = await this.db
+      .select({ role: schema.user.role })
+      .from(schema.user)
+      .where(eq(schema.user.id, userId))
+      .limit(1);
+
+    return row?.role ?? null;
   }
 
   async countActive(businessId: string): Promise<number> {
