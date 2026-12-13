@@ -8,6 +8,7 @@ export interface CloudApiProviderOptions {
   token?: string;
   phoneNumberId?: string;
   apiVersion?: string;
+  timeoutMs?: number;
 }
 
 export class WhatsAppCloudApiMessagingProvider implements MessagingProvider {
@@ -15,11 +16,13 @@ export class WhatsAppCloudApiMessagingProvider implements MessagingProvider {
   private token?: string;
   private phoneNumberId?: string;
   private apiVersion: string;
+  private timeoutMs: number;
 
   constructor(options: CloudApiProviderOptions = {}) {
     this.token = options.token;
     this.phoneNumberId = options.phoneNumberId;
     this.apiVersion = options.apiVersion ?? config.WHATSAPP_GRAPH_API_VERSION ?? 'v22.0';
+    this.timeoutMs = options.timeoutMs ?? 15_000;
   }
 
   async send(options: MessageSendOptions): Promise<MessageSendResult> {
@@ -72,6 +75,7 @@ export class WhatsAppCloudApiMessagingProvider implements MessagingProvider {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(requestPayload),
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
 
       if (!response.ok) {

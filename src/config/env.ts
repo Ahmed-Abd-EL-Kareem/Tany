@@ -73,11 +73,17 @@ export const envSchema = z
     MESSAGING_PROVIDER: z
       .enum(['console', 'waha', 'baileys', 'openwa', 'cloudapi', 'manual'])
       .default('console'),
+    OTP_MESSAGING_PROVIDER: z.preprocess(
+      (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+      z.enum(['cloudapi', 'console', 'waha', 'baileys', 'openwa', 'manual', 'memory']).optional(),
+    ),
     WHATSAPP_CLOUD_API_TOKEN: z.string().optional(),
     WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
     WHATSAPP_APP_SECRET: z.string().optional(),
     WHATSAPP_VERIFY_TOKEN: z.string().optional(),
     WHATSAPP_GRAPH_API_VERSION: z.string().default('v22.0'),
+    WHATSAPP_OTP_TEMPLATE_NAME: z.string().trim().min(1).default('tany_otp_auth'),
+    WHATSAPP_OTP_TEMPLATE_LANGUAGE: z.string().trim().min(1).default('ar'),
     WAHA_BASE_URL: z.string().optional(),
     WAHA_API_KEY: z.string().optional(),
     OPENWA_BASE_URL: z.preprocess(
@@ -236,13 +242,23 @@ export const envSchema = z
       });
     }
 
-    if (env.MESSAGING_PROVIDER === 'cloudapi') {
+    const effectiveOtpProvider = env.OTP_MESSAGING_PROVIDER ?? env.MESSAGING_PROVIDER;
+
+    if (env.PHONE_OTP_ENABLED && effectiveOtpProvider !== 'cloudapi') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [env.OTP_MESSAGING_PROVIDER ? 'OTP_MESSAGING_PROVIDER' : 'MESSAGING_PROVIDER'],
+        message: `OTP delivery requires an automated production provider (cloudapi); "${effectiveOtpProvider}" cannot deliver OTPs in production. Set OTP_MESSAGING_PROVIDER=cloudapi (or MESSAGING_PROVIDER=cloudapi).`,
+      });
+    }
+
+    if (effectiveOtpProvider === 'cloudapi') {
       if (!env.WHATSAPP_CLOUD_API_TOKEN || env.WHATSAPP_CLOUD_API_TOKEN.trim().length === 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['WHATSAPP_CLOUD_API_TOKEN'],
           message:
-            'WHATSAPP_CLOUD_API_TOKEN is required when MESSAGING_PROVIDER=cloudapi in production',
+            'WHATSAPP_CLOUD_API_TOKEN is required when cloudapi is configured for messaging or OTP delivery in production',
         });
       }
       if (!env.WHATSAPP_PHONE_NUMBER_ID || env.WHATSAPP_PHONE_NUMBER_ID.trim().length === 0) {
@@ -250,9 +266,12 @@ export const envSchema = z
           code: z.ZodIssueCode.custom,
           path: ['WHATSAPP_PHONE_NUMBER_ID'],
           message:
-            'WHATSAPP_PHONE_NUMBER_ID is required when MESSAGING_PROVIDER=cloudapi in production',
+            'WHATSAPP_PHONE_NUMBER_ID is required when cloudapi is configured for messaging or OTP delivery in production',
         });
       }
+    }
+
+    if (env.MESSAGING_PROVIDER === 'cloudapi') {
       if (!env.WHATSAPP_APP_SECRET || env.WHATSAPP_APP_SECRET.trim().length === 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

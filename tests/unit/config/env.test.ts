@@ -408,5 +408,52 @@ describe('Config / env validation', () => {
         }),
       ).toThrowError(/MESSAGING_PROVIDER="openwa" is strictly prohibited in production/);
     });
+
+    it('rejects non-automated OTP delivery providers and missing Cloud API OTP credentials in production (OTP-01)', () => {
+      // manual campaign provider without OTP_MESSAGING_PROVIDER=cloudapi cannot deliver OTPs
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          MESSAGING_PROVIDER: 'manual',
+        }),
+      ).toThrowError(/OTP delivery requires an automated production provider \(cloudapi\)/);
+
+      // Explicit OTP_MESSAGING_PROVIDER=manual is also rejected in production
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          MESSAGING_PROVIDER: 'manual',
+          OTP_MESSAGING_PROVIDER: 'manual',
+        }),
+      ).toThrowError(/OTP delivery requires an automated production provider \(cloudapi\)/);
+
+      // Valid combination: manual campaigns + cloudapi automated OTP delivery
+      const validDecoupled = parseEnv({
+        ...validProdEnv,
+        MESSAGING_PROVIDER: 'manual',
+        OTP_MESSAGING_PROVIDER: 'cloudapi',
+      });
+      expect(validDecoupled.MESSAGING_PROVIDER).toBe('manual');
+      expect(validDecoupled.OTP_MESSAGING_PROVIDER).toBe('cloudapi');
+
+      // Missing WhatsApp Cloud API token or phone number ID is rejected even when MESSAGING_PROVIDER=manual
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          MESSAGING_PROVIDER: 'manual',
+          OTP_MESSAGING_PROVIDER: 'cloudapi',
+          WHATSAPP_CLOUD_API_TOKEN: '',
+        }),
+      ).toThrowError(/WHATSAPP_CLOUD_API_TOKEN is required/);
+
+      expect(() =>
+        parseEnv({
+          ...validProdEnv,
+          MESSAGING_PROVIDER: 'manual',
+          OTP_MESSAGING_PROVIDER: 'cloudapi',
+          WHATSAPP_PHONE_NUMBER_ID: '',
+        }),
+      ).toThrowError(/WHATSAPP_PHONE_NUMBER_ID is required/);
+    });
   });
 });

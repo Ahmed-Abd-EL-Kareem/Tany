@@ -40,8 +40,16 @@ describe('Config / Render Blueprint Production Compatibility (DEP-01)', () => {
     expect(blueprintEnv.NODE_ENV).toBe('production');
     expect(blueprintEnv.EMAIL_PROVIDER).toBe('resend');
     expect(blueprintEnv.PHONE_OTP_ENABLED).toBe('true');
+    expect(blueprintEnv.OTP_MESSAGING_PROVIDER).toBe('cloudapi');
+    expect(blueprintEnv.WHATSAPP_OTP_TEMPLATE_NAME).toBe('tany_otp_auth');
     expect(blueprintEnv.JOB_RUNNER_BACKEND).toBe('postgres');
     expect(Object.prototype.hasOwnProperty.call(blueprintEnv, 'RESEND_API_KEY')).toBe(true);
+    expect(Object.prototype.hasOwnProperty.call(blueprintEnv, 'WHATSAPP_CLOUD_API_TOKEN')).toBe(
+      true,
+    );
+    expect(Object.prototype.hasOwnProperty.call(blueprintEnv, 'WHATSAPP_PHONE_NUMBER_ID')).toBe(
+      true,
+    );
 
     const populatedEnv: Record<string, string> = {
       ...blueprintEnv,
@@ -57,6 +65,8 @@ describe('Config / Render Blueprint Production Compatibility (DEP-01)', () => {
       SUPERADMIN_EMAIL: 'ops@tany.eg',
       SUPERADMIN_PASSWORD: 'StrongProdPassword!2026',
       RESEND_API_KEY: 're_prod_valid_key_123',
+      WHATSAPP_CLOUD_API_TOKEN: 'EAAG_test_cloudapi_token_123',
+      WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
       QSTASH_URL: 'https://qstash.upstash.io',
       QSTASH_TOKEN: 'qstash_tok_123',
       QSTASH_CURRENT_SIGNING_KEY: 'sig_cur_123',
@@ -66,5 +76,6 @@ describe('Config / Render Blueprint Production Compatibility (DEP-01)', () => {
     const parsed = parseEnv(populatedEnv);
     expect(parsed.EMAIL_PROVIDER).toBe('resend');
     expect(parsed.PHONE_OTP_ENABLED).toBe(true);
+    expect(parsed.OTP_MESSAGING_PROVIDER).toBe('cloudapi');
   });
 });

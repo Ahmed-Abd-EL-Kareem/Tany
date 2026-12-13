@@ -2,10 +2,14 @@ import crypto from 'node:crypto';
 import type { Redis } from 'ioredis';
 import { getRedisClient } from '@/platform/redis.js';
 import { normalizeEgyptianPhone } from '@/platform/phone.js';
-import { BadRequestError, TooManyRequestsError } from '@/platform/errors.js';
+import {
+  BadRequestError,
+  ServiceUnavailableError,
+  TooManyRequestsError,
+} from '@/platform/errors.js';
 import { config } from '@/config/env.js';
-import { messagingProvider as defaultMessagingProvider } from './factory.js';
-import type { MessagingProvider } from './types.js';
+import { otpMessagingProvider as defaultOtpMessagingProvider } from './factory.js';
+import type { MessagingProvider, WhatsAppTemplatePayload } from './types.js';
 
 export interface OtpServiceDependencies {
   redis?: Redis;
@@ -14,6 +18,8 @@ export interface OtpServiceDependencies {
   expirySeconds?: number;
   maxAttempts?: number;
   cooldownSeconds?: number;
+  otpTemplateName?: string;
+  otpTemplateLanguage?: string;
 }
 
 export interface SendOtpResult {
@@ -80,14 +86,18 @@ export class OtpService {
   private expirySeconds: number;
   private maxAttempts: number;
   private cooldownSeconds: number;
+  private otpTemplateName: string;
+  private otpTemplateLanguage: string;
 
   constructor(deps: OtpServiceDependencies = {}) {
     this.redis = deps.redis ?? getRedisClient();
-    this.messagingProvider = deps.messagingProvider ?? defaultMessagingProvider;
+    this.messagingProvider = deps.messagingProvider ?? defaultOtpMessagingProvider;
     this.secret = deps.secret ?? config.CARD_TOKEN_SECRET;
     this.expirySeconds = deps.expirySeconds ?? config.OTP_EXPIRY_SECONDS;
     this.maxAttempts = deps.maxAttempts ?? config.OTP_MAX_ATTEMPTS;
     this.cooldownSeconds = deps.cooldownSeconds ?? config.OTP_RESEND_COOLDOWN_SECONDS;
+    this.otpTemplateName = deps.otpTemplateName ?? config.WHATSAPP_OTP_TEMPLATE_NAME;
+    this.otpTemplateLanguage = deps.otpTemplateLanguage ?? config.WHATSAPP_OTP_TEMPLATE_LANGUAGE;
   }
 
   /**
@@ -131,12 +141,50 @@ export class OtpService {
     // Set cooldown key
     await this.redis.setex(cooldownKey, this.cooldownSeconds, '1');
 
-    // Send via messaging provider
-    const sendResult = await this.messagingProvider.send({
-      to: normalizedPhone,
-      template: 'otp',
-      vars: { code },
-    });
+    const templateMessage: WhatsAppTemplatePayload = {
+      name: this.otpTemplateName,
+      language: { code: this.otpTemplateLanguage },
+      components: [
+        {
+          type: 'body',
+          parameters: [{ type: 'text', text: code }],
+        },
+        {
+          type: 'button',
+          sub_type: 'url',
+          index: 0,
+          parameters: [{ type: 'text', text: code }],
+        },
+      ],
+    };
+
+    // Send via automated OTP messaging provider; clean up stored OTP/cooldown state if delivery fails
+    let sendResult;
+    try {
+      sendResult = await this.messagingProvider.send({
+        to: normalizedPhone,
+        template: 'otp',
+        vars: { code },
+        channel: 'whatsapp',
+        templateMessage,
+      });
+    } catch {
+      await this.redis.del(otpKey, cooldownKey);
+      throw new ServiceUnavailableError(
+        'Unable to deliver verification code right now. Please try again shortly.',
+      );
+    }
+
+    if (
+      !sendResult.success ||
+      sendResult.status === 'awaiting_manual_action' ||
+      sendResult.status === 'failed'
+    ) {
+      await this.redis.del(otpKey, cooldownKey);
+      throw new ServiceUnavailableError(
+        'Unable to deliver verification code right now. Please try again shortly.',
+      );
+    }
 
     return {
       success: sendResult.success,

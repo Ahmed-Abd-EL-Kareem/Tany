@@ -5,8 +5,10 @@ import { requireAuth, resolveTenantContext, requireRole } from '@/middleware/aut
 import { errorHandler } from '@/middleware/error-handler.js';
 import { CardsService } from '@/modules/cards/service.js';
 import { createCardsLookupHandler } from '@/modules/cards/controller.js';
+import { createCardsLookupRateLimiter } from '@/modules/cards/routes.js';
 import { hashCardToken } from '@/modules/cards/tokens.js';
 import { NotFoundError, ForbiddenError } from '@/platform/errors.js';
+import type { Redis } from 'ioredis';
 import * as schema from '@/db/schema/index.js';
 import type { Card } from '@/db/schema/cards.js';
 import type { Customer } from '@/db/schema/customers.js';
@@ -576,6 +578,23 @@ describe('Cards Lookup (Step 4.1)', () => {
 
       expect(res.body.error.code).toBe('NOT_FOUND');
       expect(res.body.error.message).toBe('Card not found');
+    });
+
+    it('fails closed with 503 SERVICE_UNAVAILABLE when Redis errors on POS lookup rate limiter (SEC-09)', async () => {
+      const mockRedis = {
+        eval: vi.fn().mockRejectedValue(new Error('Redis connection refused')),
+      };
+
+      const app = express();
+      app.use(
+        '/api/v1/cards/lookup',
+        createCardsLookupRateLimiter({ redisClient: mockRedis as unknown as Redis }),
+        (_req, res) => res.json({ ok: true }),
+      );
+      app.use(errorHandler);
+
+      const res = await request(app).get('/api/v1/cards/lookup?phone=01012345678').expect(503);
+      expect(res.body.error.code).toBe('SERVICE_UNAVAILABLE');
     });
   });
 });

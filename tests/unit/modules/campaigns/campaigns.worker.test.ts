@@ -870,4 +870,57 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
     expect(repoLostOnRetry.markSendFailed).not.toHaveBeenCalled();
     expect(messageLogsStore).toHaveLength(0);
   });
+
+  it('renews lease periodically via active heartbeat while slow provider call runs and reconciles counters at completion (SEC-06)', async () => {
+    campaignStore = makeCampaign({ status: 'sending' });
+    const slowSend = makeSend({
+      id: 'snd_slow_1',
+      status: 'sending',
+      claimToken: 'tok_slow_hb',
+    });
+
+    const renewSendLease = vi.fn(async () => true);
+    const reconcileCampaignCounters = vi.fn(async () => campaignStore);
+
+    const slowProvider: MessagingProvider = {
+      name: 'cloudapi',
+      send: vi.fn(async (opts) => {
+        await new Promise((resolve) => setTimeout(resolve, 75));
+        return {
+          success: true,
+          status: 'sent' as const,
+          messageId: 'msg_slow_1',
+          provider: 'cloudapi',
+          recipient: opts.to,
+          externalId: 'wamid.slow_1',
+        };
+      }),
+    };
+
+    const repoWithHeartbeat = {
+      ...mockRepo,
+      claimDeliverableSends: vi.fn(async () => [slowSend]),
+      findSendById: vi.fn(async () => slowSend),
+      markSendSent: vi.fn(async () => ({ ...slowSend, status: 'sent' as const })),
+      hasRemainingWork: vi.fn(async () => false),
+      renewSendLease,
+      reconcileCampaignCounters,
+    };
+
+    const worker = new CampaignSendingWorker({
+      repository: repoWithHeartbeat as unknown as CampaignsRepository,
+      customersService: mockCustomersService as CustomersService,
+      messagingProvider: slowProvider,
+      messageLogsRepo: mockMessageLogsRepo as MessageLogsRepository,
+      quotaChecker: { checkMessageQuota: async () => ({ limit: 100, used: 0, remaining: 100 }) },
+      rateLimitDelayMs: 0,
+      leaseHeartbeatMs: 20,
+    });
+
+    const result = await worker.processCampaign(businessId, 'cmp_1');
+    expect(result.sent).toBe(1);
+    // At least 1 pre-dispatch renewal + >= 1 interval heartbeat renewal during the 75ms send
+    expect(renewSendLease.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(reconcileCampaignCounters).toHaveBeenCalledWith(businessId, 'cmp_1');
+  });
 });

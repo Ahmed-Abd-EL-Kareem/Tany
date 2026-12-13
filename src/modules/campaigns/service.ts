@@ -388,6 +388,9 @@ export class CampaignsService {
     for (const campaign of sendingCampaigns) {
       const hasWork = await this.repository.hasRemainingWork(campaign.businessId, campaign.id);
       if (!hasWork) {
+        if (typeof this.repository.reconcileCampaignCounters === 'function') {
+          await this.repository.reconcileCampaignCounters(campaign.businessId, campaign.id);
+        }
         await this.repository.updateSendProgress(campaign.businessId, campaign.id, {
           status: 'completed',
           sentAt: now,

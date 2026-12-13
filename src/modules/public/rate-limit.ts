@@ -82,6 +82,9 @@ export const PUBLIC_CARD_MAX = 60; // max 60 public card views per IP per minute
 /**
  * Creates rate limiter middleware targeting client IP for public card views.
  * Prevents automated publicId enumeration and scraping.
+ * Intentionally defaults to fail-open (`failClosed: false`): card URLs carry 144 bits of
+ * random entropy (`crd_` + 36 hex chars) and return only sanitized non-PII stamp progress,
+ * so preserving customer card-viewing availability during brief Redis blips is preferred.
  */
 export function createPublicCardRateLimiter(options: RateLimitOptions = {}) {
   return createRateLimiter({

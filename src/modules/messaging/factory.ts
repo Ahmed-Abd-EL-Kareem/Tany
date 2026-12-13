@@ -53,4 +53,34 @@ export function createMessagingProvider(options: MessagingFactoryOptions = {}): 
   return new ConsoleMessagingProvider();
 }
 
+export function createOtpMessagingProvider(
+  options: MessagingFactoryOptions = {},
+): MessagingProvider {
+  const env = options.env ?? config.NODE_ENV;
+  const provider =
+    options.provider ?? config.OTP_MESSAGING_PROVIDER ?? config.MESSAGING_PROVIDER ?? 'console';
+
+  if (env === 'test' && !options.provider && !config.OTP_MESSAGING_PROVIDER) {
+    return new MemoryMessagingProvider();
+  }
+
+  if (provider === 'manual') {
+    throw new Error(
+      'Manual messaging provider cannot be used for automated OTP delivery; configure OTP_MESSAGING_PROVIDER=cloudapi',
+    );
+  }
+
+  return createMessagingProvider({
+    ...options,
+    env,
+    provider,
+  });
+}
+
 export const messagingProvider = createMessagingProvider();
+
+// Share the same MemoryMessagingProvider instance in default test runs so tests inspecting messagingProvider capture OTPs cleanly.
+export const otpMessagingProvider =
+  config.NODE_ENV === 'test' && !config.OTP_MESSAGING_PROVIDER
+    ? messagingProvider
+    : createOtpMessagingProvider();

@@ -1,14 +1,19 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { OtpService } from '@/modules/messaging/otp.js';
-import type { MessagingProvider } from '@/modules/messaging/types.js';
-import { BadRequestError, TooManyRequestsError } from '@/platform/errors.js';
+import { createOtpMessagingProvider } from '@/modules/messaging/factory.js';
+import type { MessagingProvider, MessageSendOptions } from '@/modules/messaging/types.js';
+import {
+  BadRequestError,
+  ServiceUnavailableError,
+  TooManyRequestsError,
+} from '@/platform/errors.js';
 import type { Redis } from 'ioredis';
 
 describe('OtpService (Step 8.3)', () => {
   let mockRedisStorage: Map<string, { value: string; ttl: number }>;
   let mockRedis: Record<string, unknown>;
   let mockProvider: MessagingProvider;
-  let sentMessages: Array<{ to: string; template: string; vars?: Record<string, string | number> }>;
+  let sentMessages: MessageSendOptions[];
   let otpService: OtpService;
 
   beforeEach(() => {
@@ -146,6 +151,23 @@ describe('OtpService (Step 8.3)', () => {
 
       expect(sentMessages[0]?.to).toBe('+201012345678');
       expect(sentMessages[0]?.template).toBe('otp');
+      expect(sentMessages[0]?.channel).toBe('whatsapp');
+      expect(sentMessages[0]?.templateMessage).toEqual({
+        name: 'tany_otp_auth',
+        language: { code: 'ar' },
+        components: [
+          {
+            type: 'body',
+            parameters: [{ type: 'text', text: String(sentMessages[0]?.vars?.code) }],
+          },
+          {
+            type: 'button',
+            sub_type: 'url',
+            index: 0,
+            parameters: [{ type: 'text', text: String(sentMessages[0]?.vars?.code) }],
+          },
+        ],
+      });
     });
 
     it('rejects consecutive sends within cooldown period', async () => {
@@ -155,6 +177,62 @@ describe('OtpService (Step 8.3)', () => {
       await expect(otpService.sendOtp('01012345678', 'join')).rejects.toThrowError(
         TooManyRequestsError,
       );
+    });
+
+    it('rolls back OTP and cooldown keys and throws ServiceUnavailableError when delivery fails or requires manual action (OTP-01)', async () => {
+      const manualLikeProvider: MessagingProvider = {
+        name: 'manual',
+        send: vi.fn(async (options) => ({
+          success: true,
+          status: 'awaiting_manual_action' as const,
+          messageId: 'msg_manual_1',
+          provider: 'manual',
+          recipient: options.to,
+          waMeUrl: 'https://wa.me/201012345678?text=123456',
+        })),
+      };
+
+      const manualOtpService = new OtpService({
+        redis: mockRedis as unknown as Redis,
+        messagingProvider: manualLikeProvider,
+        secret: 'test_otp_secret_key_1234567890_abcdef',
+      });
+
+      await expect(manualOtpService.sendOtp('01012345678', 'join')).rejects.toThrowError(
+        ServiceUnavailableError,
+      );
+      expect(mockRedisStorage.has('otp:join:+201012345678')).toBe(false);
+      expect(mockRedisStorage.has('otp_cooldown:join:+201012345678')).toBe(false);
+
+      const failingProvider: MessagingProvider = {
+        name: 'cloudapi',
+        send: vi.fn(async (options) => ({
+          success: false,
+          status: 'failed' as const,
+          messageId: 'msg_cloud_err',
+          provider: 'cloudapi',
+          recipient: options.to,
+          error: 'Meta API timeout',
+        })),
+      };
+
+      const failedOtpService = new OtpService({
+        redis: mockRedis as unknown as Redis,
+        messagingProvider: failingProvider,
+        secret: 'test_otp_secret_key_1234567890_abcdef',
+      });
+
+      await expect(failedOtpService.sendOtp('01012345678', 'join')).rejects.toThrowError(
+        ServiceUnavailableError,
+      );
+      expect(mockRedisStorage.has('otp:join:+201012345678')).toBe(false);
+      expect(mockRedisStorage.has('otp_cooldown:join:+201012345678')).toBe(false);
+    });
+
+    it('createOtpMessagingProvider rejects manual provider even if requested explicitly', () => {
+      expect(() =>
+        createOtpMessagingProvider({ env: 'production', provider: 'manual' }),
+      ).toThrowError(/Manual messaging provider cannot be used for automated OTP delivery/);
     });
   });
 

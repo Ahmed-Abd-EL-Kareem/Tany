@@ -69,6 +69,7 @@ export interface CampaignSendingWorkerDependencies {
   maxAttempts?: number;
   backoffMs?: number;
   rateLimitDelayMs?: number;
+  leaseHeartbeatMs?: number;
   sleep?: (ms: number) => Promise<void>;
   now?: () => Date;
   idGenerator?: (prefix: string) => string;
@@ -102,6 +103,7 @@ export class CampaignSendingWorker {
   private maxAttempts: number;
   private backoffMs: number;
   private rateLimitDelayMs: number;
+  private leaseHeartbeatMs: number;
   private sleep: (ms: number) => Promise<void>;
   private now: () => Date;
   private idGenerator: (prefix: string) => string;
@@ -119,6 +121,7 @@ export class CampaignSendingWorker {
     this.maxAttempts = deps.maxAttempts ?? 3;
     this.backoffMs = deps.backoffMs ?? 500;
     this.rateLimitDelayMs = deps.rateLimitDelayMs ?? 50;
+    this.leaseHeartbeatMs = deps.leaseHeartbeatMs ?? 60_000;
     this.sleep = deps.sleep ?? defaultSleep;
     this.now = deps.now ?? (() => new Date());
     this.idGenerator = deps.idGenerator ?? generatePrefixedId;
@@ -313,9 +316,14 @@ export class CampaignSendingWorker {
           throw err;
         }
 
-        // Dispatch with exponential-backoff retry policy & per-attempt lease fencing
+        // Dispatch with exponential-backoff retry policy & per-attempt lease fencing + active heartbeat
         try {
-          const result = await this.dispatchWithRetry(campaign, freshSend, customer.name);
+          const result = await this.runWithLeaseHeartbeat(
+            businessId,
+            freshSend.id,
+            send.claimToken,
+            () => this.dispatchWithRetry(campaign, freshSend, customer.name),
+          );
           if (result.status === 'awaiting_manual_action' || result.waMeUrl) {
             const markedAwaiting = await this.repository.markSendAwaitingAction(
               businessId,
@@ -403,6 +411,9 @@ export class CampaignSendingWorker {
         : false;
 
     if (!hasRemaining) {
+      if (typeof this.repository.reconcileCampaignCounters === 'function') {
+        await this.repository.reconcileCampaignCounters(businessId, campaignId);
+      }
       await this.repository.updateSendProgress(businessId, campaignId, {
         status: 'completed',
         sentAt: this.now(),
@@ -417,6 +428,48 @@ export class CampaignSendingWorker {
       skippedIdempotent,
       stoppedByQuota,
     };
+  }
+
+  private async runWithLeaseHeartbeat<T>(
+    businessId: string,
+    sendId: string,
+    claimToken: string | null | undefined,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    if (
+      !claimToken ||
+      this.leaseHeartbeatMs <= 0 ||
+      typeof this.repository.renewSendLease !== 'function'
+    ) {
+      return fn();
+    }
+
+    const interval = setInterval(() => {
+      void this.repository
+        .renewSendLease(
+          businessId,
+          sendId,
+          claimToken,
+          new Date(this.now().getTime() + LEASE_DURATION_MS),
+        )
+        .catch((err) => {
+          logger.warn(
+            {
+              businessId,
+              sendId,
+              err: err instanceof Error ? err.message : String(err),
+            },
+            'Campaign send lease heartbeat renewal failed',
+          );
+        });
+    }, this.leaseHeartbeatMs);
+    interval.unref?.();
+
+    try {
+      return await fn();
+    } finally {
+      clearInterval(interval);
+    }
   }
 
   private async dispatchWithRetry(

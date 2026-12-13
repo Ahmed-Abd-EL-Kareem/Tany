@@ -649,4 +649,101 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
       .where(eq(schema.messageLogs.id, 'mlg_sec07_1'));
     expect(finalLog.status).toBe('failed');
   });
+
+  it('8. Two independent CampaignSendingWorkers process a shared campaign concurrently with zero duplicate sends (SEC-06)', async () => {
+    const [ownerMember] = await db
+      .select({ userId: schema.member.userId })
+      .from(schema.member)
+      .where(eq(schema.member.organizationId, shopABusinessId))
+      .limit(1);
+
+    const customers = await db
+      .select()
+      .from(schema.customers)
+      .where(eq(schema.customers.businessId, shopABusinessId));
+
+    const eligible = customers.filter((c) => c.marketingConsent && !c.deletedAt);
+    expect(eligible.length).toBeGreaterThanOrEqual(2);
+
+    const [concurrentCamp] = await db
+      .insert(schema.campaigns)
+      .values({
+        id: 'cmp_sec06_two_workers',
+        businessId: shopABusinessId,
+        name: 'SEC-06 Two Workers Race',
+        message: 'Hi {{name}}, concurrent check!',
+        channel: 'whatsapp',
+        segmentType: 'all',
+        segmentConfig: {},
+        status: 'sending',
+        totalRecipients: eligible.length,
+        successfulSends: 0,
+        failedSends: 0,
+        createdBy: ownerMember.userId,
+      })
+      .returning();
+
+    await db.insert(schema.campaignSends).values(
+      eligible.map((cust, idx) => ({
+        id: `snd_sec06_race_${idx}`,
+        businessId: shopABusinessId,
+        campaignId: concurrentCamp.id,
+        customerId: cust.id,
+        phone: cust.phone,
+        channel: 'whatsapp' as const,
+        status: 'pending' as const,
+      })),
+    );
+
+    const dispatchedPhones: string[] = [];
+    const countingProvider: MessagingProvider = {
+      name: 'cloudapi',
+      send: async (opts) => {
+        dispatchedPhones.push(opts.to);
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return {
+          success: true,
+          status: 'sent',
+          messageId: `msg_race_${opts.to}`,
+          externalId: `wamid_race_${opts.to}`,
+          provider: 'cloudapi',
+          recipient: opts.to,
+        };
+      },
+    };
+
+    const quotaOk = {
+      checkMessageQuota: async () => ({ limit: 1000, used: 0, remaining: 1000 }),
+    };
+
+    const workerA = new CampaignSendingWorker({
+      messagingProvider: countingProvider,
+      quotaChecker: quotaOk,
+      rateLimitDelayMs: 0,
+      leaseHeartbeatMs: 25,
+    });
+    const workerB = new CampaignSendingWorker({
+      messagingProvider: countingProvider,
+      quotaChecker: quotaOk,
+      rateLimitDelayMs: 0,
+      leaseHeartbeatMs: 25,
+    });
+
+    await Promise.all([
+      workerA.processCampaign(shopABusinessId, concurrentCamp.id),
+      workerB.processCampaign(shopABusinessId, concurrentCamp.id),
+    ]);
+
+    // Every consenting recipient must be dispatched strictly once across both workers
+    expect(dispatchedPhones).toHaveLength(eligible.length);
+    expect(new Set(dispatchedPhones).size).toBe(eligible.length);
+
+    const [updatedCamp] = await db
+      .select()
+      .from(schema.campaigns)
+      .where(eq(schema.campaigns.id, concurrentCamp.id));
+    expect(updatedCamp.status).toBe('completed');
+    expect(updatedCamp.successfulSends).toBe(eligible.length);
+    expect(updatedCamp.failedSends).toBe(0);
+  });
 });

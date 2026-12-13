@@ -9,6 +9,7 @@ export interface WahaProviderOptions {
   baseUrl?: string;
   apiKey?: string;
   name?: string;
+  timeoutMs?: number;
 }
 
 /**
@@ -20,6 +21,7 @@ export class WahaMessagingProvider implements MessagingProvider {
   readonly name: string;
   private baseUrl?: string;
   private apiKey?: string;
+  private timeoutMs: number;
 
   constructor(options: WahaProviderOptions = {}) {
     const currentEnv = options.env ?? process.env.NODE_ENV;
@@ -31,6 +33,7 @@ export class WahaMessagingProvider implements MessagingProvider {
     this.name = options.name ?? 'waha';
     this.baseUrl = options.baseUrl;
     this.apiKey = options.apiKey;
+    this.timeoutMs = options.timeoutMs ?? 15_000;
   }
 
   async send(options: MessageSendOptions): Promise<MessageSendResult> {
@@ -57,6 +60,7 @@ export class WahaMessagingProvider implements MessagingProvider {
             text: renderedBody,
             session: 'default',
           }),
+          signal: AbortSignal.timeout(this.timeoutMs),
         });
 
         if (!response.ok) {
