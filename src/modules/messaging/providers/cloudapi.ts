@@ -68,6 +68,11 @@ export class WhatsAppCloudApiMessagingProvider implements MessagingProvider {
         };
       }
 
+      const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
+      const signal = options.signal
+        ? AbortSignal.any([timeoutSignal, options.signal])
+        : timeoutSignal;
+
       const response = await fetch(url, {
         method: 'POST',
         headers: {
@@ -75,7 +80,7 @@ export class WhatsAppCloudApiMessagingProvider implements MessagingProvider {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(requestPayload),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal,
       });
 
       if (!response.ok) {

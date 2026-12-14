@@ -5,7 +5,11 @@ import { SubscriptionPlanLimitChecker } from '@/modules/subscriptions/limits-enf
 import type { CampaignsRepository } from '@/modules/campaigns/repository.js';
 import type { SegmentResolver } from '@/modules/campaigns/segments.js';
 import type { CustomersService } from '@/modules/customers/index.js';
-import type { MessagingProvider, MessageLogsRepository } from '@/modules/messaging/index.js';
+import type {
+  MessagingProvider,
+  MessageLogsRepository,
+  MessageSendResult,
+} from '@/modules/messaging/index.js';
 import type { Campaign, CampaignSend, NewCampaignSend } from '@/db/schema/campaigns.js';
 import type { Customer } from '@/db/schema/customers.js';
 import type { TenantContext } from '@/platform/tenant-context.js';
@@ -922,5 +926,146 @@ describe('CampaignSendingWorker & Quotas (Step 8.5)', () => {
     // At least 1 pre-dispatch renewal + >= 1 interval heartbeat renewal during the 75ms send
     expect(renewSendLease.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(reconcileCampaignCounters).toHaveBeenCalledWith(businessId, 'cmp_1');
+  });
+
+  it('aborts in-flight provider signal and stops retries immediately when heartbeat renewSendLease returns false (SEC-06)', async () => {
+    campaignStore = makeCampaign({ status: 'sending' });
+    const lostSend = makeSend({
+      id: 'snd_hb_false',
+      status: 'sending',
+      claimToken: 'tok_hb_false',
+    });
+
+    const renewSendLease = vi
+      .fn()
+      .mockResolvedValueOnce(true) // pre-dispatch OK
+      .mockResolvedValueOnce(false); // first heartbeat loses ownership
+
+    let observedSignal: AbortSignal | undefined;
+    let sendCalls = 0;
+
+    const slowProvider: MessagingProvider = {
+      name: 'cloudapi',
+      send: vi.fn(
+        (opts) =>
+          new Promise<MessageSendResult>((resolve) => {
+            sendCalls += 1;
+            observedSignal = opts.signal;
+            const fallback = setTimeout(
+              () =>
+                resolve({
+                  success: true,
+                  status: 'sent',
+                  messageId: 'msg_late',
+                  provider: 'cloudapi',
+                  recipient: opts.to,
+                }),
+              300,
+            );
+            opts.signal?.addEventListener(
+              'abort',
+              () => {
+                clearTimeout(fallback);
+              },
+              { once: true },
+            );
+          }),
+      ),
+    };
+
+    const markSendSent = vi.fn();
+    const markSendFailed = vi.fn();
+
+    const worker = new CampaignSendingWorker({
+      repository: {
+        ...mockRepo,
+        claimDeliverableSends: vi.fn(async () => [lostSend]),
+        findSendById: vi.fn(async () => lostSend),
+        renewSendLease,
+        markSendSent,
+        markSendFailed,
+        hasRemainingWork: vi.fn(async () => true),
+      } as unknown as CampaignsRepository,
+      customersService: mockCustomersService as CustomersService,
+      messagingProvider: slowProvider,
+      messageLogsRepo: mockMessageLogsRepo as MessageLogsRepository,
+      quotaChecker: { checkMessageQuota: async () => ({ limit: 100, used: 0, remaining: 100 }) },
+      rateLimitDelayMs: 0,
+      leaseHeartbeatMs: 15,
+      backoffMs: 1,
+      maxAttempts: 3,
+      sleep: async () => {},
+    });
+
+    const result = await worker.processCampaign(businessId, 'cmp_1');
+
+    expect(observedSignal?.aborted).toBe(true);
+    expect(result.skippedIdempotent).toBe(1);
+    expect(result.sent).toBe(0);
+    expect(result.failed).toBe(0);
+    expect(sendCalls).toBe(1);
+    expect(markSendSent).not.toHaveBeenCalled();
+    expect(markSendFailed).not.toHaveBeenCalled();
+    expect(messageLogsStore).toHaveLength(0);
+  });
+
+  it('aborts in-flight provider signal when heartbeat renewSendLease throws an error (SEC-06)', async () => {
+    campaignStore = makeCampaign({ status: 'sending' });
+    const errSend = makeSend({
+      id: 'snd_hb_err',
+      status: 'sending',
+      claimToken: 'tok_hb_err',
+    });
+
+    const renewSendLease = vi
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error('DB connection lost'));
+
+    let observedSignal: AbortSignal | undefined;
+    let sendCalls = 0;
+
+    const hangingProvider: MessagingProvider = {
+      name: 'cloudapi',
+      send: vi.fn(
+        (opts) =>
+          new Promise<MessageSendResult>(() => {
+            sendCalls += 1;
+            observedSignal = opts.signal;
+          }),
+      ),
+    };
+
+    const markSendSent = vi.fn();
+    const markSendFailed = vi.fn();
+
+    const worker = new CampaignSendingWorker({
+      repository: {
+        ...mockRepo,
+        claimDeliverableSends: vi.fn(async () => [errSend]),
+        findSendById: vi.fn(async () => errSend),
+        renewSendLease,
+        markSendSent,
+        markSendFailed,
+        hasRemainingWork: vi.fn(async () => true),
+      } as unknown as CampaignsRepository,
+      customersService: mockCustomersService as CustomersService,
+      messagingProvider: hangingProvider,
+      messageLogsRepo: mockMessageLogsRepo as MessageLogsRepository,
+      quotaChecker: { checkMessageQuota: async () => ({ limit: 100, used: 0, remaining: 100 }) },
+      rateLimitDelayMs: 0,
+      leaseHeartbeatMs: 15,
+    });
+
+    const result = await worker.processCampaign(businessId, 'cmp_1');
+
+    expect(observedSignal?.aborted).toBe(true);
+    expect(result.skippedIdempotent).toBe(1);
+    expect(result.sent).toBe(0);
+    expect(result.failed).toBe(0);
+    expect(sendCalls).toBe(1);
+    expect(markSendSent).not.toHaveBeenCalled();
+    expect(markSendFailed).not.toHaveBeenCalled();
+    expect(messageLogsStore).toHaveLength(0);
   });
 });

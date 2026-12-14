@@ -45,6 +45,7 @@ export interface WalletChannelDispatchInput {
   header?: string;
   message: string;
   sendId?: string;
+  signal?: AbortSignal;
 }
 
 export interface WalletChannelDispatchResult {
@@ -322,7 +323,7 @@ export class CampaignSendingWorker {
             businessId,
             freshSend.id,
             send.claimToken,
-            () => this.dispatchWithRetry(campaign, freshSend, customer.name),
+            (signal) => this.dispatchWithRetry(campaign, freshSend, customer.name, signal),
           );
           if (result.status === 'awaiting_manual_action' || result.waMeUrl) {
             const markedAwaiting = await this.repository.markSendAwaitingAction(
@@ -430,21 +431,88 @@ export class CampaignSendingWorker {
     };
   }
 
+  private async sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+    if (!signal) {
+      await this.sleep(ms);
+      return;
+    }
+    if (signal.aborted) {
+      throw new ClaimLostError('Campaign send aborted due to lost lease');
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        signal.removeEventListener('abort', onAbort);
+        reject(new ClaimLostError('Campaign send aborted due to lost lease'));
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+
+      this.sleep(ms).then(
+        () => {
+          signal.removeEventListener('abort', onAbort);
+          if (signal.aborted) {
+            reject(new ClaimLostError('Campaign send aborted due to lost lease'));
+          } else {
+            resolve();
+          }
+        },
+        (err) => {
+          signal.removeEventListener('abort', onAbort);
+          reject(err);
+        },
+      );
+    });
+  }
+
   private async runWithLeaseHeartbeat<T>(
     businessId: string,
     sendId: string,
     claimToken: string | null | undefined,
-    fn: () => Promise<T>,
+    fn: (signal?: AbortSignal) => Promise<T>,
   ): Promise<T> {
     if (
       !claimToken ||
       this.leaseHeartbeatMs <= 0 ||
       typeof this.repository.renewSendLease !== 'function'
     ) {
-      return fn();
+      return fn(undefined);
     }
 
-    const interval = setInterval(() => {
+    const controller = new AbortController();
+
+    let rejectClaimLost!: (err: ClaimLostError) => void;
+    const claimLostPromise = new Promise<never>((_resolve, reject) => {
+      rejectClaimLost = reject;
+    });
+    // Prevent unhandled rejection when work finishes normally
+    claimLostPromise.catch(() => {});
+
+    let lost = false;
+    let timer: NodeJS.Timeout | undefined;
+
+    const triggerLoss = (reason: string, err?: unknown) => {
+      if (lost) return;
+      lost = true;
+      if (timer) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+      logger.warn(
+        {
+          businessId,
+          sendId,
+          reason,
+          ...(err ? { err: err instanceof Error ? err.message : String(err) } : {}),
+        },
+        'Campaign send lease lost during active dispatch; aborting worker execution',
+      );
+      const lossError = new ClaimLostError(reason);
+      controller.abort(lossError);
+      rejectClaimLost(lossError);
+    };
+
+    timer = setInterval(() => {
+      if (lost) return;
       void this.repository
         .renewSendLease(
           businessId,
@@ -452,23 +520,32 @@ export class CampaignSendingWorker {
           claimToken,
           new Date(this.now().getTime() + LEASE_DURATION_MS),
         )
+        .then((renewed) => {
+          if (!renewed) {
+            triggerLoss('Campaign send lease renewal returned false (ownership lost)');
+          }
+        })
         .catch((err) => {
-          logger.warn(
-            {
-              businessId,
-              sendId,
-              err: err instanceof Error ? err.message : String(err),
-            },
-            'Campaign send lease heartbeat renewal failed',
-          );
+          triggerLoss('Campaign send lease renewal threw an error', err);
         });
     }, this.leaseHeartbeatMs);
-    interval.unref?.();
+    timer.unref?.();
+
+    const workPromise = fn(controller.signal);
+    // Prevent unhandled rejection if claimLostPromise wins the race before workPromise settles
+    workPromise.catch(() => {});
 
     try {
-      return await fn();
+      const result = await Promise.race([workPromise, claimLostPromise]);
+      if (lost || controller.signal.aborted) {
+        throw new ClaimLostError('Campaign send lease lost before dispatch completed');
+      }
+      return result;
     } finally {
-      clearInterval(interval);
+      if (timer) {
+        clearInterval(timer);
+        timer = undefined;
+      }
     }
   }
 
@@ -476,11 +553,16 @@ export class CampaignSendingWorker {
     campaign: Campaign,
     send: CampaignSend,
     customerName: string,
+    signal?: AbortSignal,
   ): Promise<{ provider: string; externalId?: string; status?: string; waMeUrl?: string }> {
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
       try {
+        if (signal?.aborted) {
+          throw new ClaimLostError('Campaign send aborted due to lost lease');
+        }
+
         if (
           attempt > 1 &&
           send.claimToken &&
@@ -511,6 +593,7 @@ export class CampaignSendingWorker {
                 header: campaign.name,
                 message: renderedBody,
                 sendId: send.id,
+                ...(signal ? { signal } : {}),
               })
             : await this.dispatchViaWalletService({
                 businessId: campaign.businessId,
@@ -519,6 +602,7 @@ export class CampaignSendingWorker {
                 header: campaign.name,
                 message: renderedBody,
                 sendId: send.id,
+                ...(signal ? { signal } : {}),
               });
 
           if (!walletRes.success) {
@@ -559,6 +643,7 @@ export class CampaignSendingWorker {
           vars: { name: customerName },
           channel: 'whatsapp',
           templateMessage,
+          ...(signal ? { signal } : {}),
         });
 
         if (!providerRes.success) {
@@ -572,6 +657,10 @@ export class CampaignSendingWorker {
           waMeUrl: providerRes.waMeUrl,
         };
       } catch (err) {
+        if (signal?.aborted) {
+          lastError = new ClaimLostError('Campaign send aborted due to lost lease');
+          break;
+        }
         lastError = err;
         if (
           err instanceof NonRetryableDeliveryError ||
@@ -591,7 +680,7 @@ export class CampaignSendingWorker {
           },
           'Campaign message attempt failed, retrying with backoff',
         );
-        await this.sleep(delay);
+        await this.sleepWithSignal(delay, signal);
       }
     }
 
@@ -639,6 +728,7 @@ export class CampaignSendingWorker {
       body: input.message,
       messageId: input.sendId,
       messageType: 'TEXT_AND_NOTIFY',
+      ...(input.signal ? { signal: input.signal } : {}),
     });
 
     if (!pushResult.pushed) {

@@ -20,6 +20,7 @@ import {
   CampaignSendingWorker,
   campaignSendingWorker,
   campaignsRepository,
+  campaignsService,
 } from '@/modules/campaigns/index.js';
 import type postgres from 'postgres';
 import type { Redis } from 'ioredis';
@@ -745,5 +746,209 @@ describe('Phase 8 Integration Test Suite - Messaging & Campaigns', () => {
     expect(updatedCamp.status).toBe('completed');
     expect(updatedCamp.successfulSends).toBe(eligible.length);
     expect(updatedCamp.failedSends).toBe(0);
+  });
+
+  it('9. Two-worker Postgres race aborts old stalled worker when lease is reclaimed and preserves exact counters (SEC-06)', async () => {
+    const [ownerMember] = await db
+      .select({ userId: schema.member.userId })
+      .from(schema.member)
+      .where(eq(schema.member.organizationId, shopABusinessId))
+      .limit(1);
+
+    const [cust1] = await db
+      .select()
+      .from(schema.customers)
+      .where(eq(schema.customers.businessId, shopABusinessId))
+      .limit(1);
+
+    const [lostCamp] = await db
+      .insert(schema.campaigns)
+      .values({
+        id: 'cmp_sec06_lost_owner',
+        businessId: shopABusinessId,
+        name: 'SEC-06 Lost Ownership Race',
+        message: 'Hi {{name}}, takeover check',
+        channel: 'whatsapp',
+        segmentType: 'all',
+        segmentConfig: {},
+        status: 'sending',
+        totalRecipients: 1,
+        successfulSends: 0,
+        failedSends: 0,
+        createdBy: ownerMember.userId,
+      })
+      .returning();
+
+    await db.insert(schema.campaignSends).values({
+      id: 'snd_sec06_lost_owner',
+      businessId: shopABusinessId,
+      campaignId: lostCamp.id,
+      customerId: cust1.id,
+      phone: cust1.phone,
+      channel: 'whatsapp',
+      status: 'pending',
+    });
+
+    let signalWorkerAStarted!: () => void;
+    const workerAStarted = new Promise<void>((resolve) => {
+      signalWorkerAStarted = resolve;
+    });
+
+    let workerASignal: AbortSignal | undefined;
+    let workerACalls = 0;
+
+    const slowProviderA: MessagingProvider = {
+      name: 'cloudapi',
+      send: (opts) =>
+        new Promise((resolve) => {
+          workerACalls += 1;
+          workerASignal = opts.signal;
+          signalWorkerAStarted();
+
+          const fallback = setTimeout(() => {
+            resolve({
+              success: true,
+              status: 'sent',
+              messageId: 'msg_worker_a_fallback',
+              provider: 'cloudapi',
+              recipient: opts.to,
+            });
+          }, 3000);
+          fallback.unref?.();
+
+          opts.signal?.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(fallback);
+            },
+            { once: true },
+          );
+        }),
+    };
+
+    let workerBCalls = 0;
+    const providerB: MessagingProvider = {
+      name: 'cloudapi',
+      send: async (opts) => {
+        workerBCalls += 1;
+        return {
+          success: true,
+          status: 'sent',
+          messageId: 'msg_worker_b_winner',
+          externalId: 'wamid_worker_b_winner',
+          provider: 'cloudapi',
+          recipient: opts.to,
+        };
+      },
+    };
+
+    const quotaOk = {
+      checkMessageQuota: async () => ({ limit: 1000, used: 0, remaining: 1000 }),
+    };
+
+    // Gate Worker A's heartbeat renewal so Worker B can reclaim deterministically without timer race,
+    // while still executing real PostgreSQL campaignsRepository.renewSendLease().
+    let releaseHeartbeat!: () => void;
+    const heartbeatGate = new Promise<void>((resolve) => {
+      releaseHeartbeat = resolve;
+    });
+    let workerARenewCalls = 0;
+    const gatedRepoA = Object.create(campaignsRepository) as typeof campaignsRepository;
+    gatedRepoA.renewSendLease = async (bizId, sendId, token, expiresAt) => {
+      workerARenewCalls += 1;
+      if (workerARenewCalls >= 2) {
+        await heartbeatGate;
+      }
+      return campaignsRepository.renewSendLease(bizId, sendId, token, expiresAt);
+    };
+
+    const workerA = new CampaignSendingWorker({
+      repository: gatedRepoA,
+      messagingProvider: slowProviderA,
+      quotaChecker: quotaOk,
+      rateLimitDelayMs: 0,
+      leaseHeartbeatMs: 20,
+      backoffMs: 10,
+      maxAttempts: 3,
+    });
+
+    const workerB = new CampaignSendingWorker({
+      messagingProvider: providerB,
+      quotaChecker: quotaOk,
+      rateLimitDelayMs: 0,
+      leaseHeartbeatMs: 100,
+    });
+
+    // Worker A claims snd_sec06_lost_owner and enters slowProviderA.send
+    const workerAPromise = workerA.processCampaign(shopABusinessId, lostCamp.id);
+    try {
+      await workerAStarted;
+
+      // Force lease expiration in real PostgreSQL and let Worker B reclaim & complete it
+      await db
+        .update(schema.campaignSends)
+        .set({ leaseExpiresAt: new Date(Date.now() - 60_000) })
+        .where(eq(schema.campaignSends.id, 'snd_sec06_lost_owner'));
+
+      const resB = await workerB.processCampaign(shopABusinessId, lostCamp.id);
+      expect(resB.sent).toBe(1);
+      expect(workerBCalls).toBe(1);
+
+      // Let Worker A's heartbeat execute against real PostgreSQL -> renewSendLease returns false
+      releaseHeartbeat();
+      const resA = await workerAPromise;
+      expect(workerASignal?.aborted).toBe(true);
+      expect(workerACalls).toBe(1);
+      expect(resA.skippedIdempotent).toBe(1);
+      expect(resA.sent).toBe(0);
+      expect(resA.failed).toBe(0);
+    } finally {
+      releaseHeartbeat();
+      await workerAPromise.catch(() => {});
+    }
+
+    const [finalSend] = await db
+      .select()
+      .from(schema.campaignSends)
+      .where(eq(schema.campaignSends.id, 'snd_sec06_lost_owner'));
+    expect(finalSend.status).toBe('sent');
+
+    const [finalCamp] = await db
+      .select()
+      .from(schema.campaigns)
+      .where(eq(schema.campaigns.id, lostCamp.id));
+    expect(finalCamp.status).toBe('completed');
+    expect(finalCamp.successfulSends).toBe(1);
+    expect(finalCamp.failedSends).toBe(0);
+
+    const logs = await db
+      .select()
+      .from(schema.messageLogs)
+      .where(eq(schema.messageLogs.campaignId, lostCamp.id));
+    expect(logs).toHaveLength(1);
+    expect(logs[0]?.externalId).toBe('wamid_worker_b_winner');
+  });
+
+  it('10. reconcileStrandedCampaigns heals skewed campaign aggregate counters against real PostgreSQL (SEC-06 / P2)', async () => {
+    // Deliberately skew campaign status and counters relative to cmp_sec06_lost_owner's single 'sent' row
+    await db
+      .update(schema.campaigns)
+      .set({
+        status: 'sending',
+        successfulSends: 99,
+        failedSends: 42,
+      })
+      .where(eq(schema.campaigns.id, 'cmp_sec06_lost_owner'));
+
+    const reconciledCount = await campaignsService.reconcileStrandedCampaigns();
+    expect(reconciledCount).toBeGreaterThanOrEqual(1);
+
+    const [healed] = await db
+      .select()
+      .from(schema.campaigns)
+      .where(eq(schema.campaigns.id, 'cmp_sec06_lost_owner'));
+    expect(healed.status).toBe('completed');
+    expect(healed.successfulSends).toBe(1);
+    expect(healed.failedSends).toBe(0);
   });
 });

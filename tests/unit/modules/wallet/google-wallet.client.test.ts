@@ -181,5 +181,55 @@ describe('GoogleWalletClient', () => {
       expect(res).toEqual(sampleClass);
       expect(callCount).toBe(2);
     });
+
+    it('passes AbortSignal timeout to fetch and maps TimeoutError to 502 GOOGLE_WALLET_UNAVAILABLE (SEC-06)', async () => {
+      let receivedSignal: AbortSignal | undefined;
+      global.fetch = vi.fn().mockImplementation((_url, options: RequestInit) => {
+        receivedSignal = options.signal ?? undefined;
+        return Promise.reject(
+          new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+        );
+      });
+
+      const timedClient = new GoogleWalletClient(testConfig, mockAuth, { timeoutMs: 250 });
+
+      await expect(timedClient.getClass('any-id')).rejects.toMatchObject({
+        statusCode: 502,
+        code: 'GOOGLE_WALLET_UNAVAILABLE',
+      });
+      expect(receivedSignal).toBeInstanceOf(AbortSignal);
+    });
+
+    it('propagates and combines caller AbortSignal into addMessage fetch requests (SEC-06)', async () => {
+      const controller = new AbortController();
+      let receivedSignal: AbortSignal | undefined;
+
+      global.fetch = vi.fn().mockImplementation((_url, options: RequestInit) => {
+        receivedSignal = options.signal ?? undefined;
+        return new Promise((_resolve, reject) => {
+          options.signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Caller aborted', 'AbortError')),
+            { once: true },
+          );
+        });
+      });
+
+      const callPromise = client.addMessage(
+        sampleObject.id,
+        { header: 'Promo', body: 'Free coffee', messageType: 'TEXT_AND_NOTIFY' },
+        { signal: controller.signal },
+      );
+
+      // Yield briefly until fetch has been invoked, then abort the caller signal
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      controller.abort();
+
+      await expect(callPromise).rejects.toMatchObject({
+        statusCode: 502,
+        code: 'GOOGLE_WALLET_UNAVAILABLE',
+      });
+      expect(receivedSignal?.aborted).toBe(true);
+    });
   });
 });

@@ -299,6 +299,7 @@ export class WalletService {
     body: string;
     messageId?: string;
     messageType?: 'TEXT' | 'TEXT_AND_NOTIFY';
+    signal?: AbortSignal;
   }): Promise<{ pushed: boolean; skippedReason?: string; objectIds: string[] }> {
     const cards = this.cardsService.getCardsByCustomer
       ? await this.cardsService.getCardsByCustomer(input.businessId, input.customerId)
@@ -328,12 +329,22 @@ export class WalletService {
     const pushedObjectIds: string[] = [];
 
     for (const obj of activeObjects) {
-      await client.addMessage(obj.objectId, {
-        id: input.messageId,
-        header: input.header,
-        body: input.body,
-        messageType: input.messageType ?? 'TEXT_AND_NOTIFY',
-      });
+      if (input.signal?.aborted) {
+        throw input.signal.reason instanceof Error
+          ? input.signal.reason
+          : new Error('Wallet message dispatch aborted');
+      }
+
+      await client.addMessage(
+        obj.objectId,
+        {
+          id: input.messageId,
+          header: input.header,
+          body: input.body,
+          messageType: input.messageType ?? 'TEXT_AND_NOTIFY',
+        },
+        { signal: input.signal },
+      );
       pushedObjectIds.push(obj.objectId);
     }
 

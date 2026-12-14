@@ -43,6 +43,10 @@ export interface WalletClient {
   createOrUpdateObject(payload: WalletObjectPayload): Promise<WalletObjectPayload>;
   getObject(objectId: string): Promise<WalletObjectPayload | null>;
   patchObject(objectId: string, patch: Partial<WalletObjectPayload>): Promise<WalletObjectPayload>;
-  addMessage(objectId: string, message: WalletMessagePayload): Promise<void>;
+  addMessage(
+    objectId: string,
+    message: WalletMessagePayload,
+    options?: { signal?: AbortSignal },
+  ): Promise<void>;
   generateSaveLink(payload: WalletJwtPayload): Promise<string>;
 }

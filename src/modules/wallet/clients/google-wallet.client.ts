@@ -46,9 +46,11 @@ interface GoogleLoyaltyObjectResponse {
 export class GoogleWalletClient implements WalletClient {
   private auth: GoogleAuth;
   private config: WalletConfig;
+  private timeoutMs: number;
 
-  constructor(config: WalletConfig, customAuth?: GoogleAuth) {
+  constructor(config: WalletConfig, customAuth?: GoogleAuth, options: { timeoutMs?: number } = {}) {
     this.config = config;
+    this.timeoutMs = options.timeoutMs ?? 15_000;
     this.auth =
       customAuth ||
       new GoogleAuth({
@@ -84,11 +86,16 @@ export class GoogleWalletClient implements WalletClient {
     options: {
       method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
       body?: unknown;
+      signal?: AbortSignal;
     } = {},
   ): Promise<T> {
     const token = await this.getAccessToken();
     const url = `${GOOGLE_WALLET_BASE_URL}${endpoint}`;
     const method = options.method || 'GET';
+    const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
+    const signal = options.signal
+      ? AbortSignal.any([timeoutSignal, options.signal])
+      : timeoutSignal;
 
     try {
       const res = await fetch(url, {
@@ -98,6 +105,7 @@ export class GoogleWalletClient implements WalletClient {
           'Content-Type': 'application/json',
         },
         body: options.body ? JSON.stringify(options.body) : undefined,
+        signal,
       });
 
       if (!res.ok) {
@@ -332,9 +340,14 @@ export class GoogleWalletClient implements WalletClient {
     return refreshed;
   }
 
-  async addMessage(objectId: string, message: WalletMessagePayload): Promise<void> {
+  async addMessage(
+    objectId: string,
+    message: WalletMessagePayload,
+    options?: { signal?: AbortSignal },
+  ): Promise<void> {
     await this.request(`/loyaltyObject/${encodeURIComponent(objectId)}/addMessage`, {
       method: 'POST',
+      signal: options?.signal,
       body: {
         message: {
           ...(message.id ? { id: message.id } : {}),

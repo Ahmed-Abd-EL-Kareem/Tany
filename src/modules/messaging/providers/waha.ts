@@ -49,6 +49,11 @@ export class WahaMessagingProvider implements MessagingProvider {
     // If a WAHA endpoint is configured in development, forward the request
     if (this.baseUrl) {
       try {
+        const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
+        const signal = options.signal
+          ? AbortSignal.any([timeoutSignal, options.signal])
+          : timeoutSignal;
+
         const response = await fetch(`${this.baseUrl}/api/sendText`, {
           method: 'POST',
           headers: {
@@ -60,7 +65,7 @@ export class WahaMessagingProvider implements MessagingProvider {
             text: renderedBody,
             session: 'default',
           }),
-          signal: AbortSignal.timeout(this.timeoutMs),
+          signal,
         });
 
         if (!response.ok) {

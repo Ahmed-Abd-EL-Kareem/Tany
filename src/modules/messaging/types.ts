@@ -23,6 +23,7 @@ export interface MessageSendOptions {
   vars?: Record<string, string | number>;
   channel?: 'whatsapp' | 'sms';
   templateMessage?: WhatsAppTemplatePayload;
+  signal?: AbortSignal;
 }
 
 export interface MessageSendResult {

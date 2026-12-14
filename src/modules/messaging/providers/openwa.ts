@@ -80,6 +80,11 @@ export class OpenWaMessagingProvider implements MessagingProvider {
     const endpoint = `${this.baseUrl}/api/sessions/${encodeURIComponent(this.sessionId)}/messages/send-text`;
 
     try {
+      const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
+      const signal = options.signal
+        ? AbortSignal.any([timeoutSignal, options.signal])
+        : timeoutSignal;
+
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -90,7 +95,7 @@ export class OpenWaMessagingProvider implements MessagingProvider {
           chatId: `${digits}@c.us`,
           text: renderedBody,
         }),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal,
       });
 
       if (!response.ok) {
